@@ -191,7 +191,7 @@ import Maintenance from '../compliance/Maintenance.jsx'; // v7.44
         const keFmtS = (s) => keFloor1(s * 3.6) + ' kph';
 
         // --- APP VERSION (written into every save and backup) ---
-        const APP_VERSION = '7.75';
+        const APP_VERSION = '7.76';
         // Today's date (or a given date) in the device's own time zone, as YYYY-MM-DD.
         // toISOString() is UTC, which gives yesterday's date before 10 am in Queensland.
         const localISODate = (d) => { const x = d ? new Date(d) : new Date(); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
@@ -1706,6 +1706,21 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
           oonpP2NightEventLifter: 'OONP Pathway 2 — Night outdoor event (mini-lifter away from people + small drones with consent)',
           oonpIndoorEvlos: 'OONP Indoor / EVLOS (Festivals)', motorsport: 'Motorsport / Track Events',
         };
+        // v7.76: templates for the manual parts of the per-drone speed & height limits table (OONP). Built-in ones are
+        // read-only; the CRP's own live in db.customLimitTemplates ({ [name]: { avgSafe, speedMeasures, heightMeasures } }).
+        // A template never touches the calculated max speeds / heights.
+        const BUILTIN_LIMIT_TEMPLATES = {
+          oonpFpvThrottle: {
+            name: 'OONP FPV — throttle-limited, VO callouts',
+            avgSafe: '10m/30kph',
+            speedMeasures: 'Throttle limited to 60-70% in OONP zone, OSD speed display active and monitored, VO briefed on max speed limits, Hardware speed cap configured on drone',
+            heightMeasures: 'OSD altitude display prominent in goggles view, Visual height markers identified, VO provides altitude callouts',
+          },
+        };
+        const LIMIT_TPL_FIELDS = ['avgSafe', 'speedMeasures', 'heightMeasures'];
+        // tidies a comma list: "a, , b ," → "a, b"
+        const cleanLimitText = (s) => String(s == null ? '' : s).split(',').map(x => x.trim()).filter(Boolean).join(', ');
+        const cleanLimitTpl = (t) => ({ avgSafe: String((t && t.avgSafe) || '').trim(), speedMeasures: cleanLimitText(t && t.speedMeasures), heightMeasures: cleanLimitText(t && t.heightMeasures) });
         const RISK_CSV_COLS = [['refNo', 'Ref'], ['hazard', 'Hazard'], ['riskDescription', 'Risk Description'], ['existingControls', 'Existing Controls'], ['initL', 'Initial L'], ['initC', 'Initial C'], ['additionalControls', 'Additional Controls'], ['resL', 'Residual L'], ['resC', 'Residual C'], ['riskOwner', 'Risk Owner']];
         const normL = (v) => { const m = String(v == null ? '' : v).match(/[1-5]/); return m ? m[0] : ''; };
         const normC = (v) => { const t = String(v == null ? '' : v).trim(); const m = t.match(/^[A-Ea-e]\b/) || t.match(/\b([A-Ea-e])\b/); if (m) return (m[1] || m[0]).toUpperCase();
@@ -9570,6 +9585,60 @@ View in the Database & Settings tab.`);
 
           const [saveTemplateModal, setSaveTemplateModal] = useState(null); // { name: '' } when open
 
+          // ── v7.76: speed & height limit templates (the manual columns of the OONP per-drone limits table) ──
+          const customLimitTemplates = (db && db.customLimitTemplates) || {};
+          const setCustomLimitTemplates = (next) => setDb(prev => ({ ...(prev || {}), customLimitTemplates: next }));
+          const limitTemplateList = () => [
+            ...Object.entries(BUILTIN_LIMIT_TEMPLATES).map(([k, t]) => ({ id: 'b_' + k, builtin: true, ...t })),
+            ...Object.keys(customLimitTemplates).sort((a, b) => a.localeCompare(b)).map(n => ({ id: 'c_' + n, builtin: false, ...cleanLimitTpl(customLimitTemplates[n]), name: n })),
+          ];
+          const findLimitTemplate = (id) => limitTemplateList().find(t => t.id === id) || null;
+          const limitTplNameTaken = (n, except) => { const k = String(n || '').trim().toLowerCase();
+            return Object.values(BUILTIN_LIMIT_TEMPLATES).some(t => t.name.toLowerCase() === k) || Object.keys(customLimitTemplates).some(x => x !== except && x.toLowerCase() === k); };
+          const uniqLimitTplName = (n) => { let x = n, k = 2; while (limitTplNameTaken(x)) x = n + ' (' + (k++) + ')'; return x; };
+          const [limitTplPick, setLimitTplPick] = useState('');
+          const [limitLibView, setLimitLibView] = useState(null);
+          // drones: the RPA names to fill. asDefault: also make it the job's default (fills drones added later).
+          const applyLimitTemplate = (id, drones, asDefault) => {
+            const t = findLimitTemplate(id); if (!t || !drones || !drones.length) return false;
+            if (approval.flightAuthApproved) { alert('This job is approved and locked. Amend the plan first (Authorisation tab) to change it.'); return false; }
+            const cur = oonp.droneSpeedLimits || {};
+            const v = cleanLimitTpl(t);
+            const clash = drones.filter(r => LIMIT_TPL_FIELDS.some(f => { const old = String((cur[r] || {})[f] || '').trim(); return old && old !== v[f]; }));
+            if (clash.length && !window.confirm(`Use the template "${t.name}" for ${drones.length === 1 ? drones[0] : 'all ' + drones.length + ' drones'}?\n\nThis replaces the avg safe speed / height and the speed & height measures already filled in for: ${clash.join(', ')}.\n\nThe calculated max speeds and heights are not changed.`)) return false;
+            setOonp(prev => {
+              const all = { ...(prev.droneSpeedLimits || {}) };
+              drones.forEach(r => { all[r] = { ...(all[r] || {}), ...v, template: t.name }; });
+              return { ...prev, droneSpeedLimits: all, ...(asDefault ? { limitTemplateDefault: id } : {}) };
+            });
+            return true;
+          };
+          // a drone added to a job that has a default template gets it filled in (only rows nobody has touched)
+          useEffect(() => {
+            const id = oonp.limitTemplateDefault; if (!id || approval.flightAuthApproved) return;
+            const t = findLimitTemplate(id); if (!t) return;
+            const cur = oonp.droneSpeedLimits || {};
+            const todo = (overview.rpaTypes || []).filter(r => { const l = cur[r] || {}; return !l.template && !LIMIT_TPL_FIELDS.some(f => String(l[f] || '').trim()); });
+            if (!todo.length) return;
+            const v = cleanLimitTpl(t);
+            setOonp(prev => { const all = { ...(prev.droneSpeedLimits || {}) }; todo.forEach(r => { all[r] = { ...(all[r] || {}), ...v, template: t.name }; }); return { ...prev, droneSpeedLimits: all }; });
+          }, [oonp.limitTemplateDefault, (overview.rpaTypes || []).join('|'), approval.flightAuthApproved]); // eslint-disable-line
+          const saveLimitTemplate = (rpa) => {
+            const lim = (oonp.droneSpeedLimits || {})[rpa] || {};
+            const v = cleanLimitTpl(lim);
+            if (!LIMIT_TPL_FIELDS.some(f => v[f])) { alert(`Fill in ${rpa}'s avg safe speed / height or its speed / height measures first.`); return; }
+            const suggest = lim.template && customLimitTemplates[lim.template] ? lim.template : '';
+            const n = String(window.prompt(`Save ${rpa}'s avg safe speed / height and speed & height measures as a template you can use on other drones and jobs.\n\nTemplate name:`, suggest) || '').trim();
+            if (!n) return;
+            if (Object.values(BUILTIN_LIMIT_TEMPLATES).some(t => t.name.toLowerCase() === n.toLowerCase())) { alert('That name is used by a built-in template. Pick another name.'); return; }
+            const existing = Object.keys(customLimitTemplates).find(x => x.toLowerCase() === n.toLowerCase());
+            if (existing && !window.confirm(`Replace your template "${existing}" with ${rpa}'s values?`)) return;
+            const next = { ...customLimitTemplates }; if (existing) delete next[existing];
+            next[n] = { ...v, savedAt: new Date().toISOString() };
+            setCustomLimitTemplates(next);
+            setOonp(prev => ({ ...prev, droneSpeedLimits: { ...(prev.droneSpeedLimits || {}), [rpa]: { ...((prev.droneSpeedLimits || {})[rpa] || {}), template: n } } }));
+          };
+
           const handleSaveTemplate = () => {
               if (risks.length === 0 || risks.every(r => !r.hazard.trim())) {
                   alert("Add at least one hazard before saving a template.");
@@ -9967,7 +10036,7 @@ View in the Database & Settings tab.`);
                           const from = meta.exportedAt ? new Date(meta.exportedAt).toLocaleString('en-AU') : 'unknown date';
                           if (!window.confirm(`Replace everything in this planner with ${file.name}?\n\nBackup from ${from}${meta.appVersion ? ' (v' + meta.appVersion + ')' : ''}:\n• ${n('savedPlans')} approved plans\n• ${n('draftPlans')} drafts\n• ${n('completedFlights')} completed records\n\nYour current data (${(db.savedPlans || []).length} plans, ${(db.draftPlans || []).length} drafts, ${(db.completedFlights || []).length} records) is kept as a safety copy you can restore from Database & Settings.`)) return;
                           // Templates from older backups lived outside the database; keep any this device has
-                          const merged = { ...importedDb, customRiskTemplates: { ...((db && db.customRiskTemplates) || {}), ...(importedDb.customRiskTemplates || {}) } };
+                          const merged = { ...importedDb, customRiskTemplates: { ...((db && db.customRiskTemplates) || {}), ...(importedDb.customRiskTemplates || {}) }, customLimitTemplates: { ...((db && db.customLimitTemplates) || {}), ...(importedDb.customLimitTemplates || {}) } };
                           delete merged._backup;
                           (async () => {
                               await wdStore.saveSafety(db, 'Before importing ' + file.name);
@@ -14052,7 +14121,29 @@ View in the Database & Settings tab.`);
                           </details>
                           {(!overview.rpaTypes || overview.rpaTypes.length === 0) ? (
                             <p className="text-xs text-slate-400 italic">Select RPAS fleet in Section 1 to populate this table.</p>
-                          ) : (
+                          ) : (<>
+                            {/* v7.76: templates fill the avg safe speed / height and the two measures columns (never the calculated limits) */}
+                            {(() => {
+                              const list = limitTemplateList();
+                              const def = oonp.limitTemplateDefault ? findLimitTemplate(oonp.limitTemplateDefault) : null;
+                              return (
+                                <div data-limit-tpl-bar="1" className="flex flex-wrap items-center gap-2 mb-3 p-2.5 bg-white border border-amber-200 rounded-lg print:hidden">
+                                  <i className="fa-solid fa-layer-group text-amber-500"></i>
+                                  <select data-limit-tpl-pick="1" value={limitTplPick} onChange={e => setLimitTplPick(e.target.value)} className="max-w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded-md bg-white">
+                                    <option value="">-- Select Template --</option>
+                                    <optgroup label="Built-in">{list.filter(t => t.builtin).map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</optgroup>
+                                    {list.some(t => !t.builtin) && <optgroup label="Your templates">{list.filter(t => !t.builtin).map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</optgroup>}
+                                  </select>
+                                  <button type="button" data-limit-tpl-apply-all="1" disabled={!limitTplPick} onClick={() => applyLimitTemplate(limitTplPick, overview.rpaTypes, true)}
+                                    className="text-sm px-3 py-1.5 rounded bg-amber-600 text-white hover:bg-amber-700 disabled:opacity-40 font-semibold" title="Fill every drone in this job, and any drone you add later">
+                                    <i className="fa-solid fa-cloud-arrow-down mr-1"></i>Use for all drones
+                                  </button>
+                                  {def && <span data-limit-tpl-default="1" className="text-xs text-amber-800">Job default: <b>{def.name}</b>
+                                    <button type="button" onClick={() => setOonp(prev => { const n = { ...prev }; delete n.limitTemplateDefault; return n; })} className="ml-1.5 text-slate-400 hover:text-red-500" title="Stop filling new drones from this template (what's filled in stays)"><i className="fa-solid fa-xmark"></i></button></span>}
+                                  <span className="text-[11px] text-slate-500 basis-full">Pick a template to fill the avg safe speed / height and the measures — for all drones here, or one drone with its own <b>Template…</b> menu. Edit anything afterwards. <b>Save as template</b> under a drone keeps its values for next time (manage them in Database &amp; Settings › Speed &amp; height limit templates).</span>
+                                </div>
+                              );
+                            })()}
                             <div className="overflow-x-auto">
                               <table className="w-full text-xs border-collapse">
                                 <thead>
@@ -14097,7 +14188,19 @@ View in the Database & Settings tab.`);
 
                                     return (
                                       <tr key={rpa} className="bg-white hover:bg-amber-50 align-top">
-                                        <td className="px-2 py-2 font-semibold text-slate-800 text-xs">{rpa}</td>
+                                        <td className="px-2 py-2 font-semibold text-slate-800 text-xs" data-limit-row={rpa}>
+                                          <div>{rpa}</div>
+                                          {(() => { const tp = limits.template ? limitTemplateList().find(t => t.name === limits.template) : null;
+                                            const edited = tp && LIMIT_TPL_FIELDS.some(f => String(limits[f] || '').trim() !== cleanLimitTpl(tp)[f]);
+                                            return limits.template ? <div data-limit-tpl-used="1" className="text-[9px] font-normal text-amber-700 mt-0.5" title="The template these values came from">Template: {limits.template}{edited ? ' (edited)' : ''}</div> : null; })()}
+                                          <div className="mt-1 space-y-1 print:hidden">
+                                            <select data-limit-tpl-row="1" value="" onChange={e => { const id = e.target.value; if (id) applyLimitTemplate(id, [rpa], false); }} className="w-full max-w-[9rem] text-[10px] font-normal px-1 py-0.5 border border-amber-200 rounded bg-white text-amber-800">
+                                              <option value="">Template…</option>
+                                              {limitTemplateList().map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+                                            </select>
+                                            <button type="button" data-allow-locked="1" data-limit-tpl-save="1" onClick={() => saveLimitTemplate(rpa)} className="block text-[10px] font-normal text-amber-700 hover:text-amber-900 underline decoration-dotted"><i className="fa-solid fa-floppy-disk mr-0.5"></i>Save as template</button>
+                                          </div>
+                                        </td>
                                         {/* Editable weight */}
                                         <td className="px-2 py-2">
                                           <input type="number" step="0.001" value={fleetData.weight||''} onChange={e=>updateWeight(e.target.value)}
@@ -14143,6 +14246,7 @@ View in the Database & Settings tab.`);
                                         <td className="px-2 py-2">
                                           <div className="space-y-1">
                                             <textarea value={limits.speedMeasures||''} onChange={e=>updateLimit('speedMeasures',e.target.value)}
+                                              onBlur={e=>{ if (approval.flightAuthApproved) return; const c=cleanLimitText(e.target.value); if (c!==(limits.speedMeasures||'')) updateLimit('speedMeasures',c); }}
                                               rows="2" placeholder="Type or click presets below..."
                                               className="w-full text-xs px-1.5 py-1 border border-amber-200 rounded focus:ring-amber-400 focus:border-amber-400 resize-none" />
                                             <div className="flex flex-wrap gap-1">
@@ -14159,6 +14263,7 @@ View in the Database & Settings tab.`);
                                         <td className="px-2 py-2">
                                           <div className="space-y-1">
                                             <textarea value={limits.heightMeasures||''} onChange={e=>updateLimit('heightMeasures',e.target.value)}
+                                              onBlur={e=>{ if (approval.flightAuthApproved) return; const c=cleanLimitText(e.target.value); if (c!==(limits.heightMeasures||'')) updateLimit('heightMeasures',c); }}
                                               rows="2" placeholder="Type or click presets below..."
                                               className="w-full text-xs px-1.5 py-1 border border-amber-200 rounded focus:ring-amber-400 focus:border-amber-400 resize-none" />
                                             <div className="flex flex-wrap gap-1">
@@ -14177,7 +14282,7 @@ View in the Database & Settings tab.`);
                                 </tbody>
                               </table>
                             </div>
-                          )}
+                          </>)}
                         </OonpSection>
 
                         {/* Ballistic Splash Area Visualizer */}
@@ -16945,8 +17050,97 @@ View in the Database & Settings tab.`);
                           );
                         })()}
                         </>))}
+                        {dbFold('dbsec-limit-library', 'Speed & height limit templates', 'fa-gauge-high', <span>{Object.keys(db.customLimitTemplates || {}).length} saved · {Object.keys(BUILTIN_LIMIT_TEMPLATES).length} built-in · avg safe speed / height and limitation measures</span>, (<>
+                        {/* ── v7.76: Speed & height limit templates ── */}
+                        {(() => {
+                          const list = limitTemplateList();
+                          const save = (next) => setCustomLimitTemplates(next);
+                          const editField = (name, f, val) => save({ ...customLimitTemplates, [name]: { ...(customLimitTemplates[name] || {}), [f]: val } });
+                          const tidyField = (name, f) => { const cur = (customLimitTemplates[name] || {})[f] || ''; const c = f === 'avgSafe' ? String(cur).trim() : cleanLimitText(cur); if (c !== cur) editField(name, f, c); };
+                          const useInJob = (t) => {
+                            const ds = overview.rpaTypes || [];
+                            if (!ds.length) { alert('The open job has no drones yet. Pick the RPAS fleet in Section 1 first.'); return; }
+                            if (applyLimitTemplate(t.id, ds, true)) alert(`"${t.name}" is now filled in for ${ds.length === 1 ? ds[0] : 'all ' + ds.length + ' drones'} in the open job (${getOpTitle(overview)}), and is that job's default for drones you add later.`);
+                          };
+                          const dup = (t) => { const n = String(window.prompt('Name for the copy:', uniqLimitTplName(t.name + ' (copy)')) || '').trim(); if (!n) return; const nn = uniqLimitTplName(n); save({ ...customLimitTemplates, [nn]: { ...cleanLimitTpl(t), savedAt: new Date().toISOString() } }); setLimitLibView('c_' + nn); };
+                          const rename = (t) => { const n = String(window.prompt('Rename to:', t.name) || '').trim(); if (!n || n === t.name) return; if (limitTplNameTaken(n, t.name)) { alert('There is already a template called "' + n + '".'); return; }
+                            const next = {}; Object.keys(customLimitTemplates).forEach(k => { next[k === t.name ? n : k] = customLimitTemplates[k]; }); save(next); setLimitLibView('c_' + n);
+                            if (oonp.limitTemplateDefault === t.id) setOonp(prev => ({ ...prev, limitTemplateDefault: 'c_' + n })); };
+                          const del = (t) => { if (!window.confirm(`Delete the template "${t.name}"? Jobs that already used it keep their values.`)) return; const next = { ...customLimitTemplates }; delete next[t.name]; save(next); };
+                          const addNew = () => { const n = String(window.prompt('Name for the new template:', '') || '').trim(); if (!n) return; if (limitTplNameTaken(n)) { alert('There is already a template called "' + n + '".'); return; }
+                            save({ ...customLimitTemplates, [n]: { avgSafe: '', speedMeasures: '', heightMeasures: '', savedAt: new Date().toISOString() } }); setLimitLibView('c_' + n); };
+                          const onImport = async (e) => {
+                            const files = Array.from(e.target.files || []); e.target.value = ''; if (!files.length) return;
+                            const raw = await wdReadFiles(files, 'text', 'Importing templates');
+                            const next = { ...customLimitTemplates }, done = [], bad = [];
+                            raw.forEach(x => {
+                              if (x.error) { bad.push(x.name + ': ' + x.error); return; }
+                              try {
+                                const d = JSON.parse(String(x.result).replace(/^﻿/, ''));
+                                const src = d && d._type === 'wdfpv_limit_templates' && d.templates ? d.templates : d && d.customLimitTemplates ? d.customLimitTemplates : d && d._type === 'wdfpv_limit_template' ? { [d.name || x.name]: d } : null;
+                                if (!src || typeof src !== 'object') throw new Error('no speed & height limit templates in this file');
+                                Object.entries(src).forEach(([n, t]) => { let nn = String(n).trim(); if (!nn) return; let k = 2; const b = nn; while (Object.values(BUILTIN_LIMIT_TEMPLATES).some(z => z.name.toLowerCase() === nn.toLowerCase()) || next[nn]) nn = b + ' (' + (k++) + ')'; next[nn] = { ...cleanLimitTpl(t), savedAt: new Date().toISOString() }; done.push(nn); });
+                              } catch (err) { bad.push(x.name + ': ' + err.message); }
+                            });
+                            if (done.length) save(next);
+                            if (bad.length) wdProgress.fail(bad.length + ' file(s) not imported'); else wdProgress.finish(done.length + ' imported');
+                            alert((done.length ? '✅ Imported:\n' + done.map(d => '• ' + d).join('\n') : 'Nothing imported.') + (bad.length ? '\n\n⚠ Not imported:\n' + bad.map(b => '• ' + b).join('\n') : ''));
+                          };
+                          const F = ({ t, f, label, area }) => {
+                            const val = t.builtin ? t[f] : ((customLimitTemplates[t.name] || {})[f] || '');
+                            const cls = 'w-full text-xs px-2 py-1 border rounded ' + (t.builtin ? 'bg-slate-50 border-slate-200 text-slate-600' : 'bg-white border-amber-200 focus:ring-amber-400 focus:border-amber-400');
+                            return (<label className="block"><span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-0.5">{label}</span>
+                              {area ? <textarea rows="3" readOnly={t.builtin} data-limitlib-field={f} value={val} onChange={e => editField(t.name, f, e.target.value)} onBlur={() => !t.builtin && tidyField(t.name, f)} className={cls + ' resize-y'} />
+                                : <input type="text" readOnly={t.builtin} data-limitlib-field={f} value={val} placeholder="e.g. 10m/30kph" onChange={e => editField(t.name, f, e.target.value)} onBlur={() => !t.builtin && tidyField(t.name, f)} className={cls} />}</label>);
+                          };
+                          return (
+                            <div className="border border-amber-200 rounded-xl overflow-hidden shadow-sm" data-limitlib="1">
+                              <div className="bg-amber-50 px-4 py-3 border-b border-amber-200 flex items-center gap-2 flex-wrap">
+                                <i className="fa-solid fa-gauge-high text-amber-600"></i>
+                                <h3 className="font-semibold text-amber-900 text-sm flex-1">Speed &amp; Height Limit Templates</h3>
+                                <button type="button" data-limitlib-new="1" onClick={addNew} className="text-xs px-2.5 py-1 rounded bg-amber-600 text-white hover:bg-amber-700 font-semibold"><i className="fa-solid fa-plus mr-1"></i>New template</button>
+                                <label className="text-xs px-2.5 py-1 rounded border border-amber-300 bg-white text-amber-800 hover:bg-amber-100 font-semibold cursor-pointer" title="A templates file exported from this page">
+                                  <i className="fa-solid fa-file-import mr-1"></i>Import
+                                  <input type="file" accept=".json,application/json" multiple className="hidden" data-limitlib-import="1" onChange={onImport} />
+                                </label>
+                                {Object.keys(customLimitTemplates).length > 0 && <button type="button" onClick={() => wdDownload('speed-height-limit-templates_' + localISODate() + '.json', JSON.stringify({ _type: 'wdfpv_limit_templates', version: 1, exportedAt: new Date().toISOString(), appVersion: APP_VERSION, templates: customLimitTemplates }, null, 1))} className="text-xs px-2.5 py-1 rounded border border-amber-300 bg-white text-amber-800 hover:bg-amber-100 font-semibold"><i className="fa-solid fa-download mr-1"></i>Export all</button>}
+                              </div>
+                              <div className="px-4 py-2 text-[11px] text-slate-500 bg-white border-b border-amber-100">These fill the <b>Avg safe speed / height</b>, <b>Speed limitation measures</b> and <b>Height limitation measures</b> in a job's OONP per-drone limits table. The max speeds and heights are always worked out from each drone's weight and are never changed by a template. Your templates sync to your account with the rest of your company setup.</div>
+                              <div className="divide-y divide-amber-100 bg-white">
+                                {list.map((t, i) => {
+                                  const open = limitLibView === t.id;
+                                  const first = i === 0 || list[i - 1].builtin !== t.builtin;
+                                  return (<React.Fragment key={t.id}>
+                                    {first && <div className="px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider text-amber-700 bg-amber-50/50">{t.builtin ? 'Built-in (read-only — Duplicate to change)' : 'Your templates'}</div>}
+                                    <div className="px-4 py-2.5" data-limitlib-row={t.builtin ? 'builtin' : 'custom'} data-limitlib-name={t.name}>
+                                      <div className="flex items-center gap-2 flex-wrap">
+                                        <button type="button" onClick={() => setLimitLibView(open ? null : t.id)} className="flex-1 min-w-[12rem] text-left text-sm font-semibold text-slate-800 hover:text-amber-700">
+                                          <i className={`fa-solid ${open ? 'fa-chevron-down' : 'fa-chevron-right'} text-[10px] mr-1.5 text-slate-400`}></i>{t.name}
+                                          {t.avgSafe && <span className="ml-2 text-xs font-normal text-slate-500">{t.avgSafe}</span>}
+                                          {t.builtin && <span className="ml-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">built-in</span>}
+                                        </button>
+                                        <button type="button" data-limitlib-use="1" onClick={() => useInJob(t)} className="text-xs px-2 py-1 rounded bg-amber-600 text-white hover:bg-amber-700 font-semibold">Use in open job</button>
+                                        <button type="button" data-limitlib-dup="1" onClick={() => dup(t)} className="text-xs px-2 py-1 rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-50">Duplicate</button>
+                                        {!t.builtin && <>
+                                          <button type="button" data-limitlib-rename="1" onClick={() => rename(t)} className="text-xs px-2 py-1 rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-50">Rename</button>
+                                          <button type="button" data-limitlib-del="1" onClick={() => del(t)} className="text-xs text-slate-400 hover:text-red-500 px-1" title="Delete"><i className="fa-solid fa-trash"></i></button>
+                                        </>}
+                                      </div>
+                                      {open && <div className="mt-2 grid grid-cols-1 md:grid-cols-[10rem_1fr_1fr] gap-3" data-limitlib-edit={t.builtin ? 'builtin' : 'custom'}>
+                                        {F({ t, f: 'avgSafe', label: 'Avg safe speed / height' })}
+                                        {F({ t, f: 'speedMeasures', label: 'Speed limitation measures', area: true })}
+                                        {F({ t, f: 'heightMeasures', label: 'Height limitation measures', area: true })}
+                                      </div>}
+                                    </div>
+                                  </React.Fragment>);
+                                })}
+                              </div>
+                            </div>
+                          );
+                        })()}
+                        </>))}
                         </div>
-                        <div data-db-group="data" className="space-y-2.5" hidden={isCrewRole || undefined}>
+                        <div data-db-group="data\" className="space-y-2.5" hidden={isCrewRole || undefined}>
                           <div className="flex items-baseline gap-2 pt-2"><i className="fa-solid fa-server text-indigo-500"></i><h2 className="text-base font-bold text-slate-800">Data & system</h2><span className="text-xs text-slate-500">backup, storage, integrations</span></div>
                         {dbFold('dbsec-backup', 'Backup & sync', 'fa-floppy-disk', <span>{lastBackupAt ? 'Last backup ' + new Date(lastBackupAt).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }) : 'No backup exported yet'}</span>, (<>
                         {/* Database Backup */}
