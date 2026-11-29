@@ -1,5 +1,17 @@
 # Planner changelog
 
+## v7.78 — 29 Nov 2026 — Claude can save custom risk templates directly (no release needed)
+- New risk templates no longer need an app update. Claude now saves them straight into your **Risk assessment library**, the same place as templates you save yourself.
+- To make one, send Claude a PDF or say what to change. Claude shows you the risks, and saves them once you say OK. Then reload the planner: the template is under **JSA & Risk › Select Template**, with your custom templates.
+- Claude can also copy a job's risk register, or another custom template, as a new template.
+- Built-in templates (the ones that come with the app) aren't changed this way. A custom template can't take a built-in template's name.
+- **Restart Claude once** so it loads the updated connector.
+- Supabase: nothing to do.
+
+### Technical notes (v7.78, for Claude Code)
+- `connector/tools.mjs`: `list_risk_templates` and `save_risk_template` write `customRiskTemplates` in `crp_store` 'settings' (merged by `setupMerge` like other setup keys). Rows are cleaned like the app's `cleanRisk`; L must be 1-5 and C A-E. Built-in names are read from `BUILTIN_RISK_TEMPLATE_NAMES` in `planner.jsx`. Overwriting needs `replace: true`. Sources: `risks`, `from_job` or `from_template`.
+- Server version 7.78. Tests: `tests/unit_connector.mjs`.
+
 ## v7.77 — 29 Nov 2026 — Site map: Pathway 2 zones, your own zones and your own markers
 - **Two new zone types** in the advanced ops map's Zones list:
   - **Pathway 2 (informed consent)**: solid teal.

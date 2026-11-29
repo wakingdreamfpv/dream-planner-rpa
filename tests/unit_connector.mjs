@@ -82,4 +82,26 @@ const bj = await tools.get_job.run({ job: 'Beach' });
 ok('add_flight_logs uses the clock the flight was read with', bj.flights.length === 2 && bj.flights[1].start === '2026-11-16 02:00', bj.flights.map(f => f.start));
 const rmv = await tools.remove_flight.run({ job: 'Beach', aircraft: 'Nazgul 5', index: 1 });
 ok('remove_flight: takes off just that flight', rmv.left_for_aircraft === 1 && (await tools.get_job.run({ job: 'Beach' })).flights.length === 1, rmv);
+// v7.78: custom risk templates saved straight to the company setup (no app release)
+const lt0 = await tools.list_risk_templates.run({});
+ok('list_risk_templates: none yet, built-in names read from the app', lt0.custom.length === 0 && lt0.builtin.includes('Standard VLOS (Day)') && lt0.builtin.length >= 10, lt0);
+const tpl = [{ hazard: 'Wind gusts', riskDescription: 'Loss of control', existingControls: 'Check forecast; fly as needed', initL: '3', initC: 'C', resL: '2', resC: 'D' },
+             { hazard: 'Crowd', riskDescription: 'Impact', existingControls: 'VO', initL: 'Likely 4', initC: 'Major', resL: 1, resC: 'e' }, { hazard: '' }];
+const sv = await tools.save_risk_template.run({ name: 'Rolling Sets – Tweed Heads', risks: tpl });
+const ct = T.crp_store[0].data.customRiskTemplates;
+ok('save_risk_template: saved into the setup, blank rows dropped, levels tidied', sv.risks === 2 && ct['Rolling Sets – Tweed Heads'].length === 2 && ct['Rolling Sets – Tweed Heads'][1].initL === '4' && ct['Rolling Sets – Tweed Heads'][1].initC === 'B' && ct['Rolling Sets – Tweed Heads'][1].resC === 'E' && ct['Rolling Sets – Tweed Heads'][0].refNo === '001', ct);
+ok('...the rest of the setup is untouched', T.crp_store[0].data.fleet['Nazgul 5'].weight === 0.65);
+let e1 = ''; try { await tools.save_risk_template.run({ name: 'rolling sets – tweed heads', risks: tpl }); } catch (e) { e1 = e.message; }
+ok('same name again: refused without replace', /already exists/.test(e1), e1);
+const sv2 = await tools.save_risk_template.run({ name: 'Rolling Sets – Tweed Heads', risks: tpl.slice(0, 1), replace: true });
+ok('...replace: true overwrites it', sv2.replaced && T.crp_store[0].data.customRiskTemplates['Rolling Sets – Tweed Heads'].length === 1);
+let e2 = ''; try { await tools.save_risk_template.run({ name: 'Standard VLOS (Day)', risks: tpl }); } catch (e) { e2 = e.message; }
+ok('a built-in name is refused', /built-in/.test(e2), e2);
+let e3 = ''; try { await tools.save_risk_template.run({ name: 'Bad levels', risks: [{ hazard: 'X', initL: '9', initC: 'Z', resL: '1', resC: 'D' }] }); } catch (e) { e3 = e.message; }
+ok('likelihood / consequence out of range is refused', /1-5/.test(e3), e3);
+T.jobs[0].plan.risks = [{ id: 5, refNo: '001', hazard: 'Birds', riskDescription: 'Strike', existingControls: 'Watch', initL: '2', initC: 'C', resL: '1', resC: 'D' }];
+const sv3 = await tools.save_risk_template.run({ name: 'From beach job', from_job: 'OP-2026-0101' });
+const sv4 = await tools.save_risk_template.run({ name: 'Copy of Tweed', from_template: 'rolling sets – tweed heads' });
+ok('from_job and from_template copy the risks', sv3.risks === 1 && sv4.risks === 1 && (await tools.list_risk_templates.run({ name: 'From beach job' })).risks[0].hazard === 'Birds');
+ok('list_risk_templates lists them with counts', (await tools.list_risk_templates.run({})).custom.length === 3);
 console.log(fails ? `FAILED ${fails}` : 'ALL PASS'); process.exit(fails ? 1 : 0);
