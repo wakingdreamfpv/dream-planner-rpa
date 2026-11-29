@@ -1,5 +1,21 @@
 # Planner changelog
 
+## v7.79 — 29 Nov 2026 — Softer "as needed" risk wording, and a festival template for sites away from aerodromes
+- **New built-in template** in JSA & Risk › Select Template › OONP Operations: **OONP Pathway 2 + EVLOS — Fully outdoor music festival (not near an aerodrome, below 20 m over people, light pyro)**. It's a copy of Mike's Rolling Sets register (Tweed Heads, 28 Nov) for sites more than 5 nm from an aerodrome, e.g. Rolling Sets Newcastle (5 Dec):
+  - The sub-250 g-only rule is gone: the lightest suitable drone is flown for each shot over people, as the ops manual asks for OONP.
+  - The 45 m zone limit is gone: 120 m AGL is the cap, and flights over people still stay below 20 m.
+  - The aircraft risk is now about helicopters and low-level traffic, with the site more than 5 nm from any aerodrome.
+  - Everything else, including Mike's softer wording, is the same as his Tweed Heads register.
+- **The near-aerodrome festival template** (v7.74) now matches Mike's Tweed Heads register word for word. For example: altitude set "in pre flight safety brief" (not in the flight controller), "heavy rain" (not any rain), headsets "if possible", "drone clear" call "if required from the pyro team", land "if required for safety". The sub-250 g and below-20 m limits stay.
+- **Softer wording in the other built-in templates**, in the same style ("if needed", "if possible", "if available", "heavy rain", "land if … affects control" instead of "abort immediately"). 85 small changes over all 12 built-in templates. Legal limits are untouched: 30 m from people, 120 m / 400 ft, the ≤15 J / ≤34 J energy limits, consent, the night OONP hold point, aerodrome rules and the 100 m whale distance.
+- Saved jobs and your own custom templates are not changed. Approved jobs are never touched.
+- **Tests:** released straight away at Mike's request with the new suite and the v7.74 festival suite run (both pass). The full tests run straight after.
+- Supabase: nothing to do.
+
+### Technical notes (v7.79, for Claude Code)
+- `src/legacy/planner.jsx`: wording edits inside `riskTemplates` (exact-string replacements, one per control); new `riskTemplates.oonpP2OutdoorFestivalOpen` after `oonpP2OutdoorFestival`, with a name in `BUILTIN_RISK_TEMPLATE_NAMES` and an `<option>` in the OONP Operations group.
+- The full before → after list is in this commit's diff of `riskTemplates`.
+- Test: `tests/e2e/t_v779_soft_risk.py`.
 ## v7.78 — 29 Nov 2026 — Claude can save custom risk templates directly (no release needed)
 - New risk templates no longer need an app update. Claude now saves them straight into your **Risk assessment library**, the same place as templates you save yourself.
 - To make one, send Claude a PDF or say what to change. Claude shows you the risks, and saves them once you say OK. Then reload the planner: the template is under **JSA & Risk › Select Template**, with your custom templates.
