@@ -191,7 +191,7 @@ import Maintenance from '../compliance/Maintenance.jsx'; // v7.44
         const keFmtS = (s) => keFloor1(s * 3.6) + ' kph';
 
         // --- APP VERSION (written into every save and backup) ---
-        const APP_VERSION = '7.74';
+        const APP_VERSION = '7.75';
         // Today's date (or a given date) in the device's own time zone, as YYYY-MM-DD.
         // toISOString() is UTC, which gives yesterday's date before 10 am in Queensland.
         const localISODate = (d) => { const x = d ? new Date(d) : new Date(); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
@@ -1279,16 +1279,34 @@ import Maintenance from '../compliance/Maintenance.jsx'; // v7.44
         const ComboBox = ({ value, onChange, onBlur, onAdd, options, placeholder, name, className }) => {
             const [isOpen, setIsOpen] = useState(false);
             const wrapperRef = useRef(null);
+            const listRef = useRef(null);
+            // v7.75: the list floats over the page (fixed position, in document.body) so a card with
+            // overflow-hidden (e.g. the OONP sections) can't cut it off. Opens upward if there's no room below.
+            const [pos, setPos] = useState(null);
 
             useEffect(() => {
                 const handleClickOutside = (event) => {
-                    if (wrapperRef.current && !wrapperRef.current.contains(event.target)) {
+                    if (wrapperRef.current && !wrapperRef.current.contains(event.target) && !(listRef.current && listRef.current.contains(event.target))) {
                         setIsOpen(false);
                     }
                 };
                 document.addEventListener('mousedown', handleClickOutside);
                 return () => document.removeEventListener('mousedown', handleClickOutside);
             }, []);
+
+            useEffect(() => {
+                if (!isOpen) return;
+                const place = () => {
+                    const el = wrapperRef.current; if (!el) return;
+                    const r = el.getBoundingClientRect(), below = window.innerHeight - r.bottom, want = 200;
+                    const up = below < want && r.top > below;
+                    setPos({ left: r.left, width: r.width, top: up ? null : r.bottom + 4, bottom: up ? window.innerHeight - r.top + 4 : null,
+                             maxH: Math.max(120, Math.min(192, (up ? r.top : below) - 12)) });
+                };
+                place();
+                window.addEventListener('scroll', place, true); window.addEventListener('resize', place);
+                return () => { window.removeEventListener('scroll', place, true); window.removeEventListener('resize', place); };
+            }, [isOpen]);
 
             const safeValue = value || '';
             const filtered = options.filter(opt => opt.toLowerCase().includes(safeValue.toLowerCase()));
@@ -1350,8 +1368,9 @@ import Maintenance from '../compliance/Maintenance.jsx'; // v7.44
                             </button>
                         </div>
                     </div>
-                    {isOpen && (filtered.length > 0 || (isNewValue && onAdd)) && (
-                        <ul className="absolute z-50 w-full mt-1 bg-white border border-slate-200 rounded-md shadow-lg max-h-48 overflow-y-auto print:hidden">
+                    {isOpen && pos && (filtered.length > 0 || (isNewValue && onAdd)) && ReactDOM.createPortal(
+                        <ul ref={listRef} data-combo-list={name || ''} style={{ position: 'fixed', left: pos.left, width: pos.width, top: pos.top ?? undefined, bottom: pos.bottom ?? undefined, maxHeight: pos.maxH, zIndex: 9999 }}
+                            className="bg-white border border-slate-200 rounded-md shadow-lg overflow-y-auto print:hidden">
                             {filtered.map((opt, i) => (
                                 <li
                                     key={i}
@@ -1375,7 +1394,7 @@ import Maintenance from '../compliance/Maintenance.jsx'; // v7.44
                                     <i className="fa-solid fa-plus text-xs"></i> Add "{safeValue.trim()}" to database
                                 </li>
                             )}
-                        </ul>
+                        </ul>, document.body
                     )}
                 </div>
             );

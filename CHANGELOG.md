@@ -1,5 +1,14 @@
 # Planner changelog
 
+## v7.75 — 29 Nov 2026 — Drop-down lists no longer cut off
+- **Media Delivery Format** (the last field in the OONP equipment card) had its list cut off by the card's edge, so you couldn't see or pick most options.
+- Drop-down lists on these typed-or-pick fields (Media Delivery Format, RC Link System, RC Frequency, video transmitter and the like) now float over the page. The whole list always shows. If there's no room below, it opens upward.
+- Supabase: nothing to do.
+
+### Technical notes (v7.75, for Claude Code)
+- `ComboBox` in `src/legacy/planner.jsx`: the `<ul>` renders through `ReactDOM.createPortal` into `document.body` with `position: fixed`, placed from the input's rect, kept in place on scroll/resize, and flipped up when there's less than 200 px below. Click-outside checks both the wrapper and the list (`listRef`). List carries `data-combo-list={name}`.
+- Test: `tests/e2e/t_v775_combo_dropdown.py`.
+
 ## v7.74 — 27 Nov 2026 — New risk template: fully outdoor music festival
 - **New built-in template** in JSA & Risk › Select Template › OONP Operations: **OONP Pathway 2 + EVLOS — Fully outdoor music festival (sub-250 g near aerodrome, below 20 m, light pyro)**. It also shows in Database & Settings › Risk assessment library.
 - Built from the Big Bang Tour Sydney register, changed for an open-air festival:
