@@ -1,5 +1,22 @@
 # Planner changelog
 
+## v7.76 — 29 Nov 2026 — Templates for the per-drone speed & height limits
+- **Templates for the OONP "Per-Drone Speed & Height Limits" table** (JSA & Risk tab), like the risk assessment templates. A template fills a drone's **Avg safe speed / height**, **Speed limitation measures** and **Height limitation measures**. The calculated max speeds and heights are never changed by a template.
+- **Pick a template** above the table and press **Use for all drones**. It fills every drone in the job, and becomes the job's default, so drones you add later get it too. Each drone also has its own **Template…** menu to fill just that drone. If a drone already has values, the planner asks before replacing them.
+- **Edit anything afterwards.** The drone shows which template it came from, with "(edited)" once you change it. Stray ", ," left in the measures boxes are tidied when you click out of the box.
+- **Save your own:** **Save as template** under a drone keeps its three values as a template for other drones and jobs.
+- **Manage them** in Database & Settings › **Speed & height limit templates**: new, edit, rename, duplicate, delete, use in the open job, import and export. Your templates sync to your account with the rest of your company setup, and are in backups.
+- **New built-in template:** **OONP FPV — throttle-limited, VO callouts**, from your Pavo 20 Pro example. It works for any drone:
+  - Avg safe speed / height: 10m/30kph.
+  - Speed measures: throttle limited to 60-70% in OONP zone, OSD speed display active and monitored, VO briefed on max speed limits, hardware speed cap configured on drone.
+  - Height measures: OSD altitude display prominent in goggles view, visual height markers identified, VO provides altitude callouts.
+- **Tests:** released straight away at Mike's request. The new test suite passed on a fresh build; the full tests are still to be run on this version.
+- Supabase: nothing to do.
+
+### Technical notes (v7.76, for Claude Code)
+- `src/legacy/planner.jsx`: `BUILTIN_LIMIT_TEMPLATES`, `LIMIT_TPL_FIELDS`, `cleanLimitText`, `cleanLimitTpl` (next to `BUILTIN_RISK_TEMPLATE_NAMES`). Own templates in `db.customLimitTemplates` (`{ [name]: { avgSafe, speedMeasures, heightMeasures, savedAt } }`), synced as part of the company setup (`settingsOf`) and merged on backup import. Helpers before `handleSaveTemplate`: `limitTemplateList`, `applyLimitTemplate(id, drones, asDefault)`, `saveLimitTemplate(rpa)`, plus an effect that fills untouched rows from `oonp.limitTemplateDefault` (`'b_<key>'` or `'c_<name>'`). Rows record `droneSpeedLimits[rpa].template` (the template name).
+- Library: `dbFold('dbsec-limit-library', …)` after the risk library. `src/cloud/setupMerge.js`: label for `customLimitTemplates`.
+- Test: `tests/e2e/t_v776_limit_templates.py`.
 ## v7.75 — 29 Nov 2026 — Drop-down lists no longer cut off
 - **Media Delivery Format** (the last field in the OONP equipment card) had its list cut off by the card's edge, so you couldn't see or pick most options.
 - Drop-down lists on these typed-or-pick fields (Media Delivery Format, RC Link System, RC Frequency, video transmitter and the like) now float over the page. The whole list always shows. If there's no room below, it opens upward.

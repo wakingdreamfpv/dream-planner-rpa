@@ -19,7 +19,7 @@ const keyedList = (arr) => { if (!arr.length || !arr.every(isObj)) return null; 
 export const SECTION_NAMES = {
   companyProfile: 'Company profile', fleet: 'Fleet (aircraft)', batteries: 'Battery types', rpaBatteries: 'Battery packs per aircraft',
   batteryRegister: 'Battery register', pilots: 'Pilots', observers: 'Observers', assessors: 'Assessors', clients: 'Clients',
-  compliance: 'Compliance & crew records', officialAuths: 'Instruments & approvals', customRiskTemplates: 'Risk templates',
+  compliance: 'Compliance & crew records', officialAuths: 'Instruments & approvals', customRiskTemplates: 'Risk templates', customLimitTemplates: 'Speed & height limit templates',
   riskTemplates: 'Risk templates', speedMeasures: 'Speed measures', heightMeasures: 'Height measures', mediaFormats: 'Media formats',
   pdfViews: 'PDF layout', crew: 'Crew & users',
 };
