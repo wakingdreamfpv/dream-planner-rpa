@@ -2,7 +2,7 @@
 // at their planned heights (coloured by the checks), take-off / emergency landing / caution markers with labels, and
 // the plan overlay as the ground. three.js is loaded from the CDN the first time someone opens this view.
 import React, { useEffect, useRef, useState } from 'react';
-import { makeProj, refOf, kindStyle, zoneBuffer, fmtSpeed, terrainRefPoint, exBand, fmtHt, pathColour, pathHeightTag, waypointIdx } from './geo.js';
+import { makeProj, refOf, kindStyle, markerStyle, MARKER_ICONS, zoneBuffer, fmtSpeed, terrainRefPoint, exBand, fmtHt, pathColour, pathHeightTag, waypointIdx } from './geo.js';
 import { elevations, satelliteCanvas, lngToX, latToY } from './terrain.js';
 import { viewHfov } from './lenses.js';
 // v7.27: outdoors, the ground is satellite imagery draped over the real terrain (heights relative to the take-off),
@@ -161,7 +161,7 @@ function build(THREE, el, doc, checks, camRef, apiRef, showBuildings, googleKey,
     { const g = canvas.getContext('2d'), hexA = (c, a) => { const n = parseInt(String(c).replace('#', ''), 16); return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`; };
       const outline = (z, grow) => { g.beginPath(); if (z.shape === 'circle') { const c0 = toPx(z.c), mpp = (156543.03392 * Math.cos((z.c[0] * Math.PI) / 180)) / 2 ** z0 / kpx; g.arc(c0.x, c0.y, ((Number(z.r) || 0) + grow) / mpp, 0, Math.PI * 2); } else z.pts.forEach((q, i) => { const p = toPx(q); i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y); }); g.closePath(); };
       const z0 = z, toHex = (v) => typeof v === 'number' ? '#' + v.toString(16).padStart(6, '0') : v;
-      [...doc.zones].sort((a, b) => (a.kind === 'exclusion') - (b.kind === 'exclusion')).forEach((zz) => { if (zz.shape !== 'circle' && (zz.pts || []).length < 3) return; const k = kindStyle(zz.kind, doc.settings);
+      [...doc.zones].sort((a, b) => (a.kind === 'exclusion') - (b.kind === 'exclusion')).forEach((zz) => { if (zz.shape !== 'circle' && (zz.pts || []).length < 3) return; const k = kindStyle(zz, doc.settings);
         if (zz.kind === 'exclusion' && zz.shape === 'circle') { const b = zoneBuffer(zz); if (b > 0) { outline(zz, b); g.fillStyle = 'rgba(245,158,11,0.28)'; g.fill(); } }
         outline(zz, 0); g.fillStyle = hexA(toHex(k.color), zz.kind === 'exclusion' ? 0.38 : 0.3); g.fill(); g.lineWidth = Math.max(2, canvas.width / 600); g.strokeStyle = toHex(k.stroke); g.stroke(); }); }
     const tex = keep(new THREE.CanvasTexture(canvas)); tex.minFilter = THREE.LinearFilter; tex.colorSpace = THREE.SRGBColorSpace;
@@ -221,7 +221,7 @@ function build(THREE, el, doc, checks, camRef, apiRef, showBuildings, googleKey,
     const sorted = [...doc.zones].sort((a, b) => (a.kind === 'exclusion') - (b.kind === 'exclusion'));
     sorted.forEach((z) => {
       if (z.shape !== 'circle' && (z.pts || []).length < 3) return;
-      const k = kindStyle(z.kind, doc.settings), base = Number(z.ground) || 0, lo = zoneBot(z), h = zoneTops(z) - lo; // h = the wall's height, from lo
+      const k = kindStyle(z, doc.settings), base = Number(z.ground) || 0, lo = zoneBot(z), h = zoneTops(z) - lo; // h = the wall's height, from lo
       const mat = new THREE.MeshLambertMaterial({ color: k.color, transparent: true, opacity: z.kind === 'exclusion' ? 0.32 : 0.22, depthWrite: false, side: THREE.DoubleSide });
       const line = new THREE.LineBasicMaterial({ color: k.stroke });
       const cen = z.shape === 'circle' ? P(z.c) : (() => { const q = z.pts.map(P); return { x: q.reduce((t, p) => t + p.x, 0) / q.length, z: q.reduce((t, p) => t + p.z, 0) / q.length }; })();
@@ -257,6 +257,7 @@ function build(THREE, el, doc, checks, camRef, apiRef, showBuildings, googleKey,
       if (p.kind === 'tlz') { const s = Number(p.size) || 5; mesh = new THREE.Mesh(new THREE.BoxGeometry(s, 0.15, s), new THREE.MeshLambertMaterial({ color: 0x0f172a })); mesh.position.set(c.x, g0 + 0.08, c.z); }
       else if (p.kind === 'elz') { const r = Number(p.size) || 4; mesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.15, 40), new THREE.MeshLambertMaterial({ color: 0xea580c })); mesh.position.set(c.x, g0 + 0.08, c.z); }
       else if (p.kind === 'poi') { const h = Math.max(1.5, span / 40); mesh = new THREE.Mesh(new THREE.ConeGeometry(h * 0.45, h, 3), new THREE.MeshLambertMaterial({ color: 0xfacc15 })); mesh.position.set(c.x, g0 + h / 2, c.z); top = h; txt = '! ' + txt; }
+      else if (p.kind === 'custom') { const ms = markerStyle(p), h = Math.max(1.2, span / 50); mesh = new THREE.Mesh(new THREE.CylinderGeometry(h * 0.35, h * 0.05, h, 16), new THREE.MeshLambertMaterial({ color: ms.color })); mesh.position.set(c.x, g0 + h / 2, c.z); top = h; txt = MARKER_ICONS[ms.icon].ch + ' ' + txt; }
       else { mesh = new THREE.Mesh(new THREE.SphereGeometry(rad * 2, 12, 8), new THREE.MeshLambertMaterial({ color: 0xffffff })); mesh.position.set(c.x, g0 + rad * 2, c.z); }
       add(mesh); mesh.userData.marker = p.kind;
       if (p.text) txt += '\n' + String(p.text).split('\n').slice(0, 3).join('\n');

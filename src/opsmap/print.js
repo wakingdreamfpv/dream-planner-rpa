@@ -1,7 +1,7 @@
 // v7.9: draws the advanced ops map in the PDF print window. This function is turned into text (toString) and run
 // inside the print page, so it must not use anything from this module: only its arguments and Leaflet (L).
 // OM: { mode, zones:[{shape,pts,c,r,color,stroke,fill,dash,tag,name,buffer}], paths:[{legs:[{a,b,color,dash}],pts:[[lat,lng,alt]]}],
-//       points:[{kind,lat,lng,title,text,size}], overlay:{src,center,widthM,rot,opacity,aspect}|null }
+//       points:[{kind,lat,lng,title,text,size,color,ch}], overlay:{src,center,widthM,rot,opacity,aspect}|null }
 export function opsAdvPrint(OM, imagery, elId, fit) {
   var el = document.getElementById(elId || 'opsadv'); if (!el || typeof L === 'undefined') return;
   var plan = OM.mode === 'plan';
@@ -32,7 +32,7 @@ export function opsAdvPrint(OM, imagery, elId, fit) {
       if (z.shape === 'circle') L.circle(z.c, { radius: z.r + z.buffer, color: '#d97706', weight: 1.5, dashArray: '8 6', fillColor: '#f59e0b', fillOpacity: 0.1 }).addTo(m);
       else L.polygon(z.pts, { fill: false, color: '#f59e0b', opacity: 0.25, weight: Math.max(2, 2 * z.buffer * ppm), lineJoin: 'round' }).addTo(m);
     }
-    var st = { color: z.stroke, weight: 2, fillColor: z.color, fillOpacity: z.fill, dashArray: z.dash || null };
+    var st = { color: z.stroke, weight: z.weight || 2, fillColor: z.color, fillOpacity: z.fill, dashArray: z.dash || null };
     var ly = z.shape === 'circle' ? L.circle(z.c, Object.assign({ radius: z.r }, st)) : L.polygon(z.pts, st);
     ly.addTo(m); ly.bindTooltip('<span style="font-weight:400">' + z.name + '</span><br>' + z.tag, { permanent: true, direction: 'center', className: 'hzt' });
   });
@@ -47,6 +47,7 @@ export function opsAdvPrint(OM, imagery, elId, fit) {
     if (p.kind === 'tlz') { var s = Math.max(10, (p.size || 5) * ppm); html = '<div style="margin:' + (-s / 2) + 'px 0 0 ' + (-s / 2) + 'px;width:' + s + 'px;height:' + s + 'px;background:#0f172a;border:2px solid #fff;box-sizing:border-box"></div><div style="position:absolute;left:-30px;width:60px;top:' + (s / 2 + 1) + 'px;text-align:center;font:800 8px sans-serif;text-shadow:0 0 2px #fff">' + e(p.title) + '</div>'; }
     else if (p.kind === 'elz') { var d = Math.max(20, (p.size || 4) * 2 * ppm); html = '<div style="margin:' + (-d / 2) + 'px 0 0 ' + (-d / 2) + 'px;width:' + d + 'px;height:' + d + 'px;border-radius:50%;background:#ea580c;border:2px solid #fff;box-sizing:border-box;color:#fff;font:800 7px/' + (d - 4) + 'px sans-serif;text-align:center">' + e(p.title) + '</div>'; }
     else if (p.kind === 'poi') html = '<svg style="position:absolute;left:-10px;top:-18px" width="20" height="18" viewBox="0 0 28 26"><path d="M14 2 L26 24 L2 24 Z" fill="#facc15" stroke="#0f172a" stroke-width="2.5"/><text x="14" y="21" text-anchor="middle" font-size="14" font-weight="900" fill="#0f172a">!</text></svg><div style="position:absolute;left:12px;top:-22px;max-width:150px;background:#fff;border:1px solid #0f172a;border-radius:3px;padding:2px 4px;font:7.5px/1.25 sans-serif;white-space:pre-wrap"><b>' + e(p.title) + '</b>' + (p.text ? '<br>' + e(p.text) : '') + '</div>';
+    else if (p.kind === 'custom') html = '<div style="margin:-8px 0 0 -8px;width:16px;height:16px;border-radius:50%;background:' + e(p.color || '#7c3aed') + ';border:1.5px solid #fff;box-shadow:0 0 0 1px #0f172a;box-sizing:border-box;color:#fff;font:800 8px/13px sans-serif;text-align:center">' + e(p.ch || '') + '</div><div style="position:absolute;left:11px;top:-8px;max-width:150px;background:#fff;border:1px solid ' + e(p.color || '#7c3aed') + ';border-radius:3px;padding:1px 4px;font:7.5px/1.25 sans-serif;white-space:pre-wrap"><b>' + e(p.title) + '</b>' + (p.text ? '<br>' + e(p.text) : '') + '</div>';
     else html = '<div style="position:absolute;left:-4px;top:-4px;width:8px;height:8px;border-radius:50%;background:#fff;border:1.5px solid #0f172a"></div><div style="position:absolute;left:8px;top:-10px;max-width:150px;background:#fff;border:1px solid #64748b;border-radius:3px;padding:2px 4px;font:7.5px/1.25 sans-serif;white-space:pre-wrap"><b>' + e(p.title) + '</b>' + (p.text ? '<br>' + e(p.text) : '') + '</div>';
     L.marker([p.lat, p.lng], { icon: L.divIcon({ className: '', iconSize: [0, 0], html: html }) }).addTo(m);
   });

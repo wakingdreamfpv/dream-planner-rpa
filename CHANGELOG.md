@@ -1,5 +1,21 @@
 # Planner changelog
 
+## v7.77 — 29 Nov 2026 — Site map: Pathway 2 zones, your own zones and your own markers
+- **Two new zone types** in the advanced ops map's Zones list:
+  - **Pathway 2 (informed consent)**: solid teal.
+  - **Pathway 2 (non-informed consent)**: pink with a dashed edge.
+  - Like the over-people zones, they take a drone, a height and a speed limit, and flight paths are checked against them.
+- **Other (custom) zones:** draw one, then give it a type (e.g. "Media pit") and pick its colour (10 quick colours or any colour). You can also pick its style: filled, dashed outline, or outline only. Your next custom zone starts with the same look.
+- **Custom markers** under Points & notes: place one, then give it a label, an icon (pin, flag, star, camera, first aid, info, person, vehicle, power, fire) and a colour. You can add a note to it too.
+- All of these show in the map key and legend, the 3D view, the PDF (legend, zone table and marker table), share links and the observer summary. They save with the plan and sync through the cloud like the other shapes.
+- **Tests:** released early at Mike's request with only the new test suite run; the full tests are still to be run on this version.
+- Supabase: nothing to do.
+
+### Technical notes (v7.77, for Claude Code)
+- `src/opsmap/geo.js`: `KINDS.p2ic`, `KINDS.p2nc` (`limits: true`) and `KINDS.other` (`custom: true`). `kindStyle()` now takes the zone itself, and custom zones carry `typeName`, `color` and `style` (solid / dashed / outline). The dash pattern now comes from `k.dash`. New helpers: `zoneKindLabel`, `CUSTOM_STYLES`, `SWATCHES`, `darken`. Markers: `POINT_KINDS.custom` with `icon` and `color`, plus `MARKER_ICONS` (`fa` for the app, `ch` for print / 3D), `markerStyle` and `pointKindLabel`.
+- The energy and limit checks now use `KINDS[kind].limits` instead of hard-coded oonp / near.
+- `OpsMap.jsx` (tools, drawing, key, legend via `customLegend`, inspector pickers), `Ops3D.jsx`, `print.js`, `Observer.jsx`, `planner.jsx` (`opsExtraLegend` and the print data).
+- Test: `tests/e2e/t_v777_custom_zones.py`.
 ## v7.76 — 29 Nov 2026 — Templates for the per-drone speed & height limits
 - **Templates for the OONP "Per-Drone Speed & Height Limits" table** (JSA & Risk tab), like the risk assessment templates. A template fills a drone's **Avg safe speed / height**, **Speed limitation measures** and **Height limitation measures**. The calculated max speeds and heights are never changed by a template.
 - **Pick a template** above the table and press **Use for all drones**. It fills every drone in the job, and becomes the job's default, so drones you add later get it too. Each drone also has its own **Template…** menu to fill just that drone. If a drone already has values, the planner asks before replacing them.

@@ -4,7 +4,7 @@
 // kinetic energy at 15 J or 34 J and are saved per drone so they're ready next job.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  KINDS, POINT_KINDS, kindStyle, emptyOpsMap, makeProj, refOf, zoneTag, zoneBuffer, zoneArea, checkOps,
+  KINDS, POINT_KINDS, kindStyle, zoneKindLabel, pointKindLabel, markerStyle, MARKER_ICONS, CUSTOM_STYLES, SWATCHES, emptyOpsMap, makeProj, refOf, zoneTag, zoneBuffer, zoneArea, checkOps,
   presetLimits, speedAt, keAt, simpleKe, DEFAULT_BUFFER, hasOpsContent, smoothStroke, chaikin, rdp, toKph, fromKph, fmtSpeed, autoZoneLimit,
   densify, surfacesOf, followGround, terrainRefPoint, followKey, ctrlOf, lineOf, ctrlIdx, rebuildPath, pathHeightTag, waypointIdx,
 } from './geo.js';
@@ -21,6 +21,15 @@ const nextPathColour = (paths) => { const used = paths.map((p) => pathColour(p, 
 const offsetEast = (mode, ll, m) => mode === 'plan' ? [ll[0], ll[1] + m] : [ll[0], ll[1] + m / (111320 * Math.cos(ll[0] * Math.PI / 180))];
 const llArr = (ll) => [ll.lat, ll.lng];
 
+// v7.77: legend lines for custom zones (one per type name + colour + style) and custom markers (one per label + icon + colour)
+const customLegend = (doc, settings) => {
+  const out = [], seen = new Set();
+  (doc.zones || []).filter((z) => z.kind === 'other').forEach((z) => { const k = kindStyle(z, settings), key = k.label + k.color + k.style; if (seen.has(key)) return; seen.add(key);
+    out.push([k.label, { background: k.swatch, border: '2px ' + (k.dash ? 'dashed ' : 'solid ') + k.stroke }]); });
+  (doc.points || []).filter((p) => p.kind === 'custom').forEach((p) => { const ms = markerStyle(p), key = 'm' + (p.title || '') + ms.color; if (seen.has(key)) return; seen.add(key);
+    out.push([p.title || 'Marker', { background: ms.color, borderRadius: '50%' }]); });
+  return out;
+};
 const btn = 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-semibold border transition-colors';
 const lbl = 'block text-[11px] font-semibold text-slate-600 mb-1';
 const inp = 'w-full px-2 py-1.5 border border-slate-300 rounded-md text-sm bg-white';
@@ -396,7 +405,10 @@ export default function OpsMap({ value, onChange, onClose, center, googleKey = '
       if (d.shape === 'poly' && d.pts.length < 3) return;
       if (d.shape === 'circle' && !(d.r > 0)) return;
       const n = cur.zones.filter((z) => z.kind === d.kind).length + 1;
-      const z = { id: uid(), kind: d.kind, shape: d.shape, name: KINDS[d.kind].label + ' ' + n, ground: 0,
+      // v7.77: a new custom zone takes the look of the last one drawn (type name, colour, style)
+      const lastOther = d.kind === 'other' ? [...cur.zones].reverse().find((q) => q.kind === 'other') : null;
+      const z = { id: uid(), kind: d.kind, shape: d.shape, name: (d.kind === 'other' ? (lastOther && lastOther.typeName ? lastOther.typeName : 'Other zone') : KINDS[d.kind].label) + ' ' + n, ground: 0,
+        ...(d.kind === 'other' ? { typeName: lastOther ? lastOther.typeName || '' : '', color: lastOther ? lastOther.color : KINDS.other.color, style: lastOther ? lastOther.style || 'solid' : 'solid' } : {}),
         ...(d.shape === 'circle' ? { c: d.c, r: Math.round(d.r * 10) / 10 } : { pts: d.pts }),
         ...(KINDS[d.kind].limits ? { drone: drones[0] || '', energy: 34 } : {}),
         ...(d.kind === 'exclusion' ? { buffer: DEFAULT_BUFFER } : {}) };
@@ -537,7 +549,9 @@ export default function OpsMap({ value, onChange, onClose, center, googleKey = '
     }
     if (POINT_KINDS[t]) {
       const n = cur.points.filter((p) => p.kind === t).length + 1;
-      const p = { id: uid(), kind: t, lat: ll[0], lng: ll[1], title: t === 'tlz' ? 'TLZ' + (n > 1 ? ' ' + n : '') : t === 'elz' ? 'E-LZ' + (n > 1 ? ' ' + n : '') : t === 'poi' ? 'Caution' : 'Note', text: '', size: t === 'tlz' ? 5 : t === 'elz' ? 4 : undefined };
+      const lastC = t === 'custom' ? [...cur.points].reverse().find((q) => q.kind === 'custom') : null;
+      const p = { id: uid(), kind: t, lat: ll[0], lng: ll[1], title: t === 'tlz' ? 'TLZ' + (n > 1 ? ' ' + n : '') : t === 'elz' ? 'E-LZ' + (n > 1 ? ' ' + n : '') : t === 'poi' ? 'Caution' : t === 'custom' ? 'Marker' + (n > 1 ? ' ' + n : '') : 'Note', text: '', size: t === 'tlz' ? 5 : t === 'elz' ? 4 : undefined,
+        ...(t === 'custom' ? { icon: lastC ? lastC.icon || 'pin' : 'pin', color: lastC ? lastC.color || '#7c3aed' : '#7c3aed' } : {}) };
       commit({ ...cur, points: [...cur.points, p] }); setSel({ t: 'point', id: p.id }); setTool('select'); return;
     }
     if (t === 'measure' || t === 'scale') {
@@ -632,8 +646,8 @@ export default function OpsMap({ value, onChange, onClose, center, googleKey = '
       // fly zones first, exclusion on top
       const order = [...doc.zones].sort((a, b) => (a.kind === 'exclusion') - (b.kind === 'exclusion'));
       order.forEach((z) => {
-        const k = kindStyle(z.kind, settings), on = z.id === selZone;
-        const st = { color: k.stroke, weight: on ? 4 : 2.5, fillColor: k.color, fillOpacity: k.fill, dashArray: z.kind === 'near' ? '8 6' : null };
+        const k = kindStyle(z, settings), on = z.id === selZone;
+        const st = { color: k.stroke, weight: (k.weight || 2.5) + (on ? 1.5 : 0), fillColor: k.color, fillOpacity: k.fill, dashArray: k.dash || null };
         const buf = zoneBuffer(z);
         if (show.buffers && z.kind === 'exclusion' && buf > 0) {
           if (z.shape === 'circle') L.circle(z.c, { radius: z.r + buf, color: '#d97706', weight: 2, dashArray: '10 7', fillColor: '#f59e0b', fillOpacity: 0.1, interactive: false }).addTo(g);
@@ -665,8 +679,10 @@ export default function OpsMap({ value, onChange, onClose, center, googleKey = '
       else if (p.kind === 'elz') { const s = Math.max(28, (Number(p.size) || 4) * 2 * px); html = `<div style="width:${s}px;height:${s}px;margin:${-s / 2}px 0 0 ${-s / 2}px;border-radius:50%;background:#ea580c;border:3px solid ${on ? '#a78bfa' : '#fff'};box-sizing:border-box;display:flex;align-items:center;justify-content:center;font:800 10px Inter,sans-serif;color:#fff">${esc(p.title || 'E-LZ')}</div>`; }
       else if (p.kind === 'poi') html = `<div style="margin:-26px 0 0 -14px;width:28px;height:26px;position:relative"><svg width="28" height="26" viewBox="0 0 28 26"><path d="M14 2 L26 24 L2 24 Z" fill="#facc15" stroke="${on ? '#6d28d9' : '#0f172a'}" stroke-width="2.5" stroke-linejoin="round"/><text x="14" y="21" text-anchor="middle" font-size="14" font-weight="900" font-family="Inter,sans-serif" fill="#0f172a">!</text></svg></div>`
         + `<div style="position:absolute;left:18px;top:-30px;min-width:120px;max-width:220px;background:#fff;border:1.5px solid #0f172a;border-radius:6px;padding:4px 7px;font:12px/1.3 Inter,sans-serif;color:#0f172a;box-shadow:0 1px 3px rgba(0,0,0,.2);white-space:pre-wrap"><b>${esc(p.title || 'Caution')}</b>${p.text ? '<br>' + esc(p.text) : ''}</div>`;
+      else if (p.kind === 'custom') { const ms = markerStyle(p); html = `<div data-ops-custom-pt="${esc(ms.icon)}" style="margin:-15px 0 0 -15px;width:30px;height:30px;border-radius:50%;background:${ms.color};border:3px solid ${on ? '#a78bfa' : '#fff'};box-shadow:0 0 0 1.5px #0f172a;box-sizing:border-box;display:flex;align-items:center;justify-content:center;color:#fff;font-size:13px"><i class="fa-solid ${MARKER_ICONS[ms.icon].fa}"></i></div>`
+        + (show.labels !== false || on ? `<div style="position:absolute;left:18px;top:-11px;min-width:60px;max-width:220px;background:#ffffffee;border:1.5px solid ${ms.color};border-radius:6px;padding:2px 6px;font:12px/1.3 Inter,sans-serif;color:#0f172a;white-space:pre-wrap"><b>${esc(p.title || 'Marker')}</b>${p.text ? '<br>' + esc(p.text) : ''}</div>` : ''); }
       else html = `<div style="position:absolute;left:-6px;top:-6px;width:12px;height:12px;border-radius:50%;background:#fff;border:2px solid #0f172a"></div><div style="position:absolute;left:10px;top:-14px;min-width:100px;max-width:220px;background:#ffffffee;border:1.5px solid ${on ? '#6d28d9' : '#64748b'};border-radius:6px;padding:4px 7px;font:12px/1.3 Inter,sans-serif;color:#0f172a;white-space:pre-wrap"><b>${esc(p.title || 'Note')}</b>${p.text ? '<br>' + esc(p.text) : ''}</div>`;
-      const mk = L.marker([p.lat, p.lng], { draggable: !readOnly && tool === 'select', icon: L.divIcon({ className: 'wd-ops-pt', html, iconSize: [0, 0] }), title: POINT_KINDS[p.kind].label });
+      const mk = L.marker([p.lat, p.lng], { draggable: !readOnly && tool === 'select', icon: L.divIcon({ className: 'wd-ops-pt', html, iconSize: [0, 0] }), title: pointKindLabel(p) });
       mk.on('click', pick('point', p.id)); mk.on('dragend', (e) => { const ll = e.target.getLatLng(); setPoint(p.id, { lat: ll.lat, lng: ll.lng }); });
       mk.addTo(g);
     });
@@ -812,7 +828,7 @@ export default function OpsMap({ value, onChange, onClose, center, googleKey = '
       {sw ? <span className="w-5 h-5 rounded flex-shrink-0 border-2" style={sw}></span> : <i className={`fa-solid ${icon} w-5 text-center text-slate-600`}></i>}<span className="flex-1">{label}</span>
     </button>);
   const zoneTool = (kind) => { const k = kindStyle(kind, settings); return (
-    <ToolBtn key={kind} id={'zone-' + kind} testid={'zone-' + kind} label={k.label} sw={{ background: kind === 'near' ? '#fff7e6' : k.color, borderColor: k.stroke, borderStyle: kind === 'near' ? 'dashed' : 'solid' }}
+    <ToolBtn key={kind} id={'zone-' + kind} testid={'zone-' + kind} label={kind === 'other' ? 'Other (custom)' : k.label} sw={{ background: k.swatch || k.color, borderColor: k.stroke, borderStyle: k.dash ? 'dashed' : 'solid' }}
       onClick={() => { setZoneKind(kind); setTool('zone'); setDraft(null); setMeasure(null); }} />); };
   const zoneToolActive = (kind) => tool === 'zone' && zoneKind === kind;
 
@@ -837,7 +853,7 @@ export default function OpsMap({ value, onChange, onClose, center, googleKey = '
         <aside className={`w-[210px] shrink-0 bg-white border-r border-slate-200 overflow-y-auto p-2 space-y-3 md:block md:static ${mob === 'tools' ? 'block absolute left-0 top-0 bottom-0 z-[900] shadow-2xl' : 'hidden'}`} data-ops-noprint="1" aria-label="Drawing tools" onClick={(e) => { if (e.target.closest && e.target.closest('[data-ops-tool]')) setMob(null); }}>
           <div className="space-y-0.5"><ToolBtn id="select" icon="fa-arrow-pointer" label="Select / move" /><ToolBtn id="measure" icon="fa-ruler" label="Measure" /></div>
           <div><div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 px-1 mb-1">Zones</div>
-            <div className="space-y-0.5">{['exclusion', 'oonp', 'near', 'clear', ...(mode !== 'plan' ? ['surface'] : [])].map((k) => <div key={k} className={zoneToolActive(k) ? 'rounded-md ring-2 ring-violet-500' : ''}>{zoneTool(k)}</div>)}</div>
+            <div className="space-y-0.5">{['exclusion', 'oonp', 'near', 'clear', 'p2ic', 'p2nc', ...(mode !== 'plan' ? ['surface'] : []), 'other'].map((k) => <div key={k} className={zoneToolActive(k) ? 'rounded-md ring-2 ring-violet-500' : ''}>{zoneTool(k)}</div>)}</div>
             {tool === 'zone' && <div className="flex gap-1 mt-1 px-1">{[['poly', 'fa-draw-polygon', 'Shape'], ['circle', 'fa-circle', 'Circle']].map(([s, ic, l]) => <button key={s} type="button" data-ops-shape={s} onClick={() => { setZoneShape(s); setDraft(null); }} className={`${btn} flex-1 justify-center ${zoneShape === s ? 'border-violet-600 bg-violet-50 text-violet-900' : 'border-slate-300 text-slate-600'}`}><i className={`fa-solid ${ic}`}></i>{l}</button>)}</div>}
           </div>
           <div><div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 px-1 mb-1">Paths</div><ToolBtn id="path" icon="fa-route" label="Flight path" />
@@ -853,6 +869,7 @@ export default function OpsMap({ value, onChange, onClose, center, googleKey = '
               <ToolBtn id="elz" label="Emergency LZ" sw={{ background: '#ea580c', borderColor: '#ea580c', borderRadius: '50%' }} />
               <ToolBtn id="poi" icon="fa-triangle-exclamation" label="Caution !" />
               <ToolBtn id="note" icon="fa-font" label="Text note" />
+              <ToolBtn id="custom" icon="fa-location-dot" label="Custom marker" />
             </div></div>
           <div><div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 px-1 mb-1">Plan overlay</div>
             <input ref={fileRef} type="file" accept="application/pdf,image/*" className="hidden" data-ops-file="1" onChange={(e) => loadOverlay(e.target.files && e.target.files[0], 1)} />
@@ -894,13 +911,15 @@ export default function OpsMap({ value, onChange, onClose, center, googleKey = '
               <button type="button" className="text-xs underline text-slate-500" onClick={() => setScaleAsk(null)}>Cancel</button></div>}
             {toast && <div className="absolute top-14 right-3 z-[680] max-w-[340px] bg-amber-50 border border-amber-300 text-amber-900 text-xs rounded-xl shadow-lg px-3 py-2 flex gap-2" role="status" data-ops-toast="1" data-ops-noprint="1"><i className="fa-solid fa-circle-info mt-0.5"></i><span className="flex-1">{toast}</span><button type="button" aria-label="Close" onClick={() => setToast('')}><i className="fa-solid fa-xmark"></i></button></div>}
             {busy && <div className="absolute inset-0 z-[700] bg-white/60 flex items-center justify-center text-sm font-semibold">{busy}</div>}
-            {show.key && (doc.zones.length || doc.paths.length) ? <div className="absolute bottom-2 left-2 z-[500] bg-white/95 border border-slate-300 rounded-lg p-2 text-[11px] max-w-[280px] max-h-[45%] overflow-y-auto space-y-0.5" data-ops-key="1">
+            {show.key && (doc.zones.length || doc.paths.length || doc.points.some((p) => p.kind === 'custom')) ? <div className="absolute bottom-2 left-2 z-[500] bg-white/95 border border-slate-300 rounded-lg p-2 text-[11px] max-w-[280px] max-h-[45%] overflow-y-auto space-y-0.5" data-ops-key="1">
               <div className="font-bold text-slate-700 mb-0.5">Key</div>
-              {doc.zones.map((z) => { const k = kindStyle(z.kind, settings); return <div key={z.id} className="flex items-start gap-1.5" data-ops-key-zone={z.id}><span className="mt-0.5 w-3 h-3 rounded-sm shrink-0" style={{ background: k.color, border: '1.5px solid ' + k.stroke }}></span><span><b>{z.name}</b> · {zoneTag(z, settings)}</span></div>; })}
+              {doc.zones.map((z) => { const k = kindStyle(z, settings); return <div key={z.id} className="flex items-start gap-1.5" data-ops-key-zone={z.id}><span className="mt-0.5 w-3 h-3 rounded-sm shrink-0" style={{ background: k.swatch || k.color, border: '1.5px ' + (k.dash ? 'dashed ' : 'solid ') + k.stroke }}></span><span><b>{z.name}</b> · {zoneTag(z, settings)}</span></div>; })}
               {doc.paths.map((p) => <div key={p.id} className="flex items-start gap-1.5" data-ops-key-path={p.id}><span className="mt-1.5 w-4 h-1 rounded shrink-0" style={{ background: pathColour(p, doc.paths) }}></span><span><b>{p.name}</b>{p.follow ? ' · ' + (Number(p.agl) || 0) + ' m above ground' : ''}{view === '3d' ? ' · ' + (Number(p.w3d) || 1) + ' m wide' : ''}</span></div>)}
+              {doc.points.filter((p) => p.kind === 'custom').map((p) => { const ms = markerStyle(p); return <div key={p.id} className="flex items-start gap-1.5" data-ops-key-point={p.id}><span className="mt-0.5 w-3.5 h-3.5 rounded-full shrink-0 text-white text-[8px] flex items-center justify-center" style={{ background: ms.color }}><i className={`fa-solid ${MARKER_ICONS[ms.icon].fa}`}></i></span><span><b>{p.title || 'Marker'}</b>{p.text ? ' · ' + p.text : ''}</span></div>; })}
             </div> : null}
             {view === '2d' && <div className="absolute bottom-2 right-2 z-[500] bg-white/95 border border-slate-300 rounded-lg p-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] pointer-events-none" data-ops-legend="1">
-              {[...((airspace || []).length && show.airspace && doc.mode !== 'plan' ? [['Controlled airspace', { border: '2px dashed #1d4ed8' }], ['Restricted / danger', { border: '2px dashed #be185d' }]] : []), ['Exclusion', { background: '#dc2626' }], ['Over people', { background: kindStyle('oonp', settings).color }], ['Near people', { border: '2px dashed #b45309', background: '#fff7e6' }], ['Clear of people', { background: '#b9a6f2' }], ['Buffer', { border: '2px dashed #d97706' }], ['Emergency LZ', { background: '#ea580c', borderRadius: '50%' }]].map(([l, s]) => <span key={l} className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm inline-block" style={s}></span>{l}</span>)}
+              {[...((airspace || []).length && show.airspace && doc.mode !== 'plan' ? [['Controlled airspace', { border: '2px dashed #1d4ed8' }], ['Restricted / danger', { border: '2px dashed #be185d' }]] : []), ['Exclusion', { background: '#dc2626' }], ['Over people', { background: kindStyle('oonp', settings).color }], ['Near people', { border: '2px dashed #b45309', background: '#fff7e6' }], ['Clear of people', { background: '#b9a6f2' }], ...['p2ic', 'p2nc'].filter((x) => doc.zones.some((z) => z.kind === x)).map((x) => { const k = kindStyle(x); return [k.label, { background: k.color, border: '2px ' + (k.dash ? 'dashed ' : 'solid ') + k.stroke }]; }),
+                ...customLegend(doc, settings), ['Buffer', { border: '2px dashed #d97706' }], ['Emergency LZ', { background: '#ea580c', borderRadius: '50%' }]].map(([l, s]) => <span key={l} className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm inline-block" style={s}></span>{l}</span>)}
             </div>}
           </div>
           <section className="bg-white border-t border-slate-200" aria-label="Height profile">
@@ -924,9 +943,15 @@ export default function OpsMap({ value, onChange, onClose, center, googleKey = '
         <aside className={`w-[320px] max-w-[92vw] shrink-0 bg-white border-l border-slate-200 overflow-y-auto p-3 space-y-4 lg:block lg:static ${mob === 'details' ? 'block absolute right-0 top-0 bottom-0 z-[900] shadow-2xl' : 'hidden'}`} data-ops-inspector="1" aria-label="Details">
           {sel && <button type="button" data-ops-back="1" onClick={() => { setSel(null); setSelPt(null); setAckOpen(null); }} className="-mt-1 mb-1 inline-flex items-center gap-1.5 text-xs font-semibold text-violet-700 hover:text-violet-900"><i className="fa-solid fa-arrow-left"></i>Back to checks &amp; everything on the map</button>}
           {selZone && <div className="space-y-3" data-ops-zone={selZone.id}>
-            <div className="flex items-center gap-2"><span className="w-4 h-4 rounded" style={{ background: kindStyle(selZone.kind, settings).color }}></span><span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex-1">Zone · {KINDS[selZone.kind].label}</span>{!readOnly && <button type="button" onClick={delSel} className="text-xs text-red-600"><i className="fa-solid fa-trash-can mr-1"></i>Delete</button>}</div>
+            <div className="flex items-center gap-2"><span className="w-4 h-4 rounded" style={{ background: kindStyle(selZone, settings).color }}></span><span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex-1">Zone · {zoneKindLabel(selZone)}</span>{!readOnly && <button type="button" onClick={delSel} className="text-xs text-red-600"><i className="fa-solid fa-trash-can mr-1"></i>Delete</button>}</div>
             <div><label className={lbl} htmlFor="oz-name">Name</label><input id="oz-name" className={inp} disabled={readOnly} value={selZone.name || ''} onChange={(e) => setZone(selZone.id, { name: e.target.value })} /></div>
             <div><label className={lbl} htmlFor="oz-kind">Type</label><select id="oz-kind" className={inp} disabled={readOnly} value={selZone.kind} onChange={(e) => setZone(selZone.id, { kind: e.target.value, ...(KINDS[e.target.value].limits && !selZone.drone ? { drone: drones[0] || '', energy: 34 } : {}) })}>{Object.keys(KINDS).map((k) => <option key={k} value={k}>{KINDS[k].label}</option>)}</select></div>
+            {selZone.kind === 'other' && <div className="space-y-2 rounded-lg border border-slate-200 p-2" data-ops-custom-zone="1">
+              <div><label className={lbl} htmlFor="oz-type">Zone type (shown in the key)</label><input id="oz-type" className={inp} disabled={readOnly} value={selZone.typeName || ''} placeholder="e.g. Media pit, Crowd barrier, Staging area" onChange={(e) => setZone(selZone.id, { typeName: e.target.value })} /></div>
+              <div><span className={lbl}>Colour</span><div className="flex flex-wrap gap-1 items-center">{SWATCHES.map((c) => <button key={c} type="button" disabled={readOnly} data-ops-zcolour={c} aria-label={'Colour ' + c} onClick={() => setZone(selZone.id, { color: c })} className={`w-6 h-6 rounded border-2 ${kindStyle(selZone).color === c ? 'border-violet-600 ring-2 ring-violet-300' : 'border-white shadow'}`} style={{ background: c }}></button>)}
+                <input type="color" disabled={readOnly} aria-label="Pick any colour" data-ops-zcolour-any="1" value={kindStyle(selZone).color} onChange={(e) => setZone(selZone.id, { color: e.target.value })} className="w-7 h-7 p-0 border border-slate-300 rounded cursor-pointer" /></div></div>
+              <div><span className={lbl}>Style</span><div className="flex gap-1">{Object.entries(CUSTOM_STYLES).map(([k, l]) => <button key={k} type="button" disabled={readOnly} data-ops-zstyle={k} onClick={() => setZone(selZone.id, { style: k })} className={`${btn} flex-1 justify-center ${(selZone.style || 'solid') === k ? 'border-violet-600 bg-violet-50 text-violet-900' : 'border-slate-300 text-slate-600'}`}>{l}</button>)}</div></div>
+            </div>}
             <div className="text-[11px] text-slate-500">{selZone.shape === 'circle' ? 'Circle, ' + selZone.r + ' m radius' : selZone.pts.length + ' corners'} · {Math.round(area).toLocaleString()} m²{selZone.shape !== 'circle' && !readOnly ? ' · drag corners, drag a midpoint to add one, right-click a corner to delete' : ''}</div>
             {KINDS[selZone.kind].limits && selZone.autoLimit && <div className={`rounded-lg px-3 py-2 text-xs ${selZone.limitReviewed ? 'bg-emerald-50 text-emerald-900 border border-emerald-200' : 'bg-amber-50 text-amber-900 border border-amber-300'}`} data-ops-review={selZone.limitReviewed ? 'done' : 'todo'}>
               {selZone.limitReviewed ? <span><i className="fa-solid fa-circle-check mr-1"></i>Filled in from the {selZone.autoLimit.energy} J energy table; reviewed by {selZone.limitReviewed.by || 'the pilot'}.</span>
@@ -1021,11 +1046,16 @@ export default function OpsMap({ value, onChange, onClose, center, googleKey = '
           </div>}
 
           {selPoint && <div className="space-y-3" data-ops-point={selPoint.id}>
-            <button type="button" data-ops-dc-from="point" onClick={() => startDrone({ lat: selPoint.lat, lng: selPoint.lng, from: selPoint.title || (POINT_KINDS[selPoint.kind] || {}).label })} className={`${btn} w-full justify-center border-amber-400 bg-amber-50 text-amber-900`}><i className="fa-solid fa-video"></i>Drone camera from here</button>
-            <div className="flex items-center gap-2"><span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex-1">{POINT_KINDS[selPoint.kind].label}</span>{!readOnly && <button type="button" onClick={delSel} className="text-xs text-red-600"><i className="fa-solid fa-trash-can mr-1"></i>Delete</button>}</div>
+            <button type="button" data-ops-dc-from="point" onClick={() => startDrone({ lat: selPoint.lat, lng: selPoint.lng, from: selPoint.title || pointKindLabel(selPoint) })} className={`${btn} w-full justify-center border-amber-400 bg-amber-50 text-amber-900`}><i className="fa-solid fa-video"></i>Drone camera from here</button>
+            <div className="flex items-center gap-2"><span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex-1">{pointKindLabel(selPoint)}</span>{!readOnly && <button type="button" onClick={delSel} className="text-xs text-red-600"><i className="fa-solid fa-trash-can mr-1"></i>Delete</button>}</div>
             <div><label className={lbl} htmlFor="opt-kind">Type</label><select id="opt-kind" className={inp} disabled={readOnly} value={selPoint.kind} onChange={(e) => setPoint(selPoint.id, { kind: e.target.value })}>{Object.keys(POINT_KINDS).map((k) => <option key={k} value={k}>{POINT_KINDS[k].label}</option>)}</select></div>
             <div><label className={lbl} htmlFor="opt-title">Label</label><input id="opt-title" className={inp} disabled={readOnly} value={selPoint.title || ''} onChange={(e) => setPoint(selPoint.id, { title: e.target.value })} /></div>
-            {(selPoint.kind === 'poi' || selPoint.kind === 'note' || selPoint.kind === 'tlz' || selPoint.kind === 'elz') && <div><label className={lbl} htmlFor="opt-text">Text shown on the map</label><textarea id="opt-text" rows={3} className={inp} disabled={readOnly} value={selPoint.text || ''} onChange={(e) => setPoint(selPoint.id, { text: e.target.value })} placeholder={selPoint.kind === 'poi' ? 'e.g. Lighting truss 14 m, keep 3 m clear' : 'e.g. 5 × 5 m, security guard at entry'} /></div>}
+            {selPoint.kind === 'custom' && <div className="space-y-2 rounded-lg border border-slate-200 p-2" data-ops-custom-point="1">
+              <div><span className={lbl}>Icon</span><div className="grid grid-cols-5 gap-1">{Object.entries(MARKER_ICONS).map(([k, ic]) => <button key={k} type="button" disabled={readOnly} title={ic.label} aria-label={ic.label} data-ops-picon={k} onClick={() => setPoint(selPoint.id, { icon: k })} className={`h-8 rounded-md border ${markerStyle(selPoint).icon === k ? 'border-violet-600 bg-violet-50 text-violet-900' : 'border-slate-300 text-slate-600'}`}><i className={`fa-solid ${ic.fa}`}></i></button>)}</div></div>
+              <div><span className={lbl}>Colour</span><div className="flex flex-wrap gap-1 items-center">{SWATCHES.map((c) => <button key={c} type="button" disabled={readOnly} data-ops-pcolour={c} aria-label={'Colour ' + c} onClick={() => setPoint(selPoint.id, { color: c })} className={`w-6 h-6 rounded-full border-2 ${markerStyle(selPoint).color === c ? 'border-violet-600 ring-2 ring-violet-300' : 'border-white shadow'}`} style={{ background: c }}></button>)}
+                <input type="color" disabled={readOnly} aria-label="Pick any colour" value={markerStyle(selPoint).color} onChange={(e) => setPoint(selPoint.id, { color: e.target.value })} className="w-7 h-7 p-0 border border-slate-300 rounded cursor-pointer" /></div></div>
+            </div>}
+            {(selPoint.kind === 'poi' || selPoint.kind === 'note' || selPoint.kind === 'tlz' || selPoint.kind === 'elz' || selPoint.kind === 'custom') && <div><label className={lbl} htmlFor="opt-text">Text shown on the map</label><textarea id="opt-text" rows={3} className={inp} disabled={readOnly} value={selPoint.text || ''} onChange={(e) => setPoint(selPoint.id, { text: e.target.value })} placeholder={selPoint.kind === 'poi' ? 'e.g. Lighting truss 14 m, keep 3 m clear' : 'e.g. 5 × 5 m, security guard at entry'} /></div>}
             {(selPoint.kind === 'tlz' || selPoint.kind === 'elz') && <div><label className={lbl} htmlFor="opt-size">{selPoint.kind === 'tlz' ? 'Size (m square)' : 'Radius (m)'}</label><input id="opt-size" type="number" min="1" className={inp} disabled={readOnly} value={selPoint.size || ''} onChange={(e) => setPoint(selPoint.id, { size: Number(e.target.value) || null })} /></div>}
           </div>}
 
@@ -1160,9 +1190,9 @@ export default function OpsMap({ value, onChange, onClose, center, googleKey = '
             {checks && checks.issues.length > 0 && <div className="text-[11px] text-slate-500" data-ops-pdfchecks="1">These checks are for you only. They're never printed on the PDF.</div>}</>}
             <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 pt-2">On this map</div>
             <div className="space-y-1 text-sm">
-              {doc.zones.map((z) => <button key={z.id} type="button" onClick={() => setSel({ t: 'zone', id: z.id })} className="w-full flex items-center gap-2 text-left hover:bg-slate-50 rounded px-1 py-0.5"><span className="w-3 h-3 rounded-sm" style={{ background: kindStyle(z.kind, settings).color }}></span><span className="flex-1 truncate">{z.name}</span><span className="text-[10px] text-slate-500">{z.h != null && z.h !== '' ? z.h + ' m' : ''}</span></button>)}
+              {doc.zones.map((z) => <button key={z.id} type="button" onClick={() => setSel({ t: 'zone', id: z.id })} className="w-full flex items-center gap-2 text-left hover:bg-slate-50 rounded px-1 py-0.5"><span className="w-3 h-3 rounded-sm" style={{ background: kindStyle(z, settings).color }}></span><span className="flex-1 truncate">{z.name}</span><span className="text-[10px] text-slate-500">{z.h != null && z.h !== '' ? z.h + ' m' : ''}</span></button>)}
               {doc.paths.map((p) => <button key={p.id} type="button" onClick={() => setSel({ t: 'path', id: p.id })} className="w-full flex items-center gap-2 text-left hover:bg-slate-50 rounded px-1 py-0.5"><i className="fa-solid fa-route text-xs text-slate-500 w-3"></i><span className="flex-1 truncate">{p.name}</span></button>)}
-              {doc.points.map((p) => <button key={p.id} type="button" onClick={() => setSel({ t: 'point', id: p.id })} className="w-full flex items-center gap-2 text-left hover:bg-slate-50 rounded px-1 py-0.5"><i className={`fa-solid ${p.kind === 'poi' ? 'fa-triangle-exclamation text-amber-500' : p.kind === 'note' ? 'fa-font' : p.kind === 'elz' ? 'fa-circle text-orange-600' : 'fa-square'} text-xs w-3`}></i><span className="flex-1 truncate">{p.title}</span></button>)}
+              {doc.points.map((p) => <button key={p.id} type="button" onClick={() => setSel({ t: 'point', id: p.id })} className="w-full flex items-center gap-2 text-left hover:bg-slate-50 rounded px-1 py-0.5"><i className={`fa-solid ${p.kind === 'poi' ? 'fa-triangle-exclamation text-amber-500' : p.kind === 'note' ? 'fa-font' : p.kind === 'elz' ? 'fa-circle text-orange-600' : p.kind === 'custom' ? MARKER_ICONS[markerStyle(p).icon].fa : 'fa-square'} text-xs w-3`} style={p.kind === 'custom' ? { color: markerStyle(p).color } : undefined}></i><span className="flex-1 truncate">{p.title}</span></button>)}
               {!hasOpsContent(doc) && <p className="text-xs text-slate-500">Nothing drawn yet. Pick a tool on the left.</p>}
             </div>
             {measure && <div className="text-xs text-violet-900 bg-violet-50 rounded-lg px-3 py-2">Measured {r1(measure.d)} m <button type="button" className="underline ml-1" onClick={() => setMeasure(null)}>clear</button></div>}

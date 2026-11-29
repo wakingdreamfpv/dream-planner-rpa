@@ -5,23 +5,59 @@
 export const KINDS = {
   exclusion: { label: 'Exclusion', short: 'EXCLUSION', color: '#dc2626', stroke: '#b91c1c', fill: 0.35 },
   oonp: { label: 'Over people (direct)', short: 'OVER PEOPLE', color: '#16a34a', stroke: '#15803d', fill: 0.2, limits: true },
-  near: { label: 'Near people', short: 'NEAR PEOPLE', color: '#f59e0b', stroke: '#b45309', fill: 0.18, limits: true },
+  near: { label: 'Near people', short: 'NEAR PEOPLE', color: '#f59e0b', stroke: '#b45309', fill: 0.18, limits: true, dash: '8 6', swatch: '#fff7e6' },
   clear: { label: 'Clear of people', short: 'CLEAR', color: '#b9a6f2', stroke: '#7c5fd6', fill: 0.4 },
   // v7.27: a bridge or raised deck. Paths that follow the ground ride over it instead of dipping to the water below.
   surface: { label: 'Bridge / raised surface', short: 'BRIDGE', color: '#94a3b8', stroke: '#334155', fill: 0.35 },
+  // v7.77: Pathway 2 people zones (informed consent: solid teal; non-informed consent: dashed pink)
+  p2ic: { label: 'Pathway 2 (informed consent)', short: 'P2 INFORMED CONSENT', color: '#14b8a6', stroke: '#0f766e', fill: 0.25, limits: true },
+  p2nc: { label: 'Pathway 2 (non-informed consent)', short: 'P2 NON-INFORMED CONSENT', color: '#ec4899', stroke: '#be185d', fill: 0.2, limits: true, dash: '3 5' },
+  // v7.77: a custom zone: the user names the type and picks its colour and style (kept on the zone itself)
+  other: { label: 'Other (custom)', short: 'OTHER', color: '#0891b2', stroke: '#0e7490', fill: 0.25, custom: true },
 };
 export const OONP_BLUE = { color: '#2563eb', stroke: '#1d4ed8' };
-export const kindStyle = (kind, settings) => {
+// v7.77: the look of a custom zone: filled, dashed outline with a light fill, or outline only
+export const CUSTOM_STYLES = { solid: 'Filled', dashed: 'Dashed outline', outline: 'Outline only' };
+export const SWATCHES = ['#0891b2', '#2563eb', '#7c3aed', '#db2777', '#dc2626', '#ea580c', '#ca8a04', '#16a34a', '#0f172a', '#64748b'];
+const okHex = (c) => /^#[0-9a-f]{6}$/i.test(String(c || ''));
+export const darken = (hex, f = 0.72) => { if (!okHex(hex)) return '#334155'; const n = parseInt(hex.slice(1), 16);
+  return '#' + [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(v * f).toString(16).padStart(2, '0')).join(''); };
+// kindStyle takes a zone (preferred: custom zones carry their own look) or just a kind
+export const kindStyle = (kindOrZone, settings) => {
+  const z = kindOrZone && typeof kindOrZone === 'object' ? kindOrZone : null, kind = z ? z.kind : kindOrZone;
   const k = KINDS[kind] || KINDS.clear;
   if (kind === 'oonp' && settings && settings.oonpColour === 'blue') return { ...k, ...OONP_BLUE };
+  if (kind === 'other') {
+    const color = z && okHex(z.color) ? z.color : k.color, style = (z && z.style) || 'solid', name = z && String(z.typeName || '').trim();
+    return { ...k, label: name || 'Other', short: (name || 'Other').toUpperCase(), color, stroke: darken(color), style,
+      fill: style === 'outline' ? 0 : style === 'dashed' ? 0.12 : 0.3, dash: style === 'dashed' ? '8 6' : null, weight: style === 'outline' ? 3.5 : null,
+      swatch: style === 'solid' ? color : 'transparent' };
+  }
   return k;
+};
+export const zoneKindLabel = (z) => kindStyle(z).label;
+// v7.77: a custom marker's icon: Font Awesome in the app, a plain character on the print / 3D labels
+export const MARKER_ICONS = {
+  pin: { label: 'Pin', fa: 'fa-location-dot', ch: '●' },
+  flag: { label: 'Flag', fa: 'fa-flag', ch: '⚑' },
+  star: { label: 'Star', fa: 'fa-star', ch: '★' },
+  camera: { label: 'Camera', fa: 'fa-camera', ch: '◉' },
+  aid: { label: 'First aid', fa: 'fa-kit-medical', ch: '✚' },
+  info: { label: 'Info', fa: 'fa-info', ch: 'i' },
+  person: { label: 'Person / staff', fa: 'fa-person', ch: '♟' },
+  car: { label: 'Vehicle / parking', fa: 'fa-car', ch: 'P' },
+  bolt: { label: 'Power', fa: 'fa-bolt', ch: 'ϟ' },
+  fire: { label: 'Fire / pyro', fa: 'fa-fire', ch: '▲' },
 };
 export const POINT_KINDS = {
   tlz: { label: 'Take-off / landing (TLZ)' },
   elz: { label: 'Emergency landing (E-LZ)' },
   poi: { label: 'Caution !' },
   note: { label: 'Text note' },
+  custom: { label: 'Custom marker' },
 };
+export const markerStyle = (p) => ({ color: p && okHex(p.color) ? p.color : '#7c3aed', icon: MARKER_ICONS[p && p.icon] ? p.icon : 'pin' });
+export const pointKindLabel = (p) => (POINT_KINDS[p && p.kind] || { label: (p && p.kind) || 'Marker' }).label;
 export const DEFAULT_BUFFER = 30;
 // v7.12: speeds are kept in m/s and always shown in both units
 export const toKph = (ms) => Math.round(Number(ms) * 3.6 * 10) / 10;
@@ -136,7 +172,7 @@ export const zoneBuffer = (z) => {
   return z.buffer != null && z.buffer !== '' ? Math.max(0, Number(z.buffer) || 0) : DEFAULT_BUFFER;
 };
 export const zoneTag = (z, settings) => {
-  const k = kindStyle(z.kind, settings), L = zoneLimits(z), parts = [k.short];
+  const k = kindStyle(z, settings), L = zoneLimits(z), parts = [k.short];
   if (L.h != null) parts.push('≤ ' + L.h + ' m');
   if (L.v != null) parts.push(fmtSpeed(L.v));
   if (z.kind === 'exclusion') { const B = exBand(z); if (B.lo > 0) parts.push('from ' + fmtHt(B.lo, z.exUnit)); if (B.hi != null) parts.push('up to ' + fmtHt(B.hi, z.exUnit));
@@ -195,11 +231,11 @@ export const checkOps = (m, keFor) => {
           inFly = true;
           const g = terr != null ? terr : Number(z.ground) || 0; ground = Math.max(ground, g);
           const agl = alt - g;
-          if (lim.h != null) { ceil = ceil == null ? g + lim.h : Math.min(ceil, g + lim.h); if (agl > lim.h + 0.01) add('stop', 'h' + z.id, 'is ' + agl.toFixed(1) + ' m above ground in "' + (z.name || KINDS[z.kind].label) + '" (limit ' + lim.h + ' m)'); }
-          if (lim.v != null && speed > lim.v + 0.01) add('stop', 'v' + z.id, 'speed ' + fmtSpeed(speed) + ' is over ' + fmtSpeed(lim.v) + ' in "' + (z.name || KINDS[z.kind].label) + '"', { fixSpeed: lim.v });
-          if ((z.kind === 'oonp' || z.kind === 'near') && K && speed > 0) {
+          if (lim.h != null) { ceil = ceil == null ? g + lim.h : Math.min(ceil, g + lim.h); if (agl > lim.h + 0.01) add('stop', 'h' + z.id, 'is ' + agl.toFixed(1) + ' m above ground in "' + (z.name || zoneKindLabel(z)) + '" (limit ' + lim.h + ' m)'); }
+          if (lim.v != null && speed > lim.v + 0.01) add('stop', 'v' + z.id, 'speed ' + fmtSpeed(speed) + ' is over ' + fmtSpeed(lim.v) + ' in "' + (z.name || zoneKindLabel(z)) + '"', { fixSpeed: lim.v });
+          if ((KINDS[z.kind] && KINDS[z.kind].limits) && K && speed > 0) {
             const E = Number(z.energy) || 34, ke = keAt(K, agl, speed);
-            if (ke > E + 0.05) add('stop', 'ke' + z.id, 'impact energy ' + ke.toFixed(1) + ' J is over ' + E + ' J in "' + (z.name || KINDS[z.kind].label) + '" (' + (path.drone || 'drone') + ')');
+            if (ke > E + 0.05) add('stop', 'ke' + z.id, 'impact energy ' + ke.toFixed(1) + ' J is over ' + E + ' J in "' + (z.name || zoneKindLabel(z)) + '" (' + (path.drone || 'drone') + ')');
           }
         });
         if (flyZones.length && !inFly && !inExcl) add('warn', 'out', 'leaves the planned zones');
@@ -222,10 +258,10 @@ export const checkOps = (m, keFor) => {
     out.paths[path.id] = res;
   });
   zones.forEach(({ z }) => {
-    if ((z.kind === 'oonp' || z.kind === 'near') && (z.h == null || z.h === '')) {
-      out.issues.push({ lvl: 'warn', zone: z.id, key: 'z:' + z.id + ':nolimit', text: '"' + (z.name || KINDS[z.kind].label) + '" has no height / speed limit yet' });
-    } else if ((z.kind === 'oonp' || z.kind === 'near') && z.autoLimit && !z.limitReviewed) {
-      out.issues.push({ lvl: 'warn', zone: z.id, key: 'z:' + z.id + ':review', review: true, text: '"' + (z.name || KINDS[z.kind].label) + '": height and speed filled in from the ' + (z.autoLimit.energy || 34) + ' J energy table, pilot to review' });
+    if ((KINDS[z.kind] && KINDS[z.kind].limits) && (z.h == null || z.h === '')) {
+      out.issues.push({ lvl: 'warn', zone: z.id, key: 'z:' + z.id + ':nolimit', text: '"' + (z.name || zoneKindLabel(z)) + '" has no height / speed limit yet' });
+    } else if ((KINDS[z.kind] && KINDS[z.kind].limits) && z.autoLimit && !z.limitReviewed) {
+      out.issues.push({ lvl: 'warn', zone: z.id, key: 'z:' + z.id + ':review', review: true, text: '"' + (z.name || zoneKindLabel(z)) + '": height and speed filled in from the ' + (z.autoLimit.energy || 34) + ' J energy table, pilot to review' });
     }
     if (z.kind === 'exclusion' && z.shielded && !String(z.shieldNote || '').trim()) {
       out.issues.push({ lvl: 'warn', zone: z.id, key: 'z:' + z.id + ':shield', text: '"' + (z.name || 'Exclusion') + '" is shielded: add what shields it' });

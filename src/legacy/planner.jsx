@@ -18,7 +18,17 @@ import { CommentsPanel, SharePanel, refreshLinkSnapshots, SUGGEST_FIELDS, RISK_F
 import NotificationSettings from '../compliance/NotificationSettings.jsx';
 import { EnquiryDialog, EnquiriesList } from '../compliance/Enquiries.jsx';
 import { BetaDialog, BetaEndedDialog, FeedbackDialog, betaActiveNow, betaEnded, betaDaysLeft, betaInfo, sendBetaSignup, downloadBetaRecords, BETA_LAST_DAY_TEXT } from '../compliance/Beta.jsx';
-import { fmtSpeed as opsFmtSpeed, hasOpsContent, opsSignable, checkOps, opsSummary, KINDS as OPS_KINDS, POINT_KINDS as OPS_POINT_KINDS, kindStyle as opsKindStyle, zoneTag as opsZoneTag, zoneBuffer as opsZoneBuffer, simpleKe as opsSimpleKe, pathHeightTag as opsPathHeightTag } from '../opsmap/geo.js';
+import { fmtSpeed as opsFmtSpeed, hasOpsContent, opsSignable, checkOps, opsSummary, KINDS as OPS_KINDS, POINT_KINDS as OPS_POINT_KINDS, kindStyle as opsKindStyle, zoneKindLabel as opsZoneKindLabel, markerStyle as opsMarkerStyle, MARKER_ICONS as OPS_MARKER_ICONS, zoneTag as opsZoneTag, zoneBuffer as opsZoneBuffer, simpleKe as opsSimpleKe, pathHeightTag as opsPathHeightTag } from '../opsmap/geo.js';
+// v7.77: print-legend entries for Pathway 2 zones, custom zones and custom markers that are on this map
+const opsExtraLegend = (mo, sw) => {
+  const h = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const out = [], seen = new Set(), zs = (mo && mo.zones) || [];
+  zs.filter((z) => z.kind === 'p2ic' || z.kind === 'p2nc' || z.kind === 'other').forEach((z) => { const k = opsKindStyle(z, mo.settings), key = k.label + k.color + (k.style || '');
+    if (seen.has(key)) return; seen.add(key); out.push(sw(k.swatch || k.color, (k.dash ? 'dashed ' : 'solid ') + k.stroke) + h(k.label) + ' &nbsp;'); });
+  ((mo && mo.points) || []).filter((p) => p.kind === 'custom').forEach((p) => { const ms = opsMarkerStyle(p), key = 'm' + (p.title || '') + ms.color;
+    if (seen.has(key)) return; seen.add(key); out.push(sw(ms.color, null, '50%') + h(OPS_MARKER_ICONS[ms.icon].ch + ' ' + (p.title || 'Marker')) + ' &nbsp;'); });
+  return out.join('');
+};
 import { opsAdvPrint } from '../opsmap/print.js';
 import { FlightReplay, videoInfo, matchVideos, offsetFor, pickVideos, rememberVideo, openLinkedVideo, linkKey } from '../video/FlightVideo.jsx';
 import CrewList from '../compliance/CrewList.jsx';
@@ -191,7 +201,7 @@ import Maintenance from '../compliance/Maintenance.jsx'; // v7.44
         const keFmtS = (s) => keFloor1(s * 3.6) + ' kph';
 
         // --- APP VERSION (written into every save and backup) ---
-        const APP_VERSION = '7.76';
+        const APP_VERSION = '7.77';
         // Today's date (or a given date) in the device's own time zone, as YYYY-MM-DD.
         // toISOString() is UTC, which gives yesterday's date before 10 am in Queensland.
         const localISODate = (d) => { const x = d ? new Date(d) : new Date(); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
@@ -5546,7 +5556,7 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
             add('map', 'Operations area map', '1', [hasMap ? { t: 'map2d', s: { mapData: md, overview: { launchSites: ov.launchSites, recoverySites: ov.recoverySites }, opsMap: on('advmap') && hasOpsContent(opsMap) && opsMap.mode !== 'plan' ? { ...opsMap, overlay: null } : null } } : null]);
             if (hasOpsContent(opsMap)) { const om = JSON.parse(JSON.stringify(opsMap)); if (om.overlay && String(om.overlay.src || '').length > 1500000) om.overlay = { ...om.overlay, src: '' };
               let chk = null; try { chk = opsChecks; } catch (e) { chk = null; }
-              add('advmap', 'Advanced ops map (3D)', '1', [{ t: 'map3d', doc: om, checks: chk }, (om.zones || []).length ? { t: 'table', head: ['Zone', 'Type', 'Limit'], rows: om.zones.map(z => [z.name || '', (OPS_KINDS[z.kind] || {}).label || z.kind, opsZoneTag(z, om.settings)]) } : null]); }
+              add('advmap', 'Advanced ops map (3D)', '1', [{ t: 'map3d', doc: om, checks: chk }, (om.zones || []).length ? { t: 'table', head: ['Zone', 'Type', 'Limit'], rows: om.zones.map(z => [z.name || '', opsZoneKindLabel(z), opsZoneTag(z, om.settings)]) } : null]); }
             add('jsa', 'Job Safety Assessment (JSA)', '2', [kv([['Airspace class', (jsa.airspaceClass || '') + (jsa.airspaceSource ? ' — ' + jsa.airspaceSource : '')], ['Max height', jsa.maxOperatingHeightAgl ? jsa.maxOperatingHeightAgl + ' ft AGL' : ''], ['SUA max altitude', jsa.suaMaxAltitudeAmsl ? jsa.suaMaxAltitudeAmsl + ' ft AMSL' : ''],
               ['Time of day', jsa.timeOfDay === 'DAY_NIGHT' ? 'Day & night' : jsa.timeOfDay], ['Operation types', (jsa.operationTypes || []).join(', ')], ['EVLOS observer', jsa.evlosObserver], ['Night observer', jsa.nvlosObserver], ['BVLOS observer', jsa.bvlosObserver], ['Radio frequencies', jsa.radioFrequencies],
               ['Nearby aerodromes', jsa.nearbyAerodromes, true], ['Airspace hazards & mitigations', jsa.airspaceHazards, true], ['Ground hazards & mitigations', jsa.groundHazards, true]])]);
@@ -5996,10 +6006,10 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
             // v7.9 advanced ops map for the print page (styles worked out here so the print script stays simple)
             const opsHas = hasOpsContent(opsMap), opsChk = opsHas ? opsChecks : null;
             const opsPrintData = !opsHas ? null : { mode: opsMap.mode,
-              zones: [...(opsMap.zones || [])].sort((a, b) => (a.kind === 'exclusion') - (b.kind === 'exclusion')).filter(z => z.shape === 'circle' ? z.r > 0 : (z.pts || []).length > 2).map(z => { const k = opsKindStyle(z.kind, opsMap.settings);
-                return { shape: z.shape, pts: z.pts, c: z.c, r: z.r, color: k.color, stroke: k.stroke, fill: k.fill, dash: z.kind === 'near' ? '8 6' : null, name: esc(z.name || k.label), tag: esc(opsZoneTag(z, opsMap.settings)), buffer: opsZoneBuffer(z) }; }),
+              zones: [...(opsMap.zones || [])].sort((a, b) => (a.kind === 'exclusion') - (b.kind === 'exclusion')).filter(z => z.shape === 'circle' ? z.r > 0 : (z.pts || []).length > 2).map(z => { const k = opsKindStyle(z, opsMap.settings);
+                return { shape: z.shape, pts: z.pts, c: z.c, r: z.r, color: k.color, stroke: k.stroke, fill: k.fill, dash: k.dash || null, weight: k.weight || 2, name: esc(z.name || k.label), tag: esc(opsZoneTag(z, opsMap.settings)), buffer: opsZoneBuffer(z) }; }),
               paths: (opsMap.paths || []).map(p => { const r = opsChk && opsChk.paths[p.id]; return { tag: (p.name || 'Path') + opsPathHeightTag(p) + (p.speed ? ' · ' + p.speed + ' m/s' : ''), pts: p.pts.map(q => [q[0], q[1], q[2]]), legs: p.pts.slice(0, -1).map((a, i) => { const st = r && r.legs[i] ? r.legs[i].status : 'ok'; return { a: [a[0], a[1]], b: [p.pts[i + 1][0], p.pts[i + 1][1]], color: st === 'stop' ? '#dc2626' : st === 'warn' ? '#d97706' : '#0f172a', dash: st === 'warn' ? '8 5' : null }; }) }; }),
-              points: (opsMap.points || []).map(p => ({ kind: p.kind, lat: p.lat, lng: p.lng, title: p.title || '', text: p.text || '', size: p.size })),
+              points: (opsMap.points || []).map(p => ({ kind: p.kind, lat: p.lat, lng: p.lng, title: p.title || '', text: p.text || '', size: p.size, ...(p.kind === 'custom' ? { color: opsMarkerStyle(p).color, ch: OPS_MARKER_ICONS[opsMarkerStyle(p).icon].ch } : {}) })),
               views: (opsMap.views || []).map(v => ({ kind: v.kind, title: v.title, bounds: v.bounds || null })),
               overlay: opsMap.overlay ? { src: opsMap.overlay.src, center: opsMap.overlay.center, widthM: opsMap.overlay.widthM, rot: opsMap.overlay.rot || 0, opacity: opsMap.overlay.opacity, aspect: opsMap.overlay.aspect } : null };
 
@@ -6165,13 +6175,13 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
               P.push('<div id="opsadv" style="width:182mm;height:200mm;border:1px solid '+S2+';border-radius:4pt;overflow:hidden;margin-bottom:4pt;background:#f8fafc;"></div>');
               const sw = (bg, bd, rad) => '<span style="display:inline-block;width:9pt;height:9pt;background:'+bg+';border:1.5px '+(bd||'solid transparent')+';border-radius:'+(rad||'2pt')+';vertical-align:-1pt;margin-right:3pt;"></span>';
               P.push('<div style="display:flex;flex-wrap:wrap;gap:4pt 12pt;font-size:7pt;margin-bottom:8pt;">'
-                + sw('#dc2626') + 'Exclusion &nbsp;' + sw(opsKindStyle('oonp', mo.settings).color) + 'Over people (direct) &nbsp;' + sw('#fff7e6', 'dashed #b45309') + 'Near people &nbsp;' + sw('#b9a6f2') + 'Clear of people &nbsp;' + sw('transparent', 'dashed #d97706') + 'Buffer &nbsp;' + sw('#ea580c', null, '50%') + 'Emergency LZ &nbsp;' + sw('#0f172a') + 'TLZ &nbsp;' + sw('#facc15') + 'Caution &nbsp;<span style="color:#d97706;font-weight:700">- -</span> path to check &nbsp;<span style="color:#dc2626;font-weight:700">—</span> path to fix</div>');
+                + sw('#dc2626') + 'Exclusion &nbsp;' + sw(opsKindStyle('oonp', mo.settings).color) + 'Over people (direct) &nbsp;' + sw('#fff7e6', 'dashed #b45309') + 'Near people &nbsp;' + sw('#b9a6f2') + 'Clear of people &nbsp;' + opsExtraLegend(mo, sw) + sw('transparent', 'dashed #d97706') + 'Buffer &nbsp;' + sw('#ea580c', null, '50%') + 'Emergency LZ &nbsp;' + sw('#0f172a') + 'TLZ &nbsp;' + sw('#facc15') + 'Caution &nbsp;<span style="color:#d97706;font-weight:700">- -</span> path to check &nbsp;<span style="color:#dc2626;font-weight:700">—</span> path to fix</div>');
               const th = 'padding:3pt 5pt;text-align:left;background:'+PU+';color:#fff;font-size:7pt;', td = 'padding:3pt 5pt;border-bottom:1px solid '+S2+';font-size:7.5pt;vertical-align:top;';
               if ((mo.zones || []).length) {
                 P.push('<table style="width:100%;border-collapse:collapse;margin-bottom:8pt;"><tr><th style="'+th+'">Zone</th><th style="'+th+'">Type</th><th style="'+th+'">Drone · energy</th><th style="'+th+'">Max height</th><th style="'+th+'">Max speed</th><th style="'+th+'">Buffer / ground</th><th style="'+th+'">Notes</th></tr>');
                 mo.zones.forEach(z => { const lim = OPS_KINDS[z.kind] && OPS_KINDS[z.kind].limits;
                   const buf = z.kind === 'exclusion' ? (z.shielded ? 'Shielded: ' + opsZoneBuffer(z) + ' m (' + esc(z.shieldNote || 'not stated') + ')' : opsZoneBuffer(z) + ' m') : ((Number(z.ground) || 0) ? 'ground +' + z.ground + ' m' : '—');
-                  P.push('<tr><td style="'+td+'font-weight:700;">'+esc(z.name)+'</td><td style="'+td+'">'+esc(OPS_KINDS[z.kind] ? OPS_KINDS[z.kind].label : z.kind)+'</td><td style="'+td+'">'+(lim ? esc(z.drone || '—') + ' · ≤' + (Number(z.energy) === 15 ? 15 : 34) + ' J' : '—')+'</td><td style="'+td+'">'+(z.h != null && z.h !== '' ? z.h + ' m' + (z.autoLimit ? '<div style="font-size:6.5pt;color:'+S6+';">from the '+(z.autoLimit.energy||34)+' J table'+(z.limitReviewed ? ', reviewed by '+esc(z.limitReviewed.by || 'pilot') : ', not yet reviewed')+'</div>' : '') : '—')+'</td><td style="'+td+'">'+(z.v != null && z.v !== '' ? opsFmtSpeed(z.v) : '—')+'</td><td style="'+td+'">'+buf+'</td><td style="'+td+'">'+esc(z.note || '')+'</td></tr>'); });
+                  P.push('<tr><td style="'+td+'font-weight:700;">'+esc(z.name)+'</td><td style="'+td+'">'+esc(opsZoneKindLabel(z))+'</td><td style="'+td+'">'+(lim ? esc(z.drone || '—') + ' · ≤' + (Number(z.energy) === 15 ? 15 : 34) + ' J' : '—')+'</td><td style="'+td+'">'+(z.h != null && z.h !== '' ? z.h + ' m' + (z.autoLimit ? '<div style="font-size:6.5pt;color:'+S6+';">from the '+(z.autoLimit.energy||34)+' J table'+(z.limitReviewed ? ', reviewed by '+esc(z.limitReviewed.by || 'pilot') : ', not yet reviewed')+'</div>' : '') : '—')+'</td><td style="'+td+'">'+(z.v != null && z.v !== '' ? opsFmtSpeed(z.v) : '—')+'</td><td style="'+td+'">'+buf+'</td><td style="'+td+'">'+esc(z.note || '')+'</td></tr>'); });
                 P.push('</table>');
               }
               if ((mo.paths || []).length) {
@@ -6180,7 +6190,7 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
                   P.push('<tr><td style="'+td+'font-weight:700;">'+esc(p.name)+'</td><td style="'+td+'">'+esc(p.drone || '—')+'</td><td style="'+td+'">'+opsFmtSpeed(p.speed || 0)+'</td><td style="'+td+'">'+(r ? Math.round(r.length) + ' m' : '—')+'</td><td style="'+td+'">'+p.pts.map((q, i) => (i + 1) + ': ' + (Math.round((Number(q[2]) || 0) * 10) / 10)).join(' · ')+'</td></tr>'); });
                 P.push('</table>');
               }
-              const notes = (mo.points || []).filter(p => p.text || p.kind === 'poi' || p.kind === 'note');
+              const notes = (mo.points || []).filter(p => p.text || p.kind === 'poi' || p.kind === 'note' || p.kind === 'custom');
               if (notes.length) { P.push('<table style="width:100%;border-collapse:collapse;margin-bottom:8pt;"><tr><th style="'+th+'width:28%;">Marker</th><th style="'+th+'">Note</th></tr>');
                 notes.forEach(p => P.push('<tr><td style="'+td+'font-weight:700;">'+esc((OPS_POINT_KINDS[p.kind] || {}).label || p.kind)+': '+esc(p.title || '')+'</td><td style="'+td+'white-space:pre-wrap;">'+esc(p.text || '')+'</td></tr>')); P.push('</table>'); }
               // v7.12: the views kept for the plan (2D map areas re-drawn here, 3D as the picture taken)
