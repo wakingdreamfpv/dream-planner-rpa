@@ -69,6 +69,20 @@ export function makeTools(sb, opts = {}) {
     if (error) throw err('Could not read the company setup: ' + error.message);
     return (data && data.data) || {};
   };
+  // risk rows as the planner keeps them (same fields as cleanRisk in planner.jsx)
+  const normL = (v) => { const m = String(v == null ? '' : v).match(/[1-5]/); return m ? m[0] : ''; };
+  const normC = (v) => { const t = String(v == null ? '' : v).trim(); const m = t.match(/^[A-Ea-e]\b/) || t.match(/\b([A-Ea-e])\b/); if (m) return (m[1] || m[0]).toUpperCase();
+    const w = { catastrophic: 'A', hazardous: 'B', major: 'B', moderate: 'C', minor: 'D', negligible: 'E', insignificant: 'E' }; const k = Object.keys(w).find(x => t.toLowerCase().includes(x)); return k ? w[k] : ''; };
+  const cleanRiskC = (r, i) => { r = r || {}; const t = new Date(); return {
+    refNo: String(r.refNo || r.ref || String(i + 1).padStart(3, '0')), id: Date.now() + i + Math.random(),
+    dateAdded: r.dateAdded || (t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0')), riskOwner: String(r.riskOwner || 'RPIC'),
+    hazard: String(r.hazard || '').trim(), riskDescription: String(r.riskDescription || '').trim(), existingControls: String(r.existingControls || '').trim(),
+    initL: normL(r.initL), initC: normC(r.initC), resL: normL(r.resL), resC: normC(r.resC), additionalControls: String(r.additionalControls || '').trim() }; };
+  let builtinCache = null;
+  const builtinRiskNames = () => { if (builtinCache) return builtinCache;
+    try { const src = fs.readFileSync(new URL('../src/legacy/planner.jsx', import.meta.url), 'utf8'); const m = src.match(/const BUILTIN_RISK_TEMPLATE_NAMES = \{([\s\S]*?)\};/);
+      builtinCache = m ? [...m[1].matchAll(/:\s*'((?:[^'\\]|\\.)*)'/g)].map(x => x[1].replace(/\\'/g, "'")) : []; } catch (e) { builtinCache = []; }
+    return builtinCache; };
   const flightSummary = (rpa, f, i) => ({ rpa, index: i, label: f.label || '', minutes: f.duration || '', batteries: f.batteries || '', oonp: f.oonp === true ? 'OONP' : f.oonp === false ? 'Non-OONP' : 'not set',
     start: f.telemetry && f.telemetry.startMs ? localIso(f.telemetry.startMs) : '', maxAltFt: f.telemetry && f.telemetry.maxAltM != null ? Math.round(f.telemetry.maxAltM * 3.28084) : undefined,
     source: f.source || 'manual' });
@@ -269,6 +283,46 @@ export function makeTools(sb, opts = {}) {
         d.maintenanceLog = [...log, e];
         const { error: e2 } = await sb.from('crp_store').upsert({ key: 'settings', data: d, hash: 'connector-' + Date.now(), device: 'Claude connector', updated_at: new Date().toISOString() }, { onConflict: 'key' });
         if (e2) throw err('Not saved: ' + e2.message); return { added: e, note: 'Saved to the company setup. Each device merges it in when it next loads the setup.' };
+      },
+    },
+    // v7.78: custom risk templates, kept in the company setup (customRiskTemplates: { name: [risks] }), the same list as
+    // Database & Settings › Risk assessment library. A save here is live on every device when it next loads the setup:
+    // no app release needed. Built-in templates live in the app's code and aren't changed here.
+    list_risk_templates: {
+      description: 'List the company\'s custom risk templates (Risk assessment library) with how many risks each has, plus the built-in template names. Give "name" to get one template\'s full risks.',
+      schema: { type: 'object', properties: { name: { type: 'string' } } },
+      run: async ({ name } = {}) => {
+        const d = await getSetup(); const ct = d.customRiskTemplates || {};
+        if (name) { const k = Object.keys(ct).find(x => x === name) || Object.keys(ct).find(x => x.toLowerCase() === String(name).toLowerCase());
+          if (!k) throw err('No custom template called "' + name + '". Custom templates: ' + (Object.keys(ct).join('; ') || 'none'));
+          return { name: k, risks: ct[k] }; }
+        return { custom: Object.entries(ct).map(([n, r]) => ({ name: n, risks: (r || []).length })), builtin: builtinRiskNames() };
+      },
+    },
+    save_risk_template: {
+      description: 'Save a custom risk template to the company\'s Risk assessment library (live on every device after a reload; no app release). Give "name" and either "risks" (each: hazard, riskDescription, existingControls, initL 1-5, initC A-E, additionalControls, resL 1-5, resC A-E, riskOwner, refNo) or "from_job" (OP number or title: copies that job\'s risk register), or "from_template" (another custom template\'s name). Set "replace": true to overwrite a custom template of the same name. Tell the user what will be saved first.',
+      schema: { type: 'object', properties: { name: { type: 'string' }, risks: { type: 'array', items: { type: 'object' } }, from_job: { type: 'string' }, from_template: { type: 'string' }, replace: { type: 'boolean' } }, required: ['name'] },
+      run: async (a = {}) => {
+        const name = String(a.name || '').trim(); if (!name) throw err('Give the template a name.');
+        if (name.length > 160) throw err('Keep the name under 160 characters.');
+        if (builtinRiskNames().some(b => b.toLowerCase() === name.toLowerCase())) throw err('"' + name + '" is a built-in template name. Pick a different name.');
+        const srcCount = [a.risks, a.from_job, a.from_template].filter(x => x != null && x !== '').length;
+        if (srcCount !== 1) throw err('Give exactly one of: risks, from_job, from_template.');
+        const { data: st, error } = await sb.from('crp_store').select('data').eq('key', 'settings').maybeSingle(); if (error || !st) throw err('Could not read the setup' + (error ? ': ' + error.message : '.'));
+        const d = JSON.parse(JSON.stringify(st.data || {})); const ct = d.customRiskTemplates || {};
+        let src = a.risks;
+        if (a.from_job) { const row = await findJob(a.from_job); src = ((row.plan || {}).risks) || []; if (!src.length) throw err('That job has no risks in its register.'); }
+        if (a.from_template) { const k = Object.keys(ct).find(x => x.toLowerCase() === String(a.from_template).toLowerCase()); if (!k) throw err('No custom template called "' + a.from_template + '".'); src = ct[k]; }
+        if (!Array.isArray(src)) throw err('risks must be a list.');
+        const risks = src.map(cleanRiskC).filter(r => r.hazard);
+        if (!risks.length) throw err('No risks with a hazard to save.');
+        const bad = risks.filter(r => !r.initL || !r.initC || !r.resL || !r.resC).map(r => r.refNo); if (bad.length) throw err('Likelihood must be 1-5 and consequence A-E. Check risk ' + bad.join(', ') + '.');
+        const existing = Object.keys(ct).find(x => x.toLowerCase() === name.toLowerCase());
+        if (existing && !a.replace) throw err('A custom template called "' + existing + '" already exists. Set replace: true to overwrite it, or pick a new name.');
+        const next = { ...ct }; if (existing) delete next[existing]; next[name] = risks; d.customRiskTemplates = next;
+        const { error: e2 } = await sb.from('crp_store').upsert({ key: 'settings', data: d, hash: 'connector-' + Date.now(), device: 'Claude connector', updated_at: new Date().toISOString() }, { onConflict: 'key' });
+        if (e2) throw err('Not saved: ' + e2.message);
+        return { saved: name, replaced: !!existing, risks: risks.length, hazards: risks.map(r => r.refNo + ' ' + r.hazard), note: 'Saved to the Risk assessment library. Reload the planner: it shows under JSA & Risk › Select Template › Custom templates.' };
       },
     },
     // v7.43: crew records (people + certifications). Checks are only ever added (a correction is a newer check), never edited.

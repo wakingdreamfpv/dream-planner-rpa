@@ -26,3 +26,6 @@ only by you.
   the readings on flights that were added before without them; nothing else on those flights changes.
 - Radio clock: logs are read as UTC (the planner's default). If your radio clock is set to local time, change
   `WD_TLM_CLOCK` to `local` in the Claude config.
+- Custom risk templates (from v7.78): Claude can list them and save new ones straight into the Risk assessment library
+  (`list_risk_templates`, `save_risk_template`). They show in JSA & Risk › Select Template after a reload; no app
+  release is needed. Built-in templates are part of the app and aren't changed this way.
