@@ -54,7 +54,7 @@
   - Avg safe speed / height: 10m/30kph.
   - Speed measures: throttle limited to 60-70% in OONP zone, OSD speed display active and monitored, VO briefed on max speed limits, hardware speed cap configured on drone.
   - Height measures: OSD altitude display prominent in goggles view, visual height markers identified, VO provides altitude callouts.
-- **Tests:** released straight away at Mike's request. The new test suite passed on a fresh build; the full tests are still to be run on this version.
+- **Tests:** released straight away at Mike's request with only the new test suite run. The full tests were run on this version afterwards and all passed: 61 browser suites, 13 database suites and 4 unit suites. Two browser suites (t_v739, t_v744) timed out once in the full run and passed when run again.
 - Supabase: nothing to do.
 
 ### Technical notes (v7.76, for Claude Code)
