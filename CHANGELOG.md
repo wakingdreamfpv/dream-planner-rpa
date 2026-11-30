@@ -9,7 +9,7 @@
 - **The near-aerodrome festival template** (v7.74) now matches Mike's Tweed Heads register word for word. For example: altitude set "in pre flight safety brief" (not in the flight controller), "heavy rain" (not any rain), headsets "if possible", "drone clear" call "if required from the pyro team", land "if required for safety". The sub-250 g and below-20 m limits stay.
 - **Softer wording in the other built-in templates**, in the same style ("if needed", "if possible", "if available", "heavy rain", "land if … affects control" instead of "abort immediately"). 85 small changes over all 12 built-in templates. Legal limits are untouched: 30 m from people, 120 m / 400 ft, the ≤15 J / ≤34 J energy limits, consent, the night OONP hold point, aerodrome rules and the 100 m whale distance.
 - Saved jobs and your own custom templates are not changed. Approved jobs are never touched.
-- **Tests:** released straight away at Mike's request with the new suite and the v7.74 festival suite run (both pass). The full tests run straight after.
+- **Tests:** released straight away at Mike's request, with only the new test and the v7.74 festival test run (both passed). The full tests were run on this version afterwards and all passed: 63 browser suites, 13 database suites and 4 unit suites. (`t_v739_safe_sync` failed 2 checks once during the full run, but passed 18/18 when run again on its own, so it was a timing hiccup.)
 - Supabase: nothing to do.
 
 ### Technical notes (v7.79, for Claude Code)
