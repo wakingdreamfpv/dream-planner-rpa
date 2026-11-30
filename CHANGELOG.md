@@ -36,7 +36,7 @@
 - **Other (custom) zones:** draw one, then give it a type (e.g. "Media pit") and pick its colour (10 quick colours or any colour). You can also pick its style: filled, dashed outline, or outline only. Your next custom zone starts with the same look.
 - **Custom markers** under Points & notes: place one, then give it a label, an icon (pin, flag, star, camera, first aid, info, person, vehicle, power, fire) and a colour. You can add a note to it too.
 - All of these show in the map key and legend, the 3D view, the PDF (legend, zone table and marker table), share links and the observer summary. They save with the plan and sync through the cloud like the other shapes.
-- **Tests:** released early at Mike's request with only the new test suite run; the full tests are still to be run on this version.
+- **Tests:** released early at Mike's request with only the new test suite run. The full tests were run straight afterwards on this version and all passed (62 browser suites, 13 database suites, 4 unit suites). Three browser suites timed out once while other test runs were sharing the Mac, then passed when rerun on their own.
 - Supabase: nothing to do.
 
 ### Technical notes (v7.77, for Claude Code)
