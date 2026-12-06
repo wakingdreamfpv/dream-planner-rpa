@@ -1,5 +1,15 @@
 # Planner changelog
 
+## v7.81 — 6 Dec 2026 — Full screen risk register
+- New **Full screen** button next to the risk register (JSA & Risk). It opens the same register over the whole window, so the columns are wide enough to read and edit.
+- Everything works the same in full screen: edit cells, change ratings, load a template, import / export CSV. The buttons stay at the top while you scroll.
+- **Close full screen** or **Esc** takes you back. Your edits are kept.
+- Supabase: nothing to do.
+
+### Technical notes (v7.81, for Claude Code)
+- `riskFull` state in `src/legacy/planner.jsx`: the register section (`data-risk-section`) becomes `fixed inset-0 z-[1200]` with `margin: 0` (the parent's `space-y-6` margin otherwise pushed it down 24 px); header row sticky; body scroll locked; Esc closes. Button `data-risk-fullscreen` (allowed on locked jobs for viewing).
+- Test: `tests/e2e/t_v781_risk_fullscreen.py`. Risk suites (mobile cards, v725, v779, v780) rerun and pass.
+
 ## v7.80 — 6 Dec 2026 — Loading a risk template replaces the register (asks first)
 - In **JSA & Risk › Select Template**, **Load** now replaces the risks in the register with the template's risks. Before, it added them below the ones already there.
 - If the register already has risks, the planner asks first and says how many will be removed. Say no and nothing changes. An empty register loads straight away.

@@ -201,7 +201,7 @@ import Maintenance from '../compliance/Maintenance.jsx'; // v7.44
         const keFmtS = (s) => keFloor1(s * 3.6) + ' kph';
 
         // --- APP VERSION (written into every save and backup) ---
-        const APP_VERSION = '7.80';
+        const APP_VERSION = '7.81';
         // Today's date (or a given date) in the device's own time zone, as YYYY-MM-DD.
         // toISOString() is UTC, which gives yesterday's date before 10 am in Queensland.
         const localISODate = (d) => { const x = d ? new Date(d) : new Date(); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
@@ -7045,6 +7045,15 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
           ]);
           const [showMatrix, setShowMatrix] = useState(false); // v6.0: hidden until asked for (still prints)
           const [selectedTemplate, setSelectedTemplate] = useState('');
+          // v7.81: the risk register can open full screen (same table, editable), Esc or Close to go back
+          const [riskFull, setRiskFull] = useState(false);
+          useEffect(() => {
+            if (!riskFull) return;
+            const k = (e) => { if (e.key === 'Escape') setRiskFull(false); };
+            const prev = document.body.style.overflow; document.body.style.overflow = 'hidden';
+            window.addEventListener('keydown', k);
+            return () => { window.removeEventListener('keydown', k); document.body.style.overflow = prev; };
+          }, [riskFull]);
 
           // Custom risk templates are stored in the database (so they're in backups); older builds kept them in browser storage only
           const customTemplates = (db && db.customRiskTemplates) || (() => { try { return JSON.parse(localStorage.getItem('customRiskTemplates') || '{}') || {}; } catch (e) { return {}; } })();
@@ -14758,8 +14767,8 @@ View in the Database & Settings tab.`);
                         </div>
 
                         {/* Dynamic Risk Assessment Table with Templates */}
-                        <div className="mt-8">
-                          <div className="flex flex-col lg:flex-row justify-between lg:items-end gap-4 mb-4 pb-2 border-b border-gray-200">
+                        <div data-risk-section={riskFull ? 'full' : 'inline'} style={riskFull ? { margin: 0 } : undefined} className={riskFull ? 'fixed inset-0 z-[1200] bg-white overflow-auto px-4 md:px-8 pt-4 pb-10 print:static print:p-0' : 'mt-8'}>
+                          <div className={`flex flex-col lg:flex-row justify-between lg:items-end gap-4 mb-4 pb-2 border-b border-gray-200 ${riskFull ? 'sticky top-0 z-20 bg-white pt-2 -mt-4' : ''}`}>
                             <div>
                               <h3 data-req-anchor="risks" className="text-md font-semibold text-slate-800 flex items-center gap-2">
                                 Risk Assessment Register<ReqMark why={reqWhy('risks')} /><CommentChip sec="risks" />
@@ -14768,6 +14777,11 @@ View in the Database & Settings tab.`);
                             </div>
                             
                             <div className="flex flex-wrap items-center gap-2 min-w-0 print:hidden">
+                              <button type="button" data-allow-locked="1" data-risk-fullscreen="1" onClick={() => setRiskFull(f => !f)}
+                                title={riskFull ? 'Back to the page (Esc)' : 'Open the risk register full screen'}
+                                className={`flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-md border shadow-sm ${riskFull ? 'bg-slate-800 text-white border-slate-800 hover:bg-slate-700' : 'bg-white text-slate-700 border-gray-300 hover:bg-slate-50'}`}>
+                                <i className={`fa-solid ${riskFull ? 'fa-compress' : 'fa-expand'}`}></i>{riskFull ? 'Close full screen' : 'Full screen'}
+                              </button>
                               <select 
                                 value={selectedTemplate} 
                                 onChange={(e) => setSelectedTemplate(e.target.value)}
