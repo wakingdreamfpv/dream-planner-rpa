@@ -469,7 +469,7 @@ export default function OpsMap({ value, onChange, onClose, center, googleKey = '
 
   // ── start: outdoor (satellite) or indoor (floor plan only) ──
   const start = (m) => { const d = emptyOpsMap(m); docRef.current = d; setDoc(d); onChange && onChange(d); };
-  // v7.82: switch Outdoor <-> Indoor any time. The other mode's drawings are kept aside (hidden), not deleted.
+  // v7.83: switch Outdoor <-> Indoor any time. The other mode's drawings are kept aside (hidden), not deleted.
   const switchMode = (to) => {
     const cur = docRef.current; if (!cur || readOnly || cur.mode === to) return;
     let gv = null; const m = mapRef.current;
@@ -511,7 +511,7 @@ export default function OpsMap({ value, onChange, onClose, center, googleKey = '
     if (d.overlay) { const o = d.overlay, prj = makeProj(d.mode, o.center), hw = o.widthM / 2, hh = (o.widthM * (o.aspect || 1)) / 2; [[-hw, -hh], [hw, hh]].forEach(([x, y]) => all.push(prj.from({ x, y }))); }
     if (all.length > 1) m.fitBounds(L.latLngBounds(all).pad(0.15), { maxZoom: plan ? 4 : 20 });
     else if (ref) m.setView(ref, plan ? 2 : 19);
-    else if (!plan && d.geoView) m.fitBounds(d.geoView, { animate: false }); // v7.82: back to where the outdoor map was
+    else if (!plan && d.geoView) m.fitBounds(d.geoView, { animate: false }); // v7.83: back to where the outdoor map was
     else if (plan) m.setView([0, 0], 2);
     else m.setView(center ? [center.lat, center.lng] : [-27.4698, 153.0251], center ? 18 : 12);
     m.on('click', (e) => onMapClick(e.latlng));

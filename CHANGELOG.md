@@ -1,5 +1,18 @@
 # Planner changelog
 
+## v7.83 — 6 Dec 2026 — Advanced ops map: switch between Outdoor and Indoor any time
+- The advanced ops map now has an **Outdoor (satellite) / Indoor (floor plan)** switch at the top, always visible. Before, once you picked Indoor there was no way back to the satellite map.
+- **Outdoor** opens the satellite map at the job's launch site (or where you last left the outdoor map).
+- Switching doesn't delete anything. Indoor drawings are on the floor plan and outdoor ones are on the satellite map, so each mode keeps its own drawings: the other mode's are hidden (marked **kept** on its button) and come back when you switch back. Both are saved with the job.
+- A job that's already stuck on Indoor just shows the switch when you open its map.
+- Approved plans stay view-only: the switch is locked there.
+- Supabase: nothing to do.
+
+### Technical notes (v7.83, for Claude Code)
+- `switchOpsMode` / `opsStashed` / `hasOpsAny` in `src/opsmap/geo.js`: mode-specific keys (`OPS_MODE_KEYS`: zones, paths, points, overlay, views, terrain) of the old mode go to `opsMap.stash[mode]`, the new mode's come back from there. `geoView` keeps the last outdoor map bounds (used when the outdoor map has nothing drawn). `opsSignable` leaves out `stash` and `geoView`, so existing plans fingerprint exactly as before.
+- `switchMode` + header switch (`data-ops-modeswitch`, `data-ops-mode-btn`, `data-ops-kept`) in `src/opsmap/OpsMap.jsx`. Planner saves the ops map when `hasOpsAny` (so set-aside drawings and their 3D view images aren't dropped).
+- Test: `tests/e2e/t_v783_indoor_outdoor.py`.
+
 ## v7.82 — 6 Dec 2026 — On-site pre-flight tasks (advanced OONP)
 - New advanced OONP section **On-site Pre-flight Tasks**, on the Authorisation step just above the Pre-Flight Event Sign-offs. It lists the things to do on site before flying:
   - Site walk

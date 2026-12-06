@@ -67,7 +67,7 @@ export const G = 9.81;
 
 export const emptyOpsMap = (mode = 'geo') => ({ v: 1, mode, zones: [], paths: [], points: [], overlay: null, settings: { oonpColour: 'green' } });
 export const hasOpsContent = (m) => !!m && ((m.zones || []).length + (m.paths || []).length + (m.points || []).length > 0 || !!m.overlay);
-// v7.82: switch between Outdoor (satellite) and Indoor (floor plan) at any time. Indoor coordinates are floor-plan metres,
+// v7.83: switch between Outdoor (satellite) and Indoor (floor plan) at any time. Indoor coordinates are floor-plan metres,
 // so drawings can't move across: the other mode's drawings are kept aside in m.stash[mode] (hidden, never deleted) and come
 // back when you switch back. geoView remembers the last outdoor map view.
 export const OPS_MODE_KEYS = ['zones', 'paths', 'points', 'overlay', 'views', 'terrain'];
@@ -316,7 +316,7 @@ export const opsSummary = (m, chk) => {
 // what goes into the RPIC / CRP signature fingerprint: everything except the overlay picture itself
 export const opsSignable = (m) => {
   if (!hasOpsContent(m)) return undefined;
-  const { overlay, terrain, stash, geoView, ...rest } = m; // v7.82: hidden other-mode drawings and the last outdoor view aren't part of the plan
+  const { overlay, terrain, stash, geoView, ...rest } = m; // v7.83: hidden other-mode drawings and the last outdoor view aren't part of the plan
   // v7.27: when the ground was last checked doesn't change what was signed; the heights themselves are in the paths
   return { ...rest, paths: (rest.paths || []).map(({ followKey: fk, terrainSrc: ts, followErr: fe, lineKey: lk, ...p }) => p), overlay: overlay ? { name: overlay.name, page: overlay.page, center: overlay.center, widthM: overlay.widthM, rot: overlay.rot, size: (overlay.src || '').length } : null };
 };

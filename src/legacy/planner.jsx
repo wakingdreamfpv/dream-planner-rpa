@@ -201,7 +201,7 @@ import Maintenance from '../compliance/Maintenance.jsx'; // v7.44
         const keFmtS = (s) => keFloor1(s * 3.6) + ' kph';
 
         // --- APP VERSION (written into every save and backup) ---
-        const APP_VERSION = '7.82';
+        const APP_VERSION = '7.83';
         // Today's date (or a given date) in the device's own time zone, as YYYY-MM-DD.
         // toISOString() is UTC, which gives yesterday's date before 10 am in Queensland.
         const localISODate = (d) => { const x = d ? new Date(d) : new Date(); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
@@ -8348,7 +8348,7 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
               oonpSections:    safeClone(oonpSections),
               ...(oonpSections.includes('onsite') ? {} : { oonpOnsiteOff: true }),
               mapData:         safeClone(mapData),
-              ...(hasOpsAny(opsMap) ? { opsMap: safeClone(opsMap) } : {}), // v7.82: also keeps drawings set aside by an Outdoor/Indoor switch
+              ...(hasOpsAny(opsMap) ? { opsMap: safeClone(opsMap) } : {}), // v7.83: also keeps drawings set aside by an Outdoor/Indoor switch
               ...((() => { const ids = [...((opsMap && opsMap.views) || []), ...Object.values((opsMap && opsMap.stash) || {}).flatMap(x => (x && x.views) || [])].filter(v => v.kind === '3d').map(v => v.id); const o = {}; ids.forEach(id => { if (opsViewImages[id]) o[id] = opsViewImages[id]; }); return Object.keys(o).length ? { opsViewImages: o } : {}; })()),
               siteAttachments: safeClone(siteAttachments || []),
               ballistic:       safeClone(ballistic),
