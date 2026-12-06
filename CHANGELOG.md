@@ -1,5 +1,14 @@
 # Planner changelog
 
+## v7.80 — 6 Dec 2026 — Loading a risk template replaces the register (asks first)
+- In **JSA & Risk › Select Template**, **Load** now replaces the risks in the register with the template's risks. Before, it added them below the ones already there.
+- If the register already has risks, the planner asks first and says how many will be removed. Say no and nothing changes. An empty register loads straight away.
+- Supabase: nothing to do.
+
+### Technical notes (v7.80, for Claude Code)
+- `handleLoadTemplate` in `src/legacy/planner.jsx`: `window.confirm` when any risk has a hazard, then `setRisks(newRisks)` (no append).
+- Test: `tests/e2e/t_v780_template_replaces.py`. Template suites (t_mobile_risk_cards, t_v725, t_v774, t_v779) rerun and pass.
+
 ## v7.79 — 29 Nov 2026 — Softer "as needed" risk wording, and a festival template for sites away from aerodromes
 - **New built-in template** in JSA & Risk › Select Template › OONP Operations: **OONP Pathway 2 + EVLOS — Fully outdoor music festival (not near an aerodrome, below 20 m over people, light pyro)**. It's a copy of Mike's Rolling Sets register (Tweed Heads, 28 Nov) for sites more than 5 nm from an aerodrome, e.g. Rolling Sets Newcastle (5 Dec):
   - The sub-250 g-only rule is gone: the lightest suitable drone is flown for each shot over people, as the ops manual asks for OONP.
