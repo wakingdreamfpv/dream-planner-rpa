@@ -201,7 +201,7 @@ import Maintenance from '../compliance/Maintenance.jsx'; // v7.44
         const keFmtS = (s) => keFloor1(s * 3.6) + ' kph';
 
         // --- APP VERSION (written into every save and backup) ---
-        const APP_VERSION = '7.79';
+        const APP_VERSION = '7.80';
         // Today's date (or a given date) in the device's own time zone, as YYYY-MM-DD.
         // toISOString() is UTC, which gives yesterday's date before 10 am in Queensland.
         const localISODate = (d) => { const x = d ? new Date(d) : new Date(); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
@@ -9659,12 +9659,11 @@ View in the Database & Settings tab.`);
             }
             if (!loadedRisks) return;
 
+            // v7.80: a template replaces the register (it used to add to it). Asks first if there are risks already.
             const newRisks = loadedRisks.map(r => ({ ...r, id: Date.now() + Math.random() }));
-            if (risks.length === 1 && risks[0].hazard === '') {
-              setRisks(newRisks);
-            } else {
-              setRisks([...risks, ...newRisks]);
-            }
+            const had = risks.filter(r => r && String(r.hazard || '').trim()).length;
+            if (had && !window.confirm(`Load this template?\n\nThis replaces the ${had} risk${had === 1 ? '' : 's'} already in the register with the template's ${newRisks.length}. The current risks will be removed.`)) return;
+            setRisks(newRisks);
             setSelectedTemplate('');
           };
 
