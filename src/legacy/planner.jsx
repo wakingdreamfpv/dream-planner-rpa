@@ -201,7 +201,7 @@ import Maintenance from '../compliance/Maintenance.jsx'; // v7.44
         const keFmtS = (s) => keFloor1(s * 3.6) + ' kph';
 
         // --- APP VERSION (written into every save and backup) ---
-        const APP_VERSION = '7.81';
+        const APP_VERSION = '7.82';
         // Today's date (or a given date) in the device's own time zone, as YYYY-MM-DD.
         // toISOString() is UTC, which gives yesterday's date before 10 am in Queensland.
         const localISODate = (d) => { const x = d ? new Date(d) : new Date(); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
@@ -2112,14 +2112,25 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
             { id: 'pyroBriefingDone',       label: 'Pyro / SFX coordinator briefing completed — timing cues confirmed' },
             { id: 'rfCoordinated',          label: 'Wireless video & radio (RF) coordinated — signal bands checked with production, broadcast, lighting & other drone teams (RF plan in the JSA)' },
           ],
+          // v7.82: things to do on site before flying, each only as needed (Done / Not needed, with a short note)
+          onsite: [
+            { id: 'onsiteSiteWalk',      label: 'Site walk' },
+            { id: 'onsiteSecurityBrief', label: 'Security safety brief' },
+            { id: 'onsitePyroBrief',     label: 'Pyro safety brief' },
+            { id: 'onsiteArtistBrief',   label: 'Artist safety brief' },
+            { id: 'onsiteTestRf',        label: 'Test flight in show RF conditions' },
+            { id: 'onsiteTestDaylight',  label: 'Test flight in daylight' },
+          ],
         };
+        // v7.82: on-site task answers: Done (true) or Not needed ('na'); anything else is still to do
+        const ONSITE_STATES = [['yes', 'Done', 'bg-green-600 text-white'], ['na', 'Not needed', 'bg-slate-500 text-white']];
 
         // ── OonpChecklist ── renders a dynamic, editable checkbox list ────────
         // Props: sectionKey ('consent'|'pyro'|'preflight'), items (array), oonp, onToggle,
         //        onItemsChange (saves to db), editMode, setEditMode
         // Consent items have four states stored in oonp.checkboxes[id]: true = yes, 'no', 'na', unset = pending
         const consentState = (oonp, id) => { const v = oonp.checkboxes?.[id] ?? oonp[id]; return v === true ? 'yes' : v === 'no' ? 'no' : v === 'na' ? 'na' : 'pending'; };
-        function OonpChecklist({ sectionKey, items, oonp, onToggle, onItemsChange, editMode, onEditModeToggle, multiState, onSetState }) {
+        function OonpChecklist({ sectionKey, items, oonp, onToggle, onItemsChange, editMode, onEditModeToggle, multiState, onSetState, states, notes, onNote, notePh }) {
           const [newLabel, setNewLabel] = React.useState('');
 
           const checked = (id) => (oonp.checkboxes?.[id] ?? oonp[id]) === true || (!multiState && !!(oonp.checkboxes?.[id] ?? oonp[id])); // fallback to legacy key
@@ -2176,7 +2187,7 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
               {multiState && (
                 <div className="space-y-1.5">
                   {items.map(item => {
-                    const st = consentState(oonp, item.id);
+                    const st0 = consentState(oonp, item.id), st = states && !states.some(x => x[0] === st0) ? 'pending' : st0;
                     const icon = st === 'yes' ? <i className="fa-solid fa-circle-check text-green-600 text-lg"></i>
                       : st === 'no' ? <i className="fa-solid fa-circle-xmark text-red-600 text-lg"></i>
                       : st === 'na' ? <i className="fa-solid fa-circle-minus text-slate-300 text-lg"></i>
@@ -2185,20 +2196,30 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
                       <button onClick={() => onSetState(item.id, st === v ? undefined : (v === 'yes' ? true : v))}
                         className={`px-2 py-0.5 text-[10px] font-bold border-l first:border-l-0 border-slate-200 ${st === v ? on : 'bg-white text-slate-400 hover:bg-slate-50'}`}>{lab}</button>
                     );
-                    return (
-                      <div key={item.id} className="flex items-center gap-2 group">
+                    const row = (
+                      <div key={item.id} className="flex items-center gap-2 group" data-oonp-item={item.id} data-oonp-state={st}>
                         {editMode && (
                           <button onClick={() => removeItem(item.id)} className="flex-shrink-0 w-5 h-5 rounded-full bg-red-100 text-red-500 hover:bg-red-200 flex items-center justify-center text-[10px] font-bold">×</button>
                         )}
-                        <div className="w-6 flex-shrink-0 flex justify-center" title={{ yes: 'Yes', no: 'No', na: 'Not applicable', pending: 'Pending' }[st]}>{icon}</div>
+                        <div className="w-6 flex-shrink-0 flex justify-center" title={states ? { yes: 'Done', na: 'Not needed', pending: 'To do' }[st] : { yes: 'Yes', no: 'No', na: 'Not applicable', pending: 'Pending' }[st]}>{icon}</div>
                         <span className={`flex-1 text-sm ${st === 'yes' ? 'text-green-700 font-medium' : st === 'no' ? 'text-red-700 font-medium' : st === 'na' ? 'text-slate-400 line-through' : 'text-slate-600'}`}>{item.label}</span>
                         <div className="flex rounded-md overflow-hidden border border-slate-200 flex-shrink-0">
-                          {btn('yes', 'Yes', 'bg-green-600 text-white')}{btn('no', 'No', 'bg-red-600 text-white')}{btn('na', 'N/A', 'bg-slate-500 text-white')}
+                          {states ? states.map(([v, lab, on]) => <React.Fragment key={v}>{btn(v, lab, on)}</React.Fragment>)
+                            : <>{btn('yes', 'Yes', 'bg-green-600 text-white')}{btn('no', 'No', 'bg-red-600 text-white')}{btn('na', 'N/A', 'bg-slate-500 text-white')}</>}
                         </div>
                       </div>
                     );
+                    if (!onNote) return row;
+                    return (
+                      <div key={item.id} className="space-y-1">
+                        {row}
+                        {st !== 'na' && <input type="text" data-oonp-note={item.id} value={(notes || {})[item.id] || ''} onChange={e => onNote(item.id, e.target.value)}
+                          placeholder={notePh || 'Note (optional)'} className="ml-8 w-[calc(100%-2rem)] text-xs px-2.5 py-1 border border-amber-200 rounded-md focus:ring-amber-400 focus:border-amber-400 bg-white" />}
+                      </div>
+                    );
                   })}
-                  <p className="text-[10px] text-slate-400 pl-8">Grey dot = pending. Click a selected answer again to clear it.</p>
+                  {items.length === 0 && <p className="text-xs text-slate-400 italic px-2">No items — use Edit to add some.</p>}
+                  <p className="text-[10px] text-slate-400 pl-8">{states ? 'Grey dot = still to do. Mark anything this job doesn\'t need as Not needed. Click a selected answer again to clear it.' : 'Grey dot = pending. Click a selected answer again to clear it.'}</p>
                 </div>
               )}
               {!multiState && (
@@ -2239,15 +2260,19 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
           { id: 'equipment', label: 'Equipment & Frequencies',                icon: 'fa-tower-broadcast',  desc: 'Video TX, RC link, media format' },
           { id: 'consent',   label: 'Informed Consent & Venue Compliance',    icon: 'fa-file-signature',   desc: 'Venue approval & participant consent checklist' },
           { id: 'pyro',      label: 'Pyro & SFX Plan',                        icon: 'fa-fire',             desc: 'Lasers, smoke, fireworks, effects' },
+          { id: 'onsite',    label: 'On-site Pre-flight Tasks',               icon: 'fa-person-walking',   desc: 'Site walk, safety briefs, test flights (as needed)' },
           { id: 'preflight', label: 'Pre-Flight Event Sign-offs',             icon: 'fa-clipboard-check',  desc: 'On-the-day sign-off checklist' },
         ];
+        // v7.82: section lists saved before the on-site section existed get it (before the sign-offs) unless it was turned off
+        const withOnsite = (list, off) => { if (!Array.isArray(list) || off || list.includes('onsite')) return list;
+          const i = list.indexOf('preflight'); return i < 0 ? [...list, 'onsite'] : [...list.slice(0, i), 'onsite', ...list.slice(i)]; };
 
         // Built-in OONP templates — sections is an ordered array of section ids
         const DEFAULT_OONP_TEMPLATES = [
-          { id: 'standard',    name: 'Standard OONP',   sections: ['speed','logistics','equipment','consent','preflight'] },
-          { id: 'festival',    name: 'Festival / Live Event', sections: ['speed','logistics','equipment','consent','pyro','preflight'] },
-          { id: 'motorsport',  name: 'Motorsport / Racing',   sections: ['speed','logistics','equipment','consent','preflight'] },
-          { id: 'indoor',      name: 'Indoor / Studio',        sections: ['speed','equipment','consent','preflight'] },
+          { id: 'standard',    name: 'Standard OONP',   sections: ['speed','logistics','equipment','consent','onsite','preflight'] },
+          { id: 'festival',    name: 'Festival / Live Event', sections: ['speed','logistics','equipment','consent','pyro','onsite','preflight'] },
+          { id: 'motorsport',  name: 'Motorsport / Racing',   sections: ['speed','logistics','equipment','consent','onsite','preflight'] },
+          { id: 'indoor',      name: 'Indoor / Studio',        sections: ['speed','equipment','consent','onsite','preflight'] },
         ];
 
         // ── OonpSectionManager modal ─────────────────────────────────────────
@@ -2277,14 +2302,14 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
           };
 
           const applyTemplate = (tmpl) => {
-            onSectionsChange([...tmpl.sections]);
+            onSectionsChange(tmpl.onsiteKnown || DEFAULT_OONP_TEMPLATES.some(d => d.id === tmpl.id) ? [...tmpl.sections] : withOnsite([...tmpl.sections]));
           };
 
           const saveAsTemplate = () => {
             const name = newTemplateName.trim();
             if (!name) return;
             const id = 'custom_' + Date.now();
-            onTemplatesChange([...templates, { id, name, sections: [...sections] }]);
+            onTemplatesChange([...templates, { id, name, sections: [...sections], onsiteKnown: true }]);
             setNewTemplateName('');
             setSaveMsg('Template "' + name + '" saved!');
             setTimeout(() => setSaveMsg(''), 2500);
@@ -4762,6 +4787,10 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
           // Set a four-state consent answer (true / 'no' / 'na' / undefined = pending)
           const handleCheckboxSet = (id, v) =>
             setOonp(prev => { const cb = { ...(prev.checkboxes || {}) }; if (v === undefined) delete cb[id]; else cb[id] = v; return { ...prev, checkboxes: cb, ...(id in prev ? { [id]: undefined } : {}) }; });
+          // v7.82: a short note per on-site task, kept in oonp.onsiteNotes only once something is written (older plans keep their fingerprint)
+          const handleOnsiteNote = (id, text) =>
+            setOonp(prev => { const n = { ...(prev.onsiteNotes || {}) }; if (String(text || '').length) n[id] = text; else delete n[id];
+              const next = { ...prev }; if (Object.keys(n).length) next.onsiteNotes = n; else delete next.onsiteNotes; return next; });
           // Toggle a checkbox — writes to oonp.checkboxes, also clears legacy key if present
           const handleCheckboxToggle = (id) =>
             setOonp(prev => ({
@@ -5195,8 +5224,8 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
 
           // oonpSections: ordered array of section ids that are currently visible
           // null in db = all visible (default); we resolve to the full list
-          const oonpSections = (db && db.oonpSections) || ALL_OONP_SECTIONS.map(s => s.id);
-          const setOonpSections = (next) => setDb(prev => ({ ...(prev||{}), oonpSections: next }));
+          const oonpSections = withOnsite(db && db.oonpSections, db && db.oonpOnsiteOff) || ALL_OONP_SECTIONS.map(s => s.id);
+          const setOonpSections = (next, onsiteOff) => setDb(prev => ({ ...(prev||{}), oonpSections: next, oonpOnsiteOff: onsiteOff !== undefined ? !!onsiteOff : !next.includes('onsite') }));
 
           const oonpTemplates = (db && db.oonpTemplates) || [];
           const setOonpTemplates = (next) => setDb(prev => ({ ...(prev||{}), oonpTemplates: next }));
@@ -5568,6 +5597,7 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
             if (oonpMode) { const cells = []; logisticsRows(oonp, db.oonpLogisticsTemplate).filter(r => !r.off).forEach(r => { const v = logisticsVal(oonp, r); if (r.kind === 'contact') cells.push([r.label, [v.name, v.phone].filter(Boolean).join(' · ')]); else cells.push([r.label, v.value]); });
               const cl = (db.oonpChecklists && db.oonpChecklists.consent) || DEFAULT_OONP_CHECKLISTS.consent;
               add('oonp', 'OONP' + (jsa.oonpPathway ? ' — ' + (jsa.oonpPathway === 'Custom' && jsa.oonpCustomPathway ? jsa.oonpCustomPathway : jsa.oonpPathway) : ''), '2', [kv(cells), { t: 'checklist', title: 'Informed consent', items: cl.map(it => { const st = consentState(oonp, it.id); return { label: it.label.split(' — ')[0], st: st === 'yes' ? 'yes' : st === 'no' ? 'no' : st === 'na' ? 'na' : 'open' }; }) },
+                oonpSections.includes('onsite') ? { t: 'checklist', title: 'On-site pre-flight tasks', noteLabel: 'Note', items: ((db.oonpChecklists && db.oonpChecklists.onsite) || DEFAULT_OONP_CHECKLISTS.onsite).map(it => { const st = consentState(oonp, it.id); return { label: it.label, st: st === 'yes' ? 'yes' : st === 'na' ? 'na' : 'open', note: st === 'na' ? '' : ((oonp.onsiteNotes || {})[it.id] || '') }; }) } : null,
                 oonp.oonpNotes ? { t: 'text', label: 'OONP notes', text: oonp.oonpNotes } : null]); }
             // the energy transfer (KE) tool for each drone on the job, and the ballistic splash area
             { const keFor = (rpa) => { const base = { weight: ((db.fleet || {})[rpa] || {}).weight, useAero: false, rho: 1.225, cd: 1.2, area: 0.05 };
@@ -5760,6 +5790,17 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
                         + checkedPyro.map(it => '<span style="background:#fef3c7;border:1px solid #f59e0b;color:#78350f;font-size:7pt;font-weight:700;padding:2pt 5pt;border-radius:3pt;">'
                           + esc(it.label.split(' — ')[0].split(' / ')[0]) + '</span>').join('') + '</div>' : '')
                       + notes + '</div>' : '';
+                })()
+              +( () => { // v7.82: on-site pre-flight tasks (Done / Not needed / to do) with their notes
+                  if (!oonpSections.includes('onsite')) return '';
+                  const its = (db.oonpChecklists?.onsite) || DEFAULT_OONP_CHECKLISTS.onsite; if (!its.length) return '';
+                  const mk = { yes: ['✓', '#16a34a', '', ''], na: ['–', '#94a3b8', 'text-decoration:line-through;color:#94a3b8;', ' <span style="font-size:6.5pt;color:#94a3b8;">(not needed)</span>'], pending: ['•', '#94a3b8', 'color:#64748b;', ' <span style="font-size:6.5pt;color:#94a3b8;">(to do)</span>'] };
+                  return '<div style="font-size:7.5pt;font-weight:700;color:#92400e;margin:8pt 0 4pt;">ON-SITE PRE-FLIGHT TASKS</div><div data-pdf-onsite="1">'
+                    + its.map(it => { let st = consentState(oonp, it.id); if (st === 'no') st = 'pending'; const m = mk[st], note = st === 'na' ? '' : String((oonp.onsiteNotes || {})[it.id] || '').trim();
+                      return '<div style="display:flex;align-items:baseline;gap:5pt;padding:3pt 5pt;border-bottom:1px solid '+S2+';">'
+                        + '<span style="font-size:11pt;font-weight:700;color:'+m[1]+';flex-shrink:0;width:12pt;">'+m[0]+'</span>'
+                        + '<span style="font-size:8pt;'+m[2]+'">'+esc(it.label)+m[3]+(note ? ' <span style="font-size:7pt;color:#475569;">— '+esc(note)+'</span>' : '')+'</span></div>'; }).join('')
+                    + '</div>';
                 })()
               +(()=>{const pdfNote=(label,txt)=>String(txt||'').trim()?'<div style="margin-top:4pt;padding:4pt 6pt;background:white;border:1px solid #fcd34d;border-radius:3pt;font-size:7.5pt;color:#1f2937;white-space:pre-wrap;"><b style="color:#92400e;font-size:6.5pt;text-transform:uppercase;letter-spacing:.03em;">'+label+'</b><br/>'+esc(String(txt).trim())+'</div>':'';return pdfNote('Additional OONP notes',oonp.oonpNotes);})()
               +'</div>'
@@ -6565,7 +6606,7 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
             setApproval(plan.approval ? migrateYesNoApproval({ ...getInitialApproval(), ...clone(plan.approval) }) : getInitialApproval());
             setOonp({ ...getInitialOonp(), ...(clone(plan.oonp) || {}) });
             setOonpMode(plan.oonpMode !== undefined ? !!plan.oonpMode : false);
-            if (Array.isArray(plan.oonpSections)) setOonpSections([...plan.oonpSections]);
+            if (Array.isArray(plan.oonpSections)) setOonpSections([...plan.oonpSections], !!plan.oonpOnsiteOff);
             setLog(plan.log ? migrateYesNoLog({ ...getInitialLog(), ...clone(plan.log) }) : getInitialLog());
             setMapData(md);
             setOpsMap(plan.opsMap ? clone(plan.opsMap) : null); setOpsMapOpen(false); setOpsViewImages(clone(plan.opsViewImages) || {});
@@ -8305,6 +8346,7 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
               oonp:            safeClone(oonp),
               oonpMode,
               oonpSections:    safeClone(oonpSections),
+              ...(oonpSections.includes('onsite') ? {} : { oonpOnsiteOff: true }),
               mapData:         safeClone(mapData),
               ...(hasOpsContent(opsMap) ? { opsMap: safeClone(opsMap) } : {}),
               ...((() => { const ids = ((opsMap && opsMap.views) || []).filter(v => v.kind === '3d').map(v => v.id); const o = {}; ids.forEach(id => { if (opsViewImages[id]) o[id] = opsViewImages[id]; }); return Object.keys(o).length ? { opsViewImages: o } : {}; })()),
@@ -15815,6 +15857,32 @@ View in the Database & Settings tab.`);
                           {/* v7.21: locked copies of the approved plan (kept when an approved plan is saved to the cloud) */}
                           {IS_HOSTED && signedIn && cloudJobIdFor(overview.uid) && (approval.flightAuthApproved || jobCopyKey > 0 || approval.amendLog) && <div className="mt-4 print:hidden" data-job-versions="1">
                             <RecordVersions sb={wdSb()} kind="job" jobId={cloudJobIdFor(overview.uid)} isCrp={auth.role === 'crp'} reloadKey={jobCopyKey} title="Locked copies of the approved plan" /></div>}
+                        </div>
+
+                        {/* ── OONP: On-site Pre-flight Tasks (v7.82) ── each only as needed ── */}
+                        <div data-oonp-onsite="1">
+                          <OonpSection label="On-site Pre-flight Tasks" icon="fa-person-walking" oonpMode={oonpMode && isSectionVisible('onsite')}
+                            editBtn={<OonpEditBtn sectionKey="onsite" />}>
+                            {(() => { const its = getOonpItems('onsite'), sts = its.map(it => consentState(oonp, it.id)), done = sts.filter(s => s === 'yes').length, na = sts.filter(s => s === 'na').length, todo = its.length - done - na;
+                              return <div className="space-y-3">
+                                <p className="text-xs text-amber-700 font-medium bg-amber-100 px-3 py-2 rounded-lg">Things to do on site before flying — only what this job needs. Mark the rest <b>Not needed</b>; they don't count as missing. Use <b>Edit</b> to add anything else.</p>
+                                <OonpChecklist
+                                  sectionKey="onsite"
+                                  items={its}
+                                  oonp={oonp}
+                                  multiState={true}
+                                  states={ONSITE_STATES}
+                                  onSetState={handleCheckboxSet}
+                                  onToggle={handleCheckboxToggle}
+                                  notes={oonp.onsiteNotes}
+                                  onNote={handleOnsiteNote}
+                                  notePh="Note: who was briefed, time, contact (optional)"
+                                  onItemsChange={(items) => saveOonpItems('onsite', items)}
+                                  editMode={editingOonpSection === 'onsite'}
+                                />
+                                <p data-onsite-summary="1" className="text-xs text-slate-500">{done} done · {na} not needed · {todo} still to do</p>
+                              </div>; })()}
+                          </OonpSection>
                         </div>
 
                         {/* ── OONP: Pre-Flight Event Sign-offs ── screen only, not in PDF ── */}

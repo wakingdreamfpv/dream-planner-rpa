@@ -61,7 +61,7 @@ function Block({ b }) {
     case 'checklist': return (
       <div>{b.title && <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">{b.title}</div>}
         <div className="grid sm:grid-cols-2 gap-1.5">{b.items.map((it, i) => { const m = { yes: ['fa-check', 'text-emerald-600 bg-emerald-50 border-emerald-200'], covered: ['fa-check', 'text-emerald-600 bg-emerald-50 border-emerald-200'], no: ['fa-xmark', 'text-amber-700 bg-amber-50 border-amber-200'], na: ['fa-minus', 'text-slate-400 bg-slate-50 border-slate-200'], open: ['fa-circle', 'text-slate-300 bg-white border-slate-200'] }[it.st] || ['fa-circle', ''];
-          return <div key={i} className={`flex items-start gap-2 rounded-lg border px-2.5 py-1.5 text-sm ${m[1]}`}><i className={`fa-solid ${m[0]} mt-1 text-xs`}></i><div className="text-slate-800">{it.label}{it.note ? <div className="text-xs text-emerald-800">Covered by: {it.note}</div> : null}</div></div>; })}</div></div>);
+          return <div key={i} className={`flex items-start gap-2 rounded-lg border px-2.5 py-1.5 text-sm ${m[1]}`}><i className={`fa-solid ${m[0]} mt-1 text-xs`}></i><div className="text-slate-800">{it.label}{it.note ? <div className="text-xs text-emerald-800">{b.noteLabel || 'Covered by'}: {it.note}</div> : null}</div></div>; })}</div></div>);
     case 'table': return (
       <div>{b.title && <div className="text-sm font-bold text-slate-800 mb-1">{b.title}</div>}
         <div className="overflow-x-auto border border-slate-200 rounded-xl"><table className="w-full text-sm"><thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500"><tr>{b.head.map((h) => <th key={h} className="text-left px-3 py-2">{h}</th>)}</tr></thead>
