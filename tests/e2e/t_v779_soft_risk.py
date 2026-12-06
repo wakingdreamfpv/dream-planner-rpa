@@ -11,7 +11,7 @@ def load(pg, v):
     return pg.evaluate("()=>{let t=document.body.innerText; document.querySelectorAll('option').forEach(o=>{ if (o.text) t=t.split(o.text).join(''); }); return t}")
 with sync_playwright() as p:
     b = p.chromium.launch()
-    pg, errs, dl = ctx_for(b, 'crp'); pg.on('dialog', lambda d: d.accept()); pg.goto(URL); pg.wait_for_timeout(4500)
+    pg, errs, dl = ctx_for(b, 'crp'); pg.goto(URL); pg.wait_for_timeout(4500)
     pg.evaluate(JS_INC, 'JSA & Risk'); pg.wait_for_timeout(700)
     R.check('new template listed', 'not near an aerodrome' in pg.inner_text('option[value=%s]' % NEW))
     txt = load(pg, NEW)
