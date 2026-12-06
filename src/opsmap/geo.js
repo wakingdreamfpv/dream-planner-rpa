@@ -67,6 +67,25 @@ export const G = 9.81;
 
 export const emptyOpsMap = (mode = 'geo') => ({ v: 1, mode, zones: [], paths: [], points: [], overlay: null, settings: { oonpColour: 'green' } });
 export const hasOpsContent = (m) => !!m && ((m.zones || []).length + (m.paths || []).length + (m.points || []).length > 0 || !!m.overlay);
+// v7.83: switch between Outdoor (satellite) and Indoor (floor plan) at any time. Indoor coordinates are floor-plan metres,
+// so drawings can't move across: the other mode's drawings are kept aside in m.stash[mode] (hidden, never deleted) and come
+// back when you switch back. geoView remembers the last outdoor map view.
+export const OPS_MODE_KEYS = ['zones', 'paths', 'points', 'overlay', 'views', 'terrain'];
+export const opsStashed = (m, mode) => (m && m.stash && m.stash[mode]) || null;
+export const hasOpsAny = (m) => hasOpsContent(m) || hasOpsContent(opsStashed(m, 'geo')) || hasOpsContent(opsStashed(m, 'plan'));
+export const switchOpsMode = (m, to, geoView) => {
+  if (!m || m.mode === to) return m;
+  const from = m.mode, mine = {};
+  OPS_MODE_KEYS.forEach((k) => { if (m[k] !== undefined && m[k] !== null && !(Array.isArray(m[k]) && !m[k].length)) mine[k] = m[k]; });
+  const stash = { ...(m.stash || {}) };
+  if (Object.keys(mine).length) stash[from] = mine; else delete stash[from];
+  const back = stash[to] || {}; delete stash[to];
+  const next = { ...m, mode: to, zones: back.zones || [], paths: back.paths || [], points: back.points || [], overlay: back.overlay || null };
+  ['views', 'terrain'].forEach((k) => { if (back[k] !== undefined) next[k] = back[k]; else delete next[k]; });
+  if (Object.keys(stash).length) next.stash = stash; else delete next.stash;
+  if (geoView) next.geoView = geoView;
+  return next;
+};
 
 // ── local metres ──
 export const makeProj = (mode, ref) => {
@@ -297,7 +316,7 @@ export const opsSummary = (m, chk) => {
 // what goes into the RPIC / CRP signature fingerprint: everything except the overlay picture itself
 export const opsSignable = (m) => {
   if (!hasOpsContent(m)) return undefined;
-  const { overlay, terrain, ...rest } = m;
+  const { overlay, terrain, stash, geoView, ...rest } = m; // v7.83: hidden other-mode drawings and the last outdoor view aren't part of the plan
   // v7.27: when the ground was last checked doesn't change what was signed; the heights themselves are in the paths
   return { ...rest, paths: (rest.paths || []).map(({ followKey: fk, terrainSrc: ts, followErr: fe, lineKey: lk, ...p }) => p), overlay: overlay ? { name: overlay.name, page: overlay.page, center: overlay.center, widthM: overlay.widthM, rot: overlay.rot, size: (overlay.src || '').length } : null };
 };

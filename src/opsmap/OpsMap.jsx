@@ -7,6 +7,7 @@ import {
   KINDS, POINT_KINDS, kindStyle, zoneKindLabel, pointKindLabel, markerStyle, MARKER_ICONS, CUSTOM_STYLES, SWATCHES, emptyOpsMap, makeProj, refOf, zoneTag, zoneBuffer, zoneArea, checkOps,
   presetLimits, speedAt, keAt, simpleKe, DEFAULT_BUFFER, hasOpsContent, smoothStroke, chaikin, rdp, toKph, fromKph, fmtSpeed, autoZoneLimit,
   densify, surfacesOf, followGround, terrainRefPoint, followKey, ctrlOf, lineOf, ctrlIdx, rebuildPath, pathHeightTag, waypointIdx,
+  switchOpsMode, opsStashed,
 } from './geo.js';
 import { elevations } from './terrain.js';
 import { PATH_COLOURS, pathColour, PATH_WIDTHS } from './geo.js';
@@ -468,6 +469,19 @@ export default function OpsMap({ value, onChange, onClose, center, googleKey = '
 
   // ── start: outdoor (satellite) or indoor (floor plan only) ──
   const start = (m) => { const d = emptyOpsMap(m); docRef.current = d; setDoc(d); onChange && onChange(d); };
+  // v7.83: switch Outdoor <-> Indoor any time. The other mode's drawings are kept aside (hidden), not deleted.
+  const switchMode = (to) => {
+    const cur = docRef.current; if (!cur || readOnly || cur.mode === to) return;
+    let gv = null; const m = mapRef.current;
+    if (cur.mode !== 'plan' && m && view === '2d') { const bb = m.getBounds(); gv = [[bb.getSouth(), bb.getWest()], [bb.getNorth(), bb.getEast()]]; }
+    stopDrone(); setDraft(null); setSel(null); setSelPt(null); setMeasure(null); setTool('select'); setView('2d');
+    const next = switchOpsMode(cur, to, gv);
+    commit(next);
+    const kept = opsStashed(next, cur.mode), back = opsStashed(cur, to);
+    setToast((to === 'plan' ? 'Switched to Indoor (floor plan).' : 'Switched to Outdoor (satellite map).')
+      + (kept ? ' Your ' + (cur.mode === 'plan' ? 'indoor' : 'outdoor') + ' drawings are kept and come back if you switch back.' : '')
+      + (back ? ' Your ' + (to === 'plan' ? 'indoor' : 'outdoor') + ' drawings are back.' : ''));
+  };
 
   // ── Leaflet ──
   useEffect(() => {
@@ -497,6 +511,7 @@ export default function OpsMap({ value, onChange, onClose, center, googleKey = '
     if (d.overlay) { const o = d.overlay, prj = makeProj(d.mode, o.center), hw = o.widthM / 2, hh = (o.widthM * (o.aspect || 1)) / 2; [[-hw, -hh], [hw, hh]].forEach(([x, y]) => all.push(prj.from({ x, y }))); }
     if (all.length > 1) m.fitBounds(L.latLngBounds(all).pad(0.15), { maxZoom: plan ? 4 : 20 });
     else if (ref) m.setView(ref, plan ? 2 : 19);
+    else if (!plan && d.geoView) m.fitBounds(d.geoView, { animate: false }); // v7.83: back to where the outdoor map was
     else if (plan) m.setView([0, 0], 2);
     else m.setView(center ? [center.lat, center.lng] : [-27.4698, 153.0251], center ? 18 : 12);
     m.on('click', (e) => onMapClick(e.latlng));
@@ -838,6 +853,9 @@ export default function OpsMap({ value, onChange, onClose, center, googleKey = '
       @media print{body *{visibility:hidden!important}[data-opsmap="editor"],[data-opsmap="editor"] *{visibility:visible!important}[data-opsmap="editor"]{position:absolute!important;inset:0!important}[data-ops-noprint]{display:none!important}}`}</style>
       <header className="flex flex-wrap items-center gap-2 px-3 py-2 text-white" style={{ background: '#1e0b45' }} data-ops-noprint="1">
         <div className="flex-1 min-w-[200px]"><div className="text-[10px] uppercase tracking-widest text-violet-300">Advanced ops map · {doc.mode === 'plan' ? 'indoor / floor plan' : 'outdoor'}</div><div className="font-semibold truncate">{title || 'This job'}</div></div>
+        <div className="flex bg-white/10 rounded-lg p-0.5" role="group" aria-label="Outdoor or indoor" data-ops-modeswitch="1">
+          {[['geo', 'fa-earth-oceania', 'Outdoor (satellite)'], ['plan', 'fa-building', 'Indoor (floor plan)']].map(([k, ic, l]) => <button key={k} type="button" data-ops-mode-btn={k} aria-pressed={doc.mode === k} disabled={readOnly && doc.mode !== k} onClick={() => switchMode(k)} title={k === 'geo' ? 'GPS satellite map at the job location' : 'No GPS map: work on the venue floor plan'} className={`px-3 py-1.5 rounded-md text-xs font-bold disabled:opacity-40 ${doc.mode === k ? 'bg-violet-300 text-violet-950' : 'text-violet-100 hover:bg-white/10'}`}><i className={`fa-solid ${ic} mr-1`}></i>{l}{k !== doc.mode && opsStashed(doc, k) ? <span className="ml-1 text-[9px] font-bold bg-amber-300 text-amber-950 rounded px-1" data-ops-kept={k} title="Drawings kept for this mode">kept</span> : null}</button>)}
+        </div>
         <div className="flex bg-white/10 rounded-lg p-0.5" role="group" aria-label="View">
           {['2d', '3d'].map((v) => <button key={v} type="button" data-ops-view={v} onClick={() => { if (v === '2d') stopDrone(); setView(v); setDraft(null); }} className={`px-3 py-1.5 rounded-md text-xs font-bold ${view === v ? 'bg-violet-300 text-violet-950' : 'text-violet-100'}`}>{v === '2d' ? '2D plan' : '3D view'}</button>)}
         </div>

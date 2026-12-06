@@ -18,7 +18,7 @@ import { CommentsPanel, SharePanel, refreshLinkSnapshots, SUGGEST_FIELDS, RISK_F
 import NotificationSettings from '../compliance/NotificationSettings.jsx';
 import { EnquiryDialog, EnquiriesList } from '../compliance/Enquiries.jsx';
 import { BetaDialog, BetaEndedDialog, FeedbackDialog, betaActiveNow, betaEnded, betaDaysLeft, betaInfo, sendBetaSignup, downloadBetaRecords, BETA_LAST_DAY_TEXT } from '../compliance/Beta.jsx';
-import { fmtSpeed as opsFmtSpeed, hasOpsContent, opsSignable, checkOps, opsSummary, KINDS as OPS_KINDS, POINT_KINDS as OPS_POINT_KINDS, kindStyle as opsKindStyle, zoneKindLabel as opsZoneKindLabel, markerStyle as opsMarkerStyle, MARKER_ICONS as OPS_MARKER_ICONS, zoneTag as opsZoneTag, zoneBuffer as opsZoneBuffer, simpleKe as opsSimpleKe, pathHeightTag as opsPathHeightTag } from '../opsmap/geo.js';
+import { fmtSpeed as opsFmtSpeed, hasOpsContent, hasOpsAny, opsSignable, checkOps, opsSummary, KINDS as OPS_KINDS, POINT_KINDS as OPS_POINT_KINDS, kindStyle as opsKindStyle, zoneKindLabel as opsZoneKindLabel, markerStyle as opsMarkerStyle, MARKER_ICONS as OPS_MARKER_ICONS, zoneTag as opsZoneTag, zoneBuffer as opsZoneBuffer, simpleKe as opsSimpleKe, pathHeightTag as opsPathHeightTag } from '../opsmap/geo.js';
 // v7.77: print-legend entries for Pathway 2 zones, custom zones and custom markers that are on this map
 const opsExtraLegend = (mo, sw) => {
   const h = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -201,7 +201,7 @@ import Maintenance from '../compliance/Maintenance.jsx'; // v7.44
         const keFmtS = (s) => keFloor1(s * 3.6) + ' kph';
 
         // --- APP VERSION (written into every save and backup) ---
-        const APP_VERSION = '7.82';
+        const APP_VERSION = '7.83';
         // Today's date (or a given date) in the device's own time zone, as YYYY-MM-DD.
         // toISOString() is UTC, which gives yesterday's date before 10 am in Queensland.
         const localISODate = (d) => { const x = d ? new Date(d) : new Date(); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
@@ -8348,8 +8348,8 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
               oonpSections:    safeClone(oonpSections),
               ...(oonpSections.includes('onsite') ? {} : { oonpOnsiteOff: true }),
               mapData:         safeClone(mapData),
-              ...(hasOpsContent(opsMap) ? { opsMap: safeClone(opsMap) } : {}),
-              ...((() => { const ids = ((opsMap && opsMap.views) || []).filter(v => v.kind === '3d').map(v => v.id); const o = {}; ids.forEach(id => { if (opsViewImages[id]) o[id] = opsViewImages[id]; }); return Object.keys(o).length ? { opsViewImages: o } : {}; })()),
+              ...(hasOpsAny(opsMap) ? { opsMap: safeClone(opsMap) } : {}), // v7.83: also keeps drawings set aside by an Outdoor/Indoor switch
+              ...((() => { const ids = [...((opsMap && opsMap.views) || []), ...Object.values((opsMap && opsMap.stash) || {}).flatMap(x => (x && x.views) || [])].filter(v => v.kind === '3d').map(v => v.id); const o = {}; ids.forEach(id => { if (opsViewImages[id]) o[id] = opsViewImages[id]; }); return Object.keys(o).length ? { opsViewImages: o } : {}; })()),
               siteAttachments: safeClone(siteAttachments || []),
               ballistic:       safeClone(ballistic),
               keData:          safeClone(keData),
@@ -8541,7 +8541,7 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
             if ([o.operationName, o.clientName, o.location, o.taskOverview, j.airspaceHazards, j.groundHazards, j.notams].some(v => String(v || '').trim())) return true;
             if ((snap.risks || []).some(r => r && (r.hazard || r.riskDescription || r.additionalControls))) return true;
             const md = snap.mapData || {}; if (['launches', 'recoveries', 'areaPolygon', 'signage', 'exclusionZones', 'crowdZones'].some(k => (md[k] || []).length)) return true;
-            if (hasOpsContent(snap.opsMap)) return true;
+            if (hasOpsAny(snap.opsMap)) return true;
             return Object.values(((snap.log || {}).rpaLogs) || {}).some(x => (x.flights || []).some(f => parseInt(f.duration) > 0 || f.telemetry));
           };
           const saveRecoveryNow = () => {
