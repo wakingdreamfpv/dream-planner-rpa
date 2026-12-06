@@ -1,5 +1,26 @@
 # Planner changelog
 
+## v7.82 — 6 Dec 2026 — On-site pre-flight tasks (advanced OONP)
+- New advanced OONP section **On-site Pre-flight Tasks**, on the Authorisation step just above the Pre-Flight Event Sign-offs. It lists the things to do on site before flying:
+  - Site walk
+  - Security safety brief
+  - Pyro safety brief
+  - Artist safety brief
+  - Test flight in show RF conditions
+  - Test flight in daylight
+- Every item is **as needed**: mark it **Done** or **Not needed**. Not needed items don't count as missing and never block approval. A line under the list shows how many are done, not needed and still to do.
+- Each item has a short note box (who was briefed, time, contact).
+- **Edit** in the section header adds your own items (or removes ones you never use), like the other OONP checklists.
+- Show or hide it in **Manage Sections**. It's on by default, also for jobs and templates saved before this version.
+- Answers and notes save with the job, print in the PDF's OONP block and are part of the plan the RPIC signs. Already signed or approved plans are unchanged (nothing is added to a plan until you fill something in).
+- Supabase: nothing to do.
+
+### Technical notes (v7.82, for Claude Code)
+- `DEFAULT_OONP_CHECKLISTS.onsite` (ids `onsite*`), section id `onsite` in `ALL_OONP_SECTIONS` and the built-in templates; `withOnsite()` adds it to section lists saved before v7.82 unless `db.oonpOnsiteOff` (a plan saves `oonpOnsiteOff: true` only when hidden). Custom templates saved from v7.82 carry `onsiteKnown`.
+- `OonpChecklist` takes `states` (here `ONSITE_STATES`: Done = `true`, Not needed = `'na'` in `oonp.checkboxes`) and `notes` / `onNote`. Notes live in `oonp.onsiteNotes`, created on first write and removed when empty, so the fingerprint of untouched plans stays the same.
+- PDF: HTML OONP block (`data-pdf-onsite`) and the structured plan blocks (share-link viewer, `noteLabel` added to the checklist block in `src/collab/PlanViewer.jsx`).
+- Test: `tests/e2e/t_v782_onsite_preflight.py`. Signature / OONP suites (smoke, v719, v721, v735, v736, v737, v743, v763, v774, v775, v776) rerun and pass.
+
 ## v7.81 — 6 Dec 2026 — Full screen risk register
 - New **Full screen** button next to the risk register (JSA & Risk). It opens the same register over the whole window, so the columns are wide enough to read and edit.
 - Everything works the same in full screen: edit cells, change ratings, load a template, import / export CSV. The buttons stay at the top while you scroll.
