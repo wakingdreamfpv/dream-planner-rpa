@@ -515,6 +515,8 @@ export function ObserverRegister({ crpName }) {
   const manual = useManualInfo();
   const load = async () => { try { const { data, error } = await sb.rpc('observer_register'); if (error) setErr(error.message); else { setErr(''); setRows(data || []); } } catch (e) { setErr(String(e.message || e)); } };
   useEffect(() => { load(); const h = () => load(); window.addEventListener('wd-cloud-refresh', h); return () => window.removeEventListener('wd-cloud-refresh', h); }, []); // eslint-disable-line
+  // v7.87: Crew › Add a team member › train on this device
+  useEffect(() => { const h = () => setDevice({ step: 1 }); window.addEventListener('wd-crew-train-device', h); return () => window.removeEventListener('wd-crew-train-device', h); }, []);
   const today = Date.now();
   const stOf = (r) => r.status === 'awaiting_crp' ? ['Waiting for you', 'bg-amber-100 text-amber-900', 'waiting'] : r.status === 'not_yet_competent' ? ['Not yet competent', 'bg-rose-100 text-rose-800', 'nyc']
     : !r.next_due ? ['Certified', 'bg-emerald-100 text-emerald-800', 'current'] : Date.parse(r.next_due) < today ? ['Expired', 'bg-rose-100 text-rose-800', 'expired'] : Date.parse(r.next_due) - today < 60 * 864e5 ? ['Due soon', 'bg-amber-100 text-amber-900', 'soon'] : ['Current', 'bg-emerald-100 text-emerald-800', 'current'];

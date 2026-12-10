@@ -30,18 +30,18 @@ with sync_playwright() as p:
     on = lambda n: pg.evaluate("(n)=>[...document.querySelectorAll(`[data-crew-person=\"${n}\"] [data-crew-role]`)].filter(e=>e.dataset.on==='1').map(e=>e.dataset.crewRole)", n)
     R.check('roles are shown on the row (Ben: pilot and observer)', on('Ben Local') == ['pilot', 'observer'], on('Ben Local'))
     R.check('Michael Rubio is marked CRP and assessor', on('Michael Rubio') == ['assessor'] and 'CRP' in pg.inner_text(row('Michael Rubio')))
-    R.check('login status per person: Test Pilot has a login, Ben has none', pg.get_attribute(row('Test Pilot') + ' [data-login]', 'data-login') == 'active'
-            and pg.get_attribute(row('Ben Local') + ' [data-login]', 'data-login') == 'none')
+    R.check('login status per person: Test Pilot has a login, Ben has none (next step: Invite)', pg.get_attribute(row('Test Pilot') + ' [data-login]', 'data-login') == 'active'
+            and pg.locator(row('Ben Local') + ' [data-login]').count() == 0 and pg.get_attribute(row('Ben Local') + ' [data-crew-next]', 'data-crew-next') == 'invite')
     pg.click(row('Ben Local') + ' [data-crew-role="assessor"]'); pg.wait_for_timeout(700)
     R.check('ticking Assessor adds them to the job\'s assessor picker list', 'Ben Local' in db(pg).get('assessors', []), db(pg).get('assessors'))
     pg.click(row('Obs One') + ' [data-crew-role="pilot"]'); pg.wait_for_timeout(700)
     op = [x for x in db(pg).get('pilots', []) if x.get('name') == 'Obs One']
     R.check('ticking Pilot on an account-only person adds them to the pilot list with their email', len(op) == 1 and op[0].get('email') == 'obs@test.com', op)
-    pg.click('[data-crew-add]'); pg.fill('[data-crew-f-name]', 'New Spotter'); pg.click('[data-crew-f-role="pilot"]'); pg.click('[data-crew-f-role="observer"]')
-    pg.click('[data-crew-save]'); pg.wait_for_timeout(700)
+    pg.click('[data-crew-add]'); pg.click('[data-add-kind=observer]'); pg.fill('[data-add-name]', 'New Spotter'); pg.click('[data-add-go=list]'); pg.wait_for_timeout(700)
     R.check('Add person (observer only) goes to the observer list, not pilots', 'New Spotter' in db(pg).get('observers', []) and not any(x.get('name') == 'New Spotter' for x in db(pg).get('pilots', [])))
-    pg.click('[data-crew-add]'); pg.fill('[data-crew-f-name]', 'ben local'); pg.click('[data-crew-save]'); pg.wait_for_timeout(300)
-    R.check('...a name already in the list is refused', 'already in the list' in pg.inner_text('[data-crew-msg]'))
+    pg.click('[data-crew-add]'); pg.click('[data-add-kind=pilot]'); pg.fill('[data-add-name]', 'ben local'); pg.click('[data-add-go=list]'); pg.wait_for_timeout(300)
+    R.check('...a name already in the list is refused', 'already in your crew' in pg.inner_text('[data-add-err]'))
+    pg.click('[data-add-member] button:has-text("Close")'); pg.wait_for_timeout(200)
     pg.click('[data-crew-edit="Ben Local"]'); pg.fill('[data-crew-f-arn]', '999'); pg.click('[data-crew-save]'); pg.wait_for_timeout(700)
     bl = [x for x in db(pg).get('pilots', []) if x.get('name') == 'Ben Local']
     R.check('Edit saves the ARN on the pilot record', len(bl) == 1 and bl[0].get('arn') == '999', bl)

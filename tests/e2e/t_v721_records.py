@@ -68,7 +68,11 @@ with sync_playwright() as p:
     rv = {'id': 'rv-s0', 'kind': 'signoff', 'record_id': 'so-1', 'chain_id': 'so-1', 'person_id': 'pp-p1', 'version': 1, 'data': {k: v for k, v in so.items() if k != 'people'}, 'data_hash': 'a' * 64, 'copy_hash': None, 'reason': None, 'created_at': '2026-10-30T01:00:00Z'}
     pg, errs, dl = ctx_for(b, 'crp', {'signoff_records': [so], 'record_versions': [rv]}, start='database', extra=RPC)
     pg.goto(URL); pg.wait_for_timeout(5000)
-    pg.locator('[data-crew-review="pilot@test.com"]').first.scroll_into_view_if_needed(); pg.locator('[data-crew-review="pilot@test.com"]').first.click(); pg.wait_for_timeout(1500)
+    # v7.87: open the induction from the pilot's profile in Crew
+    if pg.get_attribute('[data-dbfold="dbsec-crew-users"]', 'data-open') != '1': pg.click('[data-fold-toggle="dbsec-crew-users"]')
+    pg.wait_for_timeout(1200)
+    pg.locator('[data-crew-person]:has-text("pilot@test.com") [data-crew-name]').first.click(); pg.wait_for_timeout(1200)
+    pg.locator('[data-profile-induction] button').first.click(); pg.wait_for_timeout(1500)
     R.check('the review shows the locked copies', pg.locator('[data-testid=ind-review] [data-versions=signoff] [data-version="1"]').count() == 1)
     v0 = pg.evaluate("window.__T.record_versions[0]")
     R.check("the CRP's planner makes the missing signed copy from the kept data", v0['copy_hash'] and 'RePL 1234' in v0['copy_html'] and 'Signed copy' in v0['copy_html'] and 'Test Pilot' in v0['copy_html'], (v0.get('copy_hash') or '')[:10])

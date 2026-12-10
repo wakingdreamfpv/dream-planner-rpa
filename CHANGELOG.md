@@ -1,5 +1,27 @@
 # Planner changelog
 
+## v7.87 — 10 Dec 2026 — One Crew section with a next step for each person; initials no longer become crew
+- **One Crew section** (Database & Settings, right after Company profile) instead of Crew & users + a second "crew with logins" list + Pilot inductions + Registers & currency + EVLOS observer register.
+  - **One row per person**, saying where they're up to in plain words ("Pilot · induction submitted 9 Dec", "EVLOS spotter · not trained yet", "Pilot · inducted, current to Mar 2027"), with **one button for their next step**: Invite, Resend invite, Review induction, Countersign, Send training link, Send sign-in link or Record a check.
+  - **Pilot / Spotter / Assessor** buttons on each row decide which pickers they show in on a job (Assessor works the same way as Pilot and Spotter).
+  - **Edit** (pencil) and **Reset password** (key, for people with a login) on every row.
+  - **Waiting for you** at the top: inductions to review, EVLOS sign-offs to countersign, invites not accepted yet.
+  - **Click a name** for their profile: details, **login** (role, send password reset, send sign-in link, switch off), induction and certifications, logged time, jobs and access, with **Edit details**.
+  - **Add a team member** asks *Pilot*, *EVLOS spotter* or *Assessor only*, takes their name, email and mobile, shows the steps, and does the first one: pilots get their login invite (they do their induction, you review and certify); spotters get the training link, or are trained on this device, or are just added to the list.
+  - **Register** tab: the currency register and the EVLOS spotter sign-offs, together.
+- **The account button** (top right) is now just your own login, with a **Crew** button (and how many are waiting) that opens the Crew section.
+- **Settings order:** Company profile, Crew, Operations Manual, Official authorisations, Clients, Email notifications, Enquiries. Maintenance log moved to Equipment.
+- **Initials no longer become crew.** Typing a name or initials in the RPIC, CRP, remote pilot, assessor or observer boxes on a job no longer adds them to your crew lists (pressing Enter doesn't either), and pilot names in imported flight logs aren't added. Add people on purpose with the **+** in the picker or **Add a team member**.
+- **Initials already in your lists are removed** once, automatically (entries like "MR" or "T.B." with no ARN, email or phone). If any more turn up, Crew shows a **Tidy up** box to remove them in one tap.
+- Also fixed: your login box in Settings went blank after folding and opening the section again.
+- **Supabase:** nothing to do.
+
+### Technical notes (v7.87, for Claude Code)
+- `src/compliance/CrewList.jsx`: `nextStepFor(p, {ind, obs, rows})`, `looksLikeInitials`, `AddMember`, `TidyList`; loads inductions (`signoff_records` pilot_induction) and `observer_register`; opens `CrewProfile` (new `login` / `onEdit` props), `CrpReview`, `CrpObserverReview`, `LinkSheet`. Phone / ARN edits also update the person's `people` record.
+- `AccountPanel`: `CrewAdmin` and `CrpInductions` no longer rendered (CrewAdmin removed); `open-crew` button → `wd-open-crew`; `#review-induction` deep link renders `CrpReview` in the panel. Settings slot is re-found when the fold re-renders.
+- Planner: `dbsec-registers` / `dbsec-observers` folds removed (ids now inside Crew › Register; `jumpToDbSection` opens the tab). `handleAutoSave` ignores pilots/observers/assessors; ComboBox `noEnterSave`; `mergeFlightLog` adds no pilots; migration `7.87-initials`.
+- Tests: `t_v787_crew.py` (38); updated t_v721, t_v722, t_v743, t_v745.
+
 ## v7.86 — 10 Dec 2026 — Crew job pack emailed before each job
 - **Automatic job pack email.** For every **approved** company job, everyone on the job (RPIC, pilots, observers, plus you) gets an email with:
   - the plan as a **PDF (WHS inspector view)** attached;

@@ -9,7 +9,7 @@ const COMP = { induction: 'Induction', evlos: 'EVLOS', oonp: 'OONP', night: 'Nig
 const fmtD = (d) => { if (!d) return ''; const x = new Date(d); return isNaN(x) ? d : x.toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }); };
 const fmtHM = (s) => { s = Math.round(s || 0); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return h ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}m`; };
 
-export default function CrewProfile({ sb, profile, onClose, onReview }) {
+export default function CrewProfile({ sb, profile, onClose, onReview, login, onEdit }) {
   const [st, setSt] = useState({ loading: true });
   const load = useCallback(async () => {
     try {
@@ -44,9 +44,25 @@ export default function CrewProfile({ sb, profile, onClose, onReview }) {
             <h3 className="text-xl font-bold truncate" data-profile-name="1">{profile.full_name || p.full_name || profile.email}</h3>
             <div className="text-sm opacity-80 truncate">{profile.email}</div>
           </div>
+          {onEdit && <button type="button" data-profile-edit="1" onClick={onEdit} className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white"><i className="fa-solid fa-pen mr-1"></i>Edit details</button>}
           <button type="button" onClick={onClose} aria-label="Close" className="text-white/80 hover:text-white text-2xl px-2"><i className="fa-solid fa-xmark"></i></button>
         </div>
         <div className="p-5 space-y-5">
+          {/* v7.87: their login, in one place (was a second crew list under Crew & users) */}
+          {login && <div data-profile-login="1">
+            <div className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Login</div>
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <label className="flex items-center gap-1.5 text-slate-600">Role
+                <select value={profile.role} disabled={login.self} onChange={e => { if (window.confirm(`Change ${profile.full_name || profile.email}'s login role to ${ROLE[e.target.value]}?`)) login.setRole(e.target.value); }} className="text-xs border border-slate-300 rounded px-1.5 py-1" data-profile-role="1">
+                  <option value="pilot">Pilot</option><option value="observer">Observer</option><option value="crp">CRP</option></select></label>
+              {!login.self && profile.active !== false && <>
+                <button type="button" data-profile-reset="1" onClick={login.reset} className="text-xs px-2.5 py-1.5 rounded border border-slate-300 text-slate-700 hover:bg-slate-50"><i className="fa-solid fa-key mr-1"></i>Send password reset</button>
+                <button type="button" data-profile-link="1" onClick={login.link} className="text-xs px-2.5 py-1.5 rounded border border-slate-300 text-slate-700 hover:bg-slate-50"><i className="fa-solid fa-envelope mr-1"></i>Send sign-in link</button></>}
+              {!login.self && <button type="button" data-profile-active="1" onClick={() => { if (profile.active === false || window.confirm(`Switch off ${profile.full_name || profile.email}'s login? They can't sign in until you switch it back on. Their records are kept.`)) { login.setActive(profile.active === false); onClose(); } }}
+                className={`text-xs px-2.5 py-1.5 rounded border ${profile.active === false ? 'border-emerald-300 text-emerald-700' : 'border-slate-300 text-slate-600'}`}>{profile.active === false ? 'Switch login back on' : 'Switch off login'}</button>}
+            </div>
+            <p className="text-[11px] text-slate-400 mt-1">You never see or set their password: the reset email lets them choose a new one.</p>
+          </div>}
           {st.loading && <p className="text-sm text-slate-500">Loading…</p>}
           {st.error && <p className="text-sm text-red-700">Couldn't load: {st.error}</p>}
           {!st.loading && !st.person && !st.error && <p className="text-sm text-slate-500">No crew record yet. It's created when they first sign in.</p>}

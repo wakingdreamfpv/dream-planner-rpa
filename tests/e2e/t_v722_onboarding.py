@@ -84,11 +84,14 @@ with sync_playwright() as p:
     pg.context.close()
     # the CRP sends a password reset / sign-in link to anyone with a login
     pg, errs, dl = ctx_for(b, 'crp', start='database'); pg.goto(URL); pg.wait_for_timeout(5000)
-    if pg.locator('[data-testid=crew-admin-toggle]').count(): pg.locator('[data-testid=crew-admin-toggle]').first.click(); pg.wait_for_timeout(800)
+    # v7.87: in Crew: Reset password on the person's row, sign-in link in their profile
+    if pg.get_attribute('[data-dbfold="dbsec-crew-users"]', 'data-open') != '1': pg.click('[data-fold-toggle="dbsec-crew-users"]')
+    pg.wait_for_timeout(1200)
     pg.locator('[data-crew-reset="pilot@test.com"]').first.click(); pg.wait_for_timeout(600)
     rs = [c for c in pg.evaluate('window.__calls') if c.get('auth') == 'reset']
-    R.check('CRP: Reset password emails that person', rs and rs[-1]['email'] == 'pilot@test.com' and 'reset email sent to pilot@test.com' in pg.inner_text('[data-testid=invite-msg]').lower())
-    pg.locator('[data-crew-link="obs@test.com"]').first.click(); pg.wait_for_timeout(600)
+    R.check('CRP: Reset password emails that person', rs and rs[-1]['email'] == 'pilot@test.com' and 'reset email sent to pilot@test.com' in pg.inner_text('[data-crew-msg]').lower())
+    pg.locator('[data-crew-person]:has-text("obs@test.com") [data-crew-name]').first.click(); pg.wait_for_timeout(1000)
+    pg.click('[data-profile-link]'); pg.wait_for_timeout(600)
     ot = [c for c in pg.evaluate('window.__calls') if c.get('auth') == 'otp']
     R.check('CRP: Sign-in link emails that person', ot and ot[-1]['args']['email'] == 'obs@test.com')
     R.check('no reset buttons on your own row', pg.locator('[data-crew-reset="mike@wakingdreamfpv.com"]').count() == 0)

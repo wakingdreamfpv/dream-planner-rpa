@@ -4,9 +4,8 @@ import { createPortal } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { getSupabase } from './client.js';
 import { cloudAvailable } from './config.js';
-import { PilotInduction, CrpInductions, CrpReview, StatusPill } from './Induction.jsx';
+import { PilotInduction, CrpReview, StatusPill } from './Induction.jsx';
 import { useCloudJobs } from './cloudJobs.js';
-import CrewProfile from './CrewProfile.jsx';
 
 const ROLE_LABEL = { crp: 'CRP', pilot: 'Pilot', observer: 'Observer' };
 const ROLE_STYLE = { crp: 'bg-violet-100 text-violet-800', pilot: 'bg-sky-100 text-sky-800', observer: 'bg-emerald-100 text-emerald-800' };
@@ -139,115 +138,7 @@ function SetPassword({ sb, onDone, why }) {
   );
 }
 
-function CrewAdmin({ sb, me, defaultOpen = true }) {
-  const [show, setShow] = useState(defaultOpen);
-  const [people, setPeople] = useState([]), [invites, setInvites] = useState([]), [err, setErr] = useState(''), [busy, setBusy] = useState(false), [note, setNote] = useState(null);
-  const [form, setForm] = useState({ full_name: '', email: '', role: 'pilot' });
-  const [ind, setInd] = useState({}), [review, setReview] = useState(null), [profileOf, setProfileOf] = useState(null);
-  const load = useCallback(async () => {
-    const [p, i] = await Promise.all([
-      sb.from('profiles').select('id,email,full_name,role,active,created_at').order('full_name'),
-      sb.from('invites').select('email,full_name,role,invited_at,accepted_user_id').order('invited_at', { ascending: false }),
-    ]);
-    if (p.error || i.error) setErr((p.error || i.error).message); else { setErr(''); setPeople(p.data || []); setInvites(i.data || []); }
-    // v7.2.7: each person's latest induction, shown on their row (linked by login id, else email)
-    try {
-      const { data: recs } = await sb.from('signoff_records').select('id,status,created_at,person_signed_at,crp_signed_at,people:person_id (user_id,email)').eq('type', 'pilot_induction').order('created_at', { ascending: false });
-      const m = {}; (recs || []).forEach(r => { const pe = r && r.people; if (!pe) return; const k = pe.user_id || String(pe.email || '').toLowerCase(); if (k && !m[k]) m[k] = r; }); setInd(m);
-    } catch (e) {}
-  }, [sb]);
-  useEffect(() => { load(); }, [load]);
-  // v6.2: the planner's Crew & users lists invite through the shared bridge; follow its updates here
-  useEffect(() => { const h = () => { const c = window.wdCloud; if (c) { setPeople(c.people); setInvites(c.invites); } }; window.addEventListener('wd-cloud', h); return () => window.removeEventListener('wd-cloud', h); }, []);
-  const invite = async (e) => {
-    e.preventDefault(); setBusy(true); setNote(null);
-    const { data, error } = await sb.functions.invoke('invite-user', { body: { ...form, email: form.email.trim().toLowerCase(), company: window.wdCompany || '', redirectTo: location.origin + location.pathname } });
-    setBusy(false);
-    const msg = error ? ((data && data.error) || error.message) : (data && (data.error || data.message));
-    if (error || (data && data.error)) setNote({ ok: false, t: fnHelp(msg) || 'Invite failed' });
-    else { setNote({ ok: true, t: msg || 'Invite sent' }); setForm({ full_name: '', email: '', role: form.role }); load(); window.wdCloud && window.wdCloud.refresh(); }
-  };
-  const update = async (id, patch) => {
-    const { error } = await sb.from('profiles').update(patch).eq('id', id);
-    if (error) setNote({ ok: false, t: error.message }); else { load(); window.wdCloud && window.wdCloud.refresh(); }
-  };
-  const pending = invites.filter(i => !i.accepted_user_id);
-  // v7.22: the CRP can send anyone a password reset or a one-tap sign-in link (Supabase sends it; nobody sees the password)
-  const sendReset = async (p, kind) => {
-    const who = p.full_name || p.email, back = location.origin + location.pathname;
-    if (!confirm(kind === 'reset' ? `Email ${who} a link to choose a new password?\n\nTheir current password keeps working until they change it.` : `Email ${who} a one-tap sign-in link?\n\nUseful if their invite link expired or they're locked out. It signs them in without a password.`)) return;
-    const { error } = kind === 'reset' ? await sb.auth.resetPasswordForEmail(p.email, { redirectTo: back })
-      : await sb.auth.signInWithOtp({ email: p.email, options: { shouldCreateUser: false, emailRedirectTo: back } });
-    setNote(error ? { ok: false, t: (/rate|seconds/i.test(error.message) ? 'Too many emails just now; wait a minute and try again. ' : 'Not sent: ') + error.message }
-      : { ok: true, t: (kind === 'reset' ? 'Password reset email sent to ' : 'Sign-in link sent to ') + p.email + '. It works once and expires after an hour.' });
-    try { document.querySelector('[data-testid=invite-msg]') && document.querySelector('[data-testid=invite-msg]').scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { /* ok */ }
-  };
-  if (!show) return (
-    <button type="button" data-testid="crew-admin-toggle" onClick={() => setShow(true)} className="w-full flex items-center gap-3 border border-slate-200 hover:bg-slate-50 rounded-xl px-4 py-3 text-left">
-      <i className="fa-solid fa-users text-violet-600"></i>
-      <span className="flex-1"><span className="block font-semibold text-slate-800 text-sm">Crew logins &amp; invites</span><span className="block text-xs text-slate-500">{people.length} with logins{pending.length ? ` · ${pending.length} invited` : ''}. Invite pilots and observers, change roles.</span></span>
-      <i className="fa-solid fa-chevron-right text-slate-400"></i>
-    </button>
-  );
-  return (
-    <div className="space-y-5" data-testid="crew-admin">
-      <form onSubmit={invite} className="border border-violet-200 bg-violet-50/50 rounded-xl p-4 space-y-2">
-        <div className="font-semibold text-violet-900 text-sm"><i className="fa-solid fa-user-plus mr-1.5"></i>Invite crew</div>
-        <div className="grid grid-cols-1 sm:grid-cols-6 gap-2">
-          <input required placeholder="Full name" value={form.full_name} onChange={e => setForm({ ...form, full_name: e.target.value })} className={input + ' sm:col-span-2'} data-testid="invite-name" />
-          <input required type="email" placeholder="Email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} className={input + ' sm:col-span-2'} data-testid="invite-email" />
-          <select value={form.role} onChange={e => setForm({ ...form, role: e.target.value })} className={input} data-testid="invite-role">
-            <option value="pilot">Pilot</option><option value="observer">Observer</option><option value="crp">CRP (admin)</option>
-          </select>
-          <button type="submit" disabled={busy} className={btn + ' bg-violet-600 text-white hover:bg-violet-700'} data-testid="invite-send">{busy ? 'Sending…' : 'Send invite'}</button>
-        </div>
-        <p className="text-[11px] text-slate-500">They get an email to set up their login. Their role comes from this invite — they can't change it themselves.</p>
-        {note && <div className={`text-sm rounded-lg px-3 py-2 ${note.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700'}`} data-testid="invite-msg">{note.t}</div>}
-      </form>
-      {err && <div className="text-sm text-red-700">Couldn't load crew: {err}</div>}
-      <div>
-        <div className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Crew with logins ({people.length}) · role, induction and access</div>
-        <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
-          {people.map(p => (
-            <div key={p.id} className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2 text-sm ${p.active ? '' : 'bg-slate-50 opacity-70'}`} data-crew-row={p.email}>
-              <span className="w-8 h-8 rounded-full bg-slate-200 flex items-center justify-center text-xs font-bold text-slate-700">{initials(p.full_name, p.email)}</span>
-              <div className="flex-1 min-w-0"><div className="font-semibold text-slate-800 truncate"><button type="button" data-crew-profile={p.email} onClick={() => setProfileOf(p)} className="hover:text-violet-700 hover:underline text-left" title="Open their profile: details, induction, hours, jobs and access">{p.full_name || '—'}</button>{p.id === me.id && <span className="ml-1 text-xs font-normal text-slate-400">(you)</span>}</div><div className="text-xs text-slate-500 truncate">{p.email}</div></div>
-              <select value={p.role} disabled={p.id === me.id} onChange={e => update(p.id, { role: e.target.value })} className="text-xs border border-slate-300 rounded px-1.5 py-1" title="Role">
-                <option value="pilot">Pilot</option><option value="observer">Observer</option><option value="crp">CRP</option>
-              </select>
-              {(() => { const r = ind[p.id] || ind[String(p.email || '').toLowerCase()]; const fmt = (d) => d ? new Date(d).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-                if (p.role === 'observer') return null;
-                if (!r) return p.role === 'pilot' ? <span data-ind-of={p.email} className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">Induction not started</span> : null;
-                return <span className="flex items-center gap-1.5" data-ind-of={p.email}><StatusPill s={r.status} />{r.status === 'certified' && r.crp_signed_at && <span className="text-[11px] text-slate-500 hidden sm:inline">{fmt(r.crp_signed_at)}</span>}
-                  {r.status !== 'draft' && <button type="button" data-crew-review={p.email} onClick={() => setReview(r.id)} className={`text-xs px-2 py-1 rounded font-semibold ${r.status === 'awaiting_crp' ? 'bg-violet-600 text-white' : 'border border-slate-300 text-slate-700'}`}>{r.status === 'awaiting_crp' ? 'Review' : 'View'}</button>}</span>; })()}
-              {p.id !== me.id && p.active && <span className="flex gap-1.5">
-                <button type="button" data-crew-reset={p.email} onClick={() => sendReset(p, 'reset')} title="Email them a link to choose a new password" className="text-xs px-2 py-1 rounded border border-slate-300 text-slate-600 hover:bg-slate-50"><i className="fa-solid fa-key mr-1"></i>Reset password</button>
-                <button type="button" data-crew-link={p.email} onClick={() => sendReset(p, 'link')} title="Email them a one-tap sign-in link" className="text-xs px-2 py-1 rounded border border-slate-300 text-slate-600 hover:bg-slate-50"><i className="fa-solid fa-envelope mr-1"></i>Sign-in link</button>
-              </span>}
-              {p.id !== me.id && <button type="button" onClick={() => { if (p.active ? confirm(`Deactivate ${p.full_name || p.email}? They can't sign in to see crew records until reactivated. Their records are kept.`) : true) update(p.id, { active: !p.active }); }} className={`text-xs px-2 py-1 rounded border ${p.active ? 'border-slate-300 text-slate-600' : 'border-emerald-300 text-emerald-700'}`}>{p.active ? 'Deactivate' : 'Activate'}</button>}
-            </div>
-          ))}
-        </div>
-      </div>
-      {profileOf && !review && <CrewProfile sb={sb} profile={profileOf} onClose={() => setProfileOf(null)} onReview={(id) => setReview(id)} />}
-      {review && <CrpReview sb={sb} me={me} id={review} onClose={() => { setReview(null); load(); }} />}
-      {pending.length > 0 && (
-        <div>
-          <div className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Invited, not signed in yet ({pending.length})</div>
-          <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
-            {pending.map(i => (
-              <div key={i.email} className="flex items-center gap-3 px-3 py-2 text-sm" data-invite-row={i.email}>
-                <div className="flex-1 min-w-0"><div className="font-semibold text-slate-700 truncate">{i.full_name}</div><div className="text-xs text-slate-500">{i.email} · invited {new Date(i.invited_at).toLocaleDateString('en-AU')}</div></div>
-                <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${ROLE_STYLE[i.role]}`}>{ROLE_LABEL[i.role]}</span>
-                <button type="button" onClick={() => setForm({ full_name: i.full_name, email: i.email, role: i.role })} className="text-xs text-violet-700 underline">Resend</button>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
+// v7.87: the CRP's crew admin (invite form, second crew list) moved to Database & Settings › Crew (src/compliance/CrewList.jsx)
 
 function MyProfile({ sb, me, onSaved }) {
   const [name, setName] = useState(me.full_name || ''), [msg, setMsg] = useState('');
@@ -268,7 +159,8 @@ function AccountPanel() {
   const [slot, setSlot] = useState(null), [slot2, setSlot2] = useState(null);
   useEffect(() => { const find = () => { const s = document.getElementById('wd-account-slot'); if (s) setSlot(s); else setTimeout(find, 300); }; find(); }, []);
   // v6.1: the same panel inline in Database & Settings › Users & logins
-  useEffect(() => { let t; const find = () => { const s = document.getElementById('wd-account-settings-slot'); if (s) setSlot2(s); else t = setTimeout(find, 500); }; find(); return () => clearTimeout(t); }, []);
+  // v7.87: follow the settings slot when its section is folded and opened again (it's a new element each time)
+  useEffect(() => { let cur = null; const find = () => { const s = document.getElementById('wd-account-settings-slot'); if (s !== cur) { cur = s; setSlot2(s); } }; find(); const t = setInterval(find, 700); return () => clearInterval(t); }, []);
   const loadMe = useCallback(async (s) => {
     if (!s) { setMe(null); return; }
     const { data } = await sb.from('profiles').select('id,email,full_name,role,active').eq('id', s.user.id).maybeSingle();
@@ -373,7 +265,12 @@ function AccountPanel() {
   useEffect(() => { window.wdAwaitingCount = awaiting; window.dispatchEvent(new Event('wd-awaiting')); }, [awaiting]);
   useEffect(() => {
     if (!(me && me.active && me.role === 'crp')) { setAwaiting(0); return; }
-    sb.from('signoff_records').select('id').eq('type', 'pilot_induction').eq('status', 'awaiting_crp').then(({ data }) => setAwaiting((data || []).length));
+    const load = () => Promise.all([
+      sb.from('signoff_records').select('id').eq('type', 'pilot_induction').eq('status', 'awaiting_crp'),
+      sb.from('signoff_records').select('id').eq('type', 'evlos_observer').eq('status', 'awaiting_crp'),
+    ]).then(([a, b]) => setAwaiting(((a && a.data) || []).length + ((b && b.data) || []).length)).catch(() => {});
+    load(); window.addEventListener('wd-induction-changed', load); window.addEventListener('wd-cloud-refresh', load);
+    return () => { window.removeEventListener('wd-induction-changed', load); window.removeEventListener('wd-cloud-refresh', load); };
   }, [sb, me]);
   // The CRP's planner publishes the fleet's RPA types so pilots can pick them in their induction
   useEffect(() => {
@@ -395,7 +292,7 @@ function AccountPanel() {
   const chip = (
     <button type="button" onClick={() => setOpen(true)} data-testid="account-chip"
       className="flex items-center gap-2 bg-white/10 hover:bg-white/20 border border-white/20 text-white px-2.5 sm:px-3 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap">
-      {session ? <><span className="w-6 h-6 rounded-full bg-violet-500 flex items-center justify-center text-[10px] font-bold">{initials(me && me.full_name, session.user.email)}</span><span className="hidden sm:inline max-w-[9rem] truncate">{(me && me.full_name) || session.user.email}</span>{me && me.role && <span className="text-[10px] font-bold uppercase opacity-80">{ROLE_LABEL[me.role]}</span>}{awaiting > 0 && <span data-testid="awaiting-badge" title="Inductions waiting for you" className="ml-0.5 text-[10px] font-bold bg-amber-400 text-amber-950 rounded-full px-1.5">{awaiting}</span>}</>
+      {session ? <><span className="w-6 h-6 rounded-full bg-violet-500 flex items-center justify-center text-[10px] font-bold">{initials(me && me.full_name, session.user.email)}</span><span className="hidden sm:inline max-w-[9rem] truncate">{(me && me.full_name) || session.user.email}</span>{me && me.role && <span className="text-[10px] font-bold uppercase opacity-80">{ROLE_LABEL[me.role]}</span>}{awaiting > 0 && <span data-testid="awaiting-badge" title="Inductions and EVLOS sign-offs waiting for you" className="ml-0.5 text-[10px] font-bold bg-amber-400 text-amber-950 rounded-full px-1.5">{awaiting}</span>}</>
         : <><i className="fa-solid fa-user"></i>{loading ? '…' : 'Sign in'}</>}
     </button>
   );
@@ -413,8 +310,14 @@ function AccountPanel() {
                   <button type="button" onClick={signOut} className={btn + ' border border-slate-300 text-slate-600'} data-testid="signout">Sign out</button>
                 </div>
                 {me && !me.active && <div className="text-sm bg-amber-50 text-amber-900 border border-amber-200 rounded-lg px-3 py-2" data-testid="inactive-note">Your login isn't active. Ask the CRP to invite or activate you.</div>}
-                {me && me.active && me.role === 'crp' && <CrpInductions sb={sb} me={me} onCount={setAwaiting} autoOpenId={inlineCtx ? null : reviewId} />}
-                {me && me.active && me.role === 'crp' && <CrewAdmin sb={sb} me={me} defaultOpen={!!inlineCtx} />}
+                {/* v7.87: crew, invites and inductions live in Database & Settings › Crew (one list); this panel is your own login */}
+                {me && me.active && me.role === 'crp' && !inlineCtx && <button type="button" data-testid="open-crew" onClick={() => { setOpen(false); window.dispatchEvent(new CustomEvent('wd-open-crew')); }}
+                  className="w-full flex items-center gap-3 border border-slate-200 hover:bg-slate-50 rounded-xl px-4 py-3 text-left">
+                  <i className="fa-solid fa-users text-violet-600"></i>
+                  <span className="flex-1"><span className="block font-semibold text-slate-800 text-sm">Crew{awaiting > 0 ? <span className="ml-1.5 text-[11px] font-bold bg-amber-400 text-amber-950 rounded-full px-1.5">{awaiting} waiting</span> : null}</span>
+                    <span className="block text-xs text-slate-500">Add pilots and EVLOS spotters, inductions, sign-offs, logins and passwords.</span></span>
+                  <i className="fa-solid fa-chevron-right text-slate-400"></i></button>}
+                {me && me.active && me.role === 'crp' && !inlineCtx && reviewId && <CrpReview sb={sb} me={me} id={reviewId} onClose={() => { setReviewId(null); window.dispatchEvent(new Event('wd-induction-changed')); }} />}
                 {me && me.active && me.role === 'pilot' && <PilotInduction sb={sb} me={me} />}
                 {me && me.active && me.role !== 'crp' && <MyProfile sb={sb} me={me} onSaved={() => loadMe(session)} />}
                 {me && me.active && <PasswordBox sb={sb} />}

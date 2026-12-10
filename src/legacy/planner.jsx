@@ -33,7 +33,7 @@ const opsExtraLegend = (mo, sw) => {
 };
 import { opsAdvPrint } from '../opsmap/print.js';
 import { FlightReplay, videoInfo, matchVideos, offsetFor, pickVideos, rememberVideo, openLinkedVideo, linkKey } from '../video/FlightVideo.jsx';
-import CrewList from '../compliance/CrewList.jsx';
+import CrewList, { looksLikeInitials } from '../compliance/CrewList.jsx';
 import Maintenance from '../compliance/Maintenance.jsx'; // v7.44
         // Extract React Hooks
         const { useState, useEffect, useRef, useMemo } = React;
@@ -203,7 +203,7 @@ import Maintenance from '../compliance/Maintenance.jsx'; // v7.44
         const keFmtS = (s) => keFloor1(s * 3.6) + ' kph';
 
         // --- APP VERSION (written into every save and backup) ---
-        const APP_VERSION = '7.86';
+        const APP_VERSION = '7.87';
         // Today's date (or a given date) in the device's own time zone, as YYYY-MM-DD.
         // toISOString() is UTC, which gives yesterday's date before 10 am in Queensland.
         const localISODate = (d) => { const x = d ? new Date(d) : new Date(); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
@@ -1281,7 +1281,7 @@ import Maintenance from '../compliance/Maintenance.jsx'; // v7.44
                         </span>)}
                     </div>}
                     <div className="print:hidden">
-                        <ComboBox name={name} value={draft} onChange={e => setDraft(e.target.value)}
+                        <ComboBox name={name} value={draft} onChange={e => setDraft(e.target.value)} noEnterSave
                             onBlur={e => { const v = (e && e.target && e.target.value) || ''; if (v.trim()) addOne(v); }}
                             onAdd={v => { if (onAdd) onAdd(v); addOne(v); }}
                             options={(options || []).filter(o => !people.some(p => p.toLowerCase() === String(o).toLowerCase()))}
@@ -1290,7 +1290,7 @@ import Maintenance from '../compliance/Maintenance.jsx'; // v7.44
                 </div>
             );
         };
-        const ComboBox = ({ value, onChange, onBlur, onAdd, options, placeholder, name, className }) => {
+        const ComboBox = ({ value, onChange, onBlur, onAdd, options, placeholder, name, className, noEnterSave }) => {
             const [isOpen, setIsOpen] = useState(false);
             const wrapperRef = useRef(null);
             const listRef = useRef(null);
@@ -1345,7 +1345,7 @@ import Maintenance from '../compliance/Maintenance.jsx'; // v7.44
                             onKeyDown={(e) => {
                                 if (e.key === 'Enter') {
                                     setIsOpen(false);
-                                    if (isNewValue && onAdd) { onAdd(safeValue.trim()); }
+                                    if (isNewValue && onAdd && !noEnterSave) { onAdd(safeValue.trim()); } // v7.87: crew pickers save a new name only with the + button
                                     else if (onBlur) onBlur(e);
                                     e.preventDefault();
                                 }
@@ -2963,7 +2963,7 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
             }
             rpaLogs[rpa] = { ...rl, flights };
             (fl.batteryPacks || []).forEach(b => { b = String(b).trim(); if (b && !knownBatt().has(b.toLowerCase())) { rpaBatteries[rpa] = [...(rpaBatteries[rpa] || []), b]; changes.push(`Add battery ${b} to ${rpa} in the database`); } });
-            if (fl.pilot) { pilotNames.add(fl.pilot); if (!pilots.some(p => p.name.toLowerCase() === fl.pilot.toLowerCase())) { pilots.push({ name: fl.pilot, arn: fl.pilotArn || '', email: '', phone: '' }); changes.push(`Add pilot ${fl.pilot}${fl.pilotArn ? ' (ARN ' + fl.pilotArn + ')' : ''} to the database`); } }
+            if (fl.pilot) { pilotNames.add(fl.pilot); /* v7.87: a pilot name in an imported log isn't added to the crew list (it's often initials) */ }
             if (fl.notes && String(fl.notes).trim()) noteLines.push(`Flight Log ${lab}: ${String(fl.notes).trim()}`);
           });
           const newLog = { ...log, rpaLogs };
@@ -5533,6 +5533,19 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
 
           // One-time fleet update (v5.29): battery cell counts Mike gave for his FPV quads, then move any pack whose
           // rating doesn't match its aircraft to the one aircraft of that rating (if there is exactly one).
+          // v7.87: older versions saved whatever was typed in a pilot / observer / assessor box as crew (initials like "MR").
+          // Remove those once: entries that look like initials and carry no ARN, email or phone. (Crew › Tidy up covers any later.)
+          useEffect(() => {
+            if (!dbReady || wdStore.locked || isFree || (db.migrations || {})['7.87-initials']) return;
+            const t = setTimeout(() => setDb(prev => {
+              if ((prev.migrations || {})['7.87-initials']) return prev;
+              const bad = (x) => looksLikeInitials(typeof x === 'string' ? x : x && x.name) && (typeof x === 'string' || !(x.arn || x.email || x.phone));
+              const pilots = (prev.pilots || []).filter(x => !bad(x)), observers = (prev.observers || []).filter(x => !bad(x)), assessors = (prev.assessors || []).filter(x => !bad(x));
+              const n = (prev.pilots || []).length - pilots.length + (prev.observers || []).length - observers.length + (prev.assessors || []).length - assessors.length;
+              return { ...prev, pilots, observers, assessors, migrations: { ...(prev.migrations || {}), '7.87-initials': new Date().toISOString() + ' · ' + n + ' removed' } };
+            }), 4000);
+            return () => clearTimeout(t);
+          }, [dbReady]); // eslint-disable-line
           useEffect(() => {
             if (!dbReady || wdStore.locked || (db.migrations || {})['5.29-cells']) return;
             const rules = [
@@ -9040,6 +9053,9 @@ View in the Database & Settings tab.`);
 
           const handleAutoSave = (collection, value, isObj = false) => {
             if (isFree) return; // v6.8: free mode doesn't build saved lists
+            // v7.87: names typed on a job are no longer added to the crew lists by themselves (initials like "MR" were
+            // turning into crew). People are added on purpose: the + Add option in the picker, or Crew › Add a team member.
+            if (collection === 'pilots' || collection === 'observers' || collection === 'assessors') return;
               if (!value || value.trim() === '') return;
               const safeValue = value.trim();
               const currentList = db[collection] || [];
@@ -11632,7 +11648,15 @@ View in the Database & Settings tab.`);
             bulkLogs: (files) => openBulkLogs(files),
           };
           latestRef.current = { handleLoadPlan, openDashJob, openCloudJob, startNewOperation, handleCopyPlan }; // v7.68: what runs after Keep / Discard
+          // v7.87: the account panel's Crew button opens Database & Settings › Crew
+          useEffect(() => { const h = () => { setActiveTab('database'); setTimeout(() => jumpToDbSection('dbsec-crew-users'), 350); }; window.addEventListener('wd-open-crew', h); return () => window.removeEventListener('wd-open-crew', h); }); // eslint-disable-line
           const jumpToDbSection = (id) => {
+            // v7.87: the registers live in Crew › Register
+            if ((id === 'dbsec-registers' || id === 'dbsec-observers') && !document.getElementById(id)) {
+              const n = (jumpToDbSection.reg || 0) + 1; if (n > 6) { jumpToDbSection.reg = 0; return; } jumpToDbSection.reg = n;
+              setFold('dbsec-crew-users', true); setTimeout(() => { window.dispatchEvent(new CustomEvent('wd-crew-tab', { detail: 'register' })); setTimeout(() => jumpToDbSection(id), 150); }, 120); return;
+            }
+            jumpToDbSection.reg = 0;
             const fe = document.querySelector(`[data-dbfold="${id}"]`);
             if (fe && fe.dataset.open !== '1' && !jumpToDbSection.busy) { jumpToDbSection.busy = true; setFold(id, true); setTimeout(() => { jumpToDbSection.busy = false; jumpToDbSection(id); }, 90); return; }
             const h = document.getElementById(id); if (!h) return;
@@ -12934,7 +12958,7 @@ View in the Database & Settings tab.`);
                           <div>
                             <label data-req-anchor="assessor" className="block text-sm font-medium text-gray-700 mb-1">Preliminary Assessor Name<ReqMark why={reqWhy('assessor')} /></label>
                             <div className="flex gap-2">
-                              <ComboBox name="assessor" value={overview.assessor} onChange={handleOverviewChange} onBlur={e => handleAutoSave('assessors', e.target.value)} onAdd={makeAddHandler('assessors')} options={db.assessors} placeholder="Select or type assessor name..." className="px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 bg-white text-sm" />
+                              <ComboBox name="assessor" value={overview.assessor} onChange={handleOverviewChange} onBlur={e => handleAutoSave('assessors', e.target.value)} onAdd={makeAddHandler('assessors')} noEnterSave options={db.assessors} placeholder="Select or type assessor name..." className="px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 bg-white text-sm" />
                             </div>
                           </div>
                           <div className="md:col-span-2">
@@ -12956,7 +12980,7 @@ View in the Database & Settings tab.`);
                           
                           <div>
                             <label data-req-anchor="rpic" className="block text-sm font-medium text-gray-700 mb-1">Remote Pilot in Command (RPIC)<ReqMark why={reqWhy('rpic')} /></label>
-                            <ComboBox name="rpic" value={overview.rpic} onChange={handleOverviewChange} onBlur={e => handleAutoSave('pilots', e.target.value, true)} onAdd={makeAddHandler('pilots')} options={pilotOpts} placeholder="Select or type RPIC..." className="px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 bg-white text-sm" />
+                            <ComboBox name="rpic" value={overview.rpic} onChange={handleOverviewChange} onBlur={e => handleAutoSave('pilots', e.target.value, true)} onAdd={makeAddHandler('pilots')} noEnterSave options={pilotOpts} placeholder="Select or type RPIC..." className="px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 bg-white text-sm" />
                             {(() => {
                               const p = db.pilots.find(px => px.name === overview.rpic);
                               if (!p) return null;
@@ -15885,7 +15909,7 @@ View in the Database & Settings tab.`);
                               <div>
                                 <label className="block text-xs font-medium text-gray-500 mb-1">Name / ARN</label>
                                 <div className="flex gap-2">
-                                  <ComboBox name="crpName" value={approval.crpName} onChange={(e) => handlePersonnelSelect('crp', e.target.value)} onBlur={e => handleAutoSave('pilots', e.target.value, true)} onAdd={makeAddHandler('pilots')} options={pilotOpts} placeholder="Select CRP..." className="px-3 py-2 text-sm border border-gray-300 rounded-md bg-white" />
+                                  <ComboBox name="crpName" value={approval.crpName} onChange={(e) => handlePersonnelSelect('crp', e.target.value)} onBlur={e => handleAutoSave('pilots', e.target.value, true)} onAdd={makeAddHandler('pilots')} noEnterSave options={pilotOpts} placeholder="Select CRP..." className="px-3 py-2 text-sm border border-gray-300 rounded-md bg-white" />
                                   <input type="text" placeholder="ARN" name="crpArn" value={approval.crpArn} readOnly className="w-1/3 px-3 py-2 text-sm border border-gray-200 bg-gray-50 rounded-md text-gray-600" />
                                 </div>
                               </div>
@@ -15934,7 +15958,7 @@ View in the Database & Settings tab.`);
                               <div>
                                 <label className="block text-xs font-medium text-gray-500 mb-1">Name / ARN</label>
                                 <div className="flex gap-2">
-                                  <ComboBox name="rpName" value={approval.rpName} onChange={(e) => handlePersonnelSelect('rp', e.target.value)} onBlur={e => handleAutoSave('pilots', e.target.value, true)} onAdd={makeAddHandler('pilots')} options={pilotOpts} placeholder="Select RPIC..." className="px-3 py-2 text-sm border border-gray-300 rounded-md bg-white" />
+                                  <ComboBox name="rpName" value={approval.rpName} onChange={(e) => handlePersonnelSelect('rp', e.target.value)} onBlur={e => handleAutoSave('pilots', e.target.value, true)} onAdd={makeAddHandler('pilots')} noEnterSave options={pilotOpts} placeholder="Select RPIC..." className="px-3 py-2 text-sm border border-gray-300 rounded-md bg-white" />
                                   <input type="text" placeholder="ARN" name="rpArn" value={approval.rpArn} readOnly className="w-1/3 px-3 py-2 text-sm border border-gray-200 bg-gray-50 rounded-md text-gray-600" />
                                 </div>
                               </div>
@@ -16404,11 +16428,11 @@ View in the Database & Settings tab.`);
                           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
                             <div className="bg-white p-3 rounded border border-slate-200 shadow-sm print:shadow-none print:border-slate-300">
                               <label data-req-anchor="crewRP" className="block text-xs font-bold text-gray-500 mb-1 uppercase tracking-wider">Primary RP<ReqMark why={reqWhy('crewRP')} /></label>
-                              <ComboBox name="crewRP" value={log.crewRP} onChange={handleLogChange} onBlur={e => handleAutoSave('pilots', e.target.value, true)} onAdd={makeAddHandler('pilots')} options={pilotOpts} placeholder="Name / Initials" className="px-3 py-2 text-sm border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500 print:border-slate-300" />
+                              <ComboBox name="crewRP" value={log.crewRP} onChange={handleLogChange} onBlur={e => handleAutoSave('pilots', e.target.value, true)} onAdd={makeAddHandler('pilots')} noEnterSave options={pilotOpts} placeholder="Name / Initials" className="px-3 py-2 text-sm border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500 print:border-slate-300" />
                             </div>
                             <div className="bg-white p-3 rounded border border-slate-200 shadow-sm print:shadow-none print:border-slate-300">
                               <label className="block text-xs font-bold text-gray-500 mb-1 uppercase tracking-wider">Second RP</label>
-                              <ComboBox name="crewSecondRP" value={log.crewSecondRP} onChange={handleLogChange} onBlur={e => handleAutoSave('pilots', e.target.value, true)} onAdd={makeAddHandler('pilots')} options={pilotOpts} placeholder="Name / Initials (If applicable)" className="px-3 py-2 text-sm border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500 print:border-slate-300" />
+                              <ComboBox name="crewSecondRP" value={log.crewSecondRP} onChange={handleLogChange} onBlur={e => handleAutoSave('pilots', e.target.value, true)} onAdd={makeAddHandler('pilots')} noEnterSave options={pilotOpts} placeholder="Name / Initials (If applicable)" className="px-3 py-2 text-sm border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500 print:border-slate-300" />
                             </div>
                             <div className="bg-white p-3 rounded border border-slate-200 shadow-sm print:shadow-none print:border-slate-300">
                               <label className="block text-xs font-bold text-gray-500 mb-1 uppercase tracking-wider">Observer/Crew</label>
@@ -16901,16 +16925,28 @@ View in the Database & Settings tab.`);
                           </div>
                         </div>
                         </>))}
+                        {dbFold('dbsec-crew-users', 'Crew', 'fa-users', <span>{(db.pilots || []).length} pilots · {(db.observers || []).length} EVLOS spotters · {(db.assessors || []).length} assessors · add, induct and sign off your team · registers</span>, (<>
+                        {/* v7.87: the one place for crew: people, what's next for each, logins (in each profile) and the registers */}
+                        <div className="space-y-4" data-users-section="1">
+                            <CrewList pilots={db.pilots || []} observers={db.observers || []} assessors={db.assessors || []}
+                              cloud={(typeof window !== 'undefined' && window.wdCloud && window.wdCloud.isCrp) ? window.wdCloud : null} currency={currency}
+                              sb={IS_HOSTED && signedIn && auth.role === 'crp' ? wdSb() : null} me={auth.userId ? { id: auth.userId, full_name: auth.name, email: auth.email, role: auth.role } : null} crpName={auth.name || ''}
+                              onSave={(r) => { updateDb('pilots', r.pilots); updateDb('observers', r.observers); updateDb('assessors', r.assessors); }}
+                              onRegisters={() => jumpToDbSection('dbsec-registers')} onObserverRegister={() => jumpToDbSection('dbsec-observers')}
+                              register={IS_HOSTED && signedIn && auth.role === 'crp' ? <div className="space-y-6">
+                                <div id="dbsec-registers" data-crew-reg="currency"><div className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Currency: inductions, type, EVLOS, OONP, night and spotters</div>
+                                  <Registers autoSign={(db.compliance || {}).crpAutoSignoff !== false} onAutoSign={(v) => updateDb('compliance', { ...(db.compliance || {}), crpAutoSignoff: v })} crpName={auth.name || ''} company={(db.companyProfile && db.companyProfile.name) || ''} fleetTypes={Object.keys(db.fleet || {}).filter(k => !(db.fleet[k] || {}).sample)} /></div>
+                                <div id="dbsec-observers" data-crew-reg="observers"><div className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">EVLOS spotter sign-offs</div><ObserverRegister crpName={auth.name || ''} /></div>
+                              </div> : null} />
+                            <div className="text-xs font-bold uppercase tracking-wider text-slate-500 pt-2 border-t border-slate-100">Your login</div>
+                            <div id="wd-account-settings-slot" className="wd-acct-slot"></div>
+                            <p className="wd-acct-offline text-sm text-slate-500">Logins, invites and inductions work in the online planner (planner.wakingdreamfpv.com). This offline copy keeps everything on this device only.</p>
+                        </div>
+                        </>))}
                         {IS_HOSTED && signedIn && auth.role && dbFold('dbsec-ops-manual', 'Operations Manual', 'fa-book', <span>{auth.role === 'crp' ? 'Protected copy for crew and observers · read report' : 'Read-only copy from your CRP'}</span>, (auth.role === 'crp'
                           ? <ManualAdmin />
                           : <div className="text-sm space-y-2"><p className="text-slate-600">The company's Operations Manual, read-only. It's watermarked with your name and your reading is logged for the CRP.</p>
                               <button type="button" data-crew-manual="1" onClick={() => setManualOpen(true)} className="px-3 py-2 rounded-lg bg-violet-600 text-white font-semibold"><i className="fa-solid fa-book mr-1"></i>Read the Operations Manual</button></div>))}
-                        {!isFree && dbFold('dbsec-maintenance', 'Maintenance log', 'fa-screwdriver-wrench', <span>{(db.maintenanceLog || []).length} entries · firmware, repairs, inspections · Technical Log</span>,
-                          (<Maintenance log={db.maintenanceLog || []} fleet={Object.keys(db.fleet || {}).filter(k => !(db.fleet[k] || {}).sample)} by={auth.name || (db.companyProfile || {}).crpName || ''} onAdd={(e) => updateDb('maintenanceLog', [...(db.maintenanceLog || []), e])} />))}
-                        {IS_HOSTED && signedIn && auth.role === 'crp' && dbFold('dbsec-registers', 'Registers & currency', 'fa-id-badge', <span>Induction, type, EVLOS, OONP, night and observers · 12 / 24-month currency · record a check · Google Forms import · audit packs · CSV / PDF</span>, (<Registers autoSign={(db.compliance || {}).crpAutoSignoff !== false} onAutoSign={(v) => updateDb('compliance', { ...(db.compliance || {}), crpAutoSignoff: v })} crpName={auth.name || ''} company={(db.companyProfile && db.companyProfile.name) || ''} fleetTypes={Object.keys(db.fleet || {}).filter(k => !(db.fleet[k] || {}).sample)} />))}
-                        {IS_HOSTED && signedIn && auth.role && dbFold('dbsec-notifications', 'Email notifications', 'fa-envelope', <span>Weekly or fortnightly compliance digest · expiry alerts · which emails you get</span>, (<NotificationSettings userId={auth.userId} role={auth.role} />))}
-                        {IS_HOSTED && signedIn && auth.role === 'crp' && dbFold('dbsec-enquiries', 'Enquiries', 'fa-inbox', <span>People who asked about the planner from the free version · mark contacted · CSV</span>, (<EnquiriesList />))}
-                        {IS_HOSTED && signedIn && auth.role === 'crp' && dbFold('dbsec-observers', 'EVLOS observer register', 'fa-binoculars', <span>Trained and assessed observers · status, due dates · training links · CSV</span>, (<ObserverRegister crpName={auth.name || ''} />))}
                         {dbFold('dbsec-auths', 'Official authorisations', 'fa-stamp', <span>{(db.officialAuths || DEFAULT_OFFICIAL_AUTHS).length} instruments{(() => { const ex = (db.officialAuths || DEFAULT_OFFICIAL_AUTHS).filter(a => a.expiry).sort((a, b) => a.expiry.localeCompare(b.expiry))[0]; return ex ? ' · next expiry ' + fmtDate(ex.expiry) + ' (' + ex.code + ')' : ''; })()}</span>, (<>
                             {/* Official authorisations (v5.30) */}
                             {(() => {
@@ -16972,25 +17008,6 @@ View in the Database & Settings tab.`);
                               );
                             })()}
                         </>))}
-                        {dbFold('dbsec-crew-users', 'Crew & users', 'fa-users', <span>{(db.pilots || []).length} pilots · {(db.observers || []).length} observers · {(db.assessors || []).length} assessors · logins and sign-offs</span>, (<>
-                        {/* v6.1: Users & logins (cloud accounts, crew roles, invites) */}
-                        <div className="border border-violet-200 rounded-xl overflow-hidden shadow-sm" data-users-section="1">
-                          <div className="bg-violet-50 px-4 py-3 border-b border-violet-200 flex items-center gap-2">
-                            <i className="fa-solid fa-user-shield text-violet-600"></i>
-                            <h3 className="font-semibold text-violet-900 text-sm">Crew &amp; users</h3>
-                          </div>
-                          <div className="p-4 space-y-4">
-                            <p className="text-xs text-slate-500">Everyone you fly with, one row each. Tick what they do (Pilot, Observer, Assessor) so they show on jobs. A login is optional: invite the people who sign plans or log flights from their own device.</p>
-                            <CrewList pilots={db.pilots || []} observers={db.observers || []} assessors={db.assessors || []}
-                              cloud={(typeof window !== 'undefined' && window.wdCloud && window.wdCloud.isCrp) ? window.wdCloud : null} currency={currency}
-                              onSave={(r) => { updateDb('pilots', r.pilots); updateDb('observers', r.observers); updateDb('assessors', r.assessors); }}
-                              onRegisters={() => jumpToDbSection('dbsec-registers')} onObserverRegister={() => jumpToDbSection('dbsec-observers')} />
-                            <div className="text-xs font-bold uppercase tracking-wider text-slate-500 pt-2 border-t border-slate-100">Your account and login accounts <span className="normal-case font-normal tracking-normal">· invite, change login roles, reset passwords, inductions, switch off</span></div>
-                            <div id="wd-account-settings-slot" className="wd-acct-slot"></div>
-                            <p className="wd-acct-offline text-sm text-slate-500">Logins, crew roles and invites work in the online planner (planner.wakingdreamfpv.com). This offline copy keeps everything on this device only.</p>
-                          </div>
-                        </div>
-                        </>))}
                         {dbFold('dbsec-clients', 'Clients', 'fa-handshake', <span>{(db.clients || []).length} clients{(db.clients || []).length ? ': ' + (db.clients || []).slice(0, 3).map(c => c.name).join(', ') + ((db.clients || []).length > 3 ? '…' : '') : ''}</span>, (<>
                             {/* Clients DB */}
                             <div className="border border-slate-200 rounded-lg p-4 shadow-sm bg-white">
@@ -17019,6 +17036,8 @@ View in the Database & Settings tab.`);
                                 </div>
                             </div>
                         </>))}
+                        {IS_HOSTED && signedIn && auth.role && dbFold('dbsec-notifications', 'Email notifications', 'fa-envelope', <span>Weekly or fortnightly compliance digest · expiry alerts · which emails you get</span>, (<NotificationSettings userId={auth.userId} role={auth.role} />))}
+                        {IS_HOSTED && signedIn && auth.role === 'crp' && dbFold('dbsec-enquiries', 'Enquiries', 'fa-inbox', <span>People who asked about the planner from the free version · mark contacted · CSV</span>, (<EnquiriesList />))}
                         <div className="pt-1">
                         <div className="flex items-center justify-between gap-3 flex-wrap border border-violet-200 bg-violet-50/60 rounded-xl px-4 py-3">
                           <div className="text-sm text-violet-900"><b>Setup wizard</b> · company, you as CRP, fleet with CASA registration, batteries{db.setupDoneAt ? <span className="text-xs text-violet-700"> · last run {new Date(db.setupDoneAt).toLocaleDateString('en-AU')}</span> : null}</div>
@@ -17282,6 +17301,8 @@ View in the Database & Settings tab.`);
                               );
                             })()}
                         </>))}
+                        {!isFree && dbFold('dbsec-maintenance', 'Maintenance log', 'fa-screwdriver-wrench', <span>{(db.maintenanceLog || []).length} entries · firmware, repairs, inspections · Technical Log</span>,
+                          (<Maintenance log={db.maintenanceLog || []} fleet={Object.keys(db.fleet || {}).filter(k => !(db.fleet[k] || {}).sample)} by={auth.name || (db.companyProfile || {}).crpName || ''} onAdd={(e) => updateDb('maintenanceLog', [...(db.maintenanceLog || []), e])} />))}
                         {dbFold('dbsec-logged', 'Logged time', 'fa-stopwatch', <span>{(() => { const st = loggedTimeStats(db.completedFlights); const sec = Object.values(st.acft).reduce((t, x) => t + x.sec, 0); return fmtHrsMin(sec) + ' flown · ' + Object.keys(st.pil).length + ' pilots · ' + Object.keys(st.bat).length + ' packs'; })()}</span>, (<>
                             {/* Pilot, battery & aircraft time from completed records (v5.26) */}
                             {(() => {

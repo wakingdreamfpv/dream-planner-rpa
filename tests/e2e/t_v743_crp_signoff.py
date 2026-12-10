@@ -19,8 +19,8 @@ with sync_playwright() as p:
     R.check('the existing Pavo check is left alone', 'type:Pavo 20 Pro' not in comps and not [c for c in pg.evaluate('window.__calls') if c.get('t') == 'certifications' and c.get('op') != 'select'])
     # the switch in Registers & currency
     pg.evaluate(JS_INC, 'Database & Settings'); pg.wait_for_timeout(800)
-    if pg.get_attribute('[data-dbfold="dbsec-registers"]', 'data-open') != '1': pg.click('[data-fold-toggle="dbsec-registers"]')
-    pg.wait_for_timeout(1000)
+    if pg.get_attribute('[data-dbfold="dbsec-crew-users"]', 'data-open') != '1': pg.click('[data-fold-toggle="dbsec-crew-users"]')
+    pg.wait_for_timeout(800); pg.click('[data-crew-tab=register]'); pg.wait_for_timeout(1000)  # v7.87: registers are Crew › Register
     R.check('the switch shows in Registers & currency, on', pg.locator('[data-crp-auto-toggle]').count() == 1 and pg.is_checked('[data-crp-auto-toggle]'))
     pg.click('[data-crp-auto-toggle]'); pg.wait_for_timeout(1200)
     R.check('turning it off is saved in the setup', ((get_db(pg) or {}).get('compliance') or {}).get('crpAutoSignoff') is False, (get_db(pg) or {}).get('compliance'))
