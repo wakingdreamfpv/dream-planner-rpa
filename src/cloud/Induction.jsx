@@ -121,6 +121,13 @@ function PilotForm({ sb, me, person, rec, onClose }) {
   const [types, setTypes] = useState(a0.types || []);
   const [hours, setHours] = useState(a0.typeHours || {});
   const [approvals, setApprovals] = useState(a0.approvals || []);
+  // v8.1: approvals the CRP ticked when inviting them start ticked (they can still change them)
+  const [asked, setAsked] = useState([]);
+  useEffect(() => { if (a0.approvals) return; (async () => { try {
+    const { data } = await sb.auth.getSession(); const m = (data && data.session && data.session.user && data.session.user.user_metadata) || {};
+    const ok = (Array.isArray(m.approvals) ? m.approvals : []).filter(x => APPROVALS.some(y => y.id === x));
+    if (ok.length) { setAsked(ok); setApprovals(v => v.length ? v : ok); }
+  } catch (e) { /* offline */ } })(); }, []); // eslint-disable-line
   const [decl, setDecl] = useState(!!a0.declaration), [conf, setConf] = useState(!!a0.confidentiality);
   const [sig, setSig] = useState((rec && rec.person_signature) || null);
   const [docs, setDocs] = useState(a0.docs || {});
@@ -228,6 +235,7 @@ function PilotForm({ sb, me, person, rec, onClose }) {
           <p className="text-[11px] text-slate-500 mt-1">If you don't upload a logbook summary, list your hours here, especially hours on each type. The CRP checks 10+ hours on type before signing you off for OONP.</p></div>
       </Section>
       <Section n="4" title="Approvals being assessed" hint="Induction and type are always assessed. Tick any extra approvals you're being checked for.">
+        {asked.length > 0 && <p className="text-xs bg-violet-50 text-violet-900 rounded-lg px-3 py-2 mb-2" data-appr-asked="1">Your CRP asked to assess you for {asked.map(a => APPROVALS.find(y => y.id === a).label.split(' (')[0]).join(', ')}. These are ticked for you.</p>}
         <div className="space-y-1.5">{APPROVALS.map(x => (
           <Tick key={x.id} checked={approvals.includes(x.id)} testid={'appr-' + x.id} onChange={c => setApprovals(v => c ? [...v, x.id] : v.filter(y => y !== x.id))}>{x.label}</Tick>
         ))}</div>

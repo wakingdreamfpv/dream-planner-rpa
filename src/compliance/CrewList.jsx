@@ -9,6 +9,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import CrewProfile from '../cloud/CrewProfile.jsx';
 import { CrpReview } from '../cloud/Induction.jsx';
 import { CrpObserverReview, LinkSheet, makeLinkQr } from '../observer/Observer.jsx';
+import { APPROVALS } from '../cloud/inductionText.js';
 
 const low = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const ROLE = { pilot: 'Pilot', observer: 'EVLOS spotter', assessor: 'Assessor' };
@@ -93,7 +94,7 @@ export function nextStepFor(p, info = {}, opts = {}) {
 const TONE = { ok: 'text-emerald-700', soon: 'text-amber-700', bad: 'text-rose-700', wait: 'text-amber-800 font-semibold', todo: 'text-slate-600', plain: 'text-slate-500', off: 'text-slate-400' };
 
 export default function CrewList({ pilots = [], observers = [], assessors = [], cloud = null, currency = null, onSave, onRegisters, onObserverRegister,
-  sb = null, me = null, crpName = '', register = null }) {
+  sb = null, me = null, crpName = '', register = null, spotterRegister = null }) {
   const [flt, setFlt] = useState('all'), [q, setQ] = useState(''), [edit, setEdit] = useState(null), [msg, setMsg] = useState('');
   const [ind, setInd] = useState({}), [obsRecs, setObsRecs] = useState([]), [reload, setReload] = useState(0), [patched, setPatched] = useState({});
   const [profile, setProfile] = useState(null), [review, setReview] = useState(null), [obsReview, setObsReview] = useState(null), [qr, setQr] = useState(null), [add, setAdd] = useState(null), [tidy, setTidy] = useState(false);
@@ -169,16 +170,30 @@ export default function CrewList({ pilots = [], observers = [], assessors = [], 
     onSave && onSave({ pilots: pilots.filter(x => !k.has(low(x.name))), observers: observers.filter(n => !k.has(low(n))), assessors: assessors.filter(n => !k.has(low(n))) });
     setMsg(`${keys.length} ${keys.length === 1 ? 'entry' : 'entries'} removed from the crew lists.`); setTidy(false);
   };
-  const invite = async (p, emailIn, roleIn) => {
-    if (!cloud || !cloud.invite) return;
+  const invite = async (p, emailIn, roleIn, approvals, quiet) => {
+    if (!cloud || !cloud.invite) return '';
     let e = low(emailIn || p.email);
     if (!e) { e = low(window.prompt(`Email address for ${p.name}'s login:`) || ''); if (!e) return; }
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) { window.alert('That doesn\'t look like an email address.'); return; }
     const role = roleIn || (isRole(p, 'pilot') || p.isCrp || p.accountRole === 'pilot' ? 'pilot' : 'observer');
     if (!roleIn && !window.confirm(`Send ${p.name} an invite to log in as ${LOGIN_ROLE[role]}?\n\n${e}\n\nThey get an email to set a password${role === 'pilot' ? ', then they do their induction' : ''}.`)) return;
     if (p.local && !p.local.email) onSave && onSave({ pilots: pilots.map(x => low(x.name) === p.key ? { ...x, email: e } : x), observers, assessors });
-    const res = await cloud.invite({ full_name: p.name, email: e, role });
-    setMsg(res && res.ok ? `Invite sent to ${e}.` : `Invite not sent: ${(res && res.msg) || 'try again'}`);
+    const res = await cloud.invite({ full_name: p.name, email: e, role, approvals: role === 'pilot' && approvals && approvals.length ? approvals : undefined });
+    const t = res && res.ok ? `Induction invite sent to ${e}${role === 'pilot' && approvals && approvals.length ? ' (assessing ' + approvals.map(a => (APPROVALS.find(x => x.id === a) || {}).label.split(' (')[0]).join(', ') + ')' : ''}.` : `Invite not sent: ${(res && res.msg) || 'try again'}`;
+    if (!quiet) setMsg(t); return t;
+  };
+  // v8.1: email the EVLOS spotter training link straight to them (or show the link / QR if there's no email)
+  const sendTraining = async (email, quiet) => {
+    if (!sb) return ''; const { data, error } = await sb.rpc('create_observer_token', { p_job_id: null, p_days: 7 });
+    if (error || !data) { const t = 'Couldn\'t make the training link: ' + ((error && error.message) || 'try again'); if (!quiet) setMsg(t); return t; }
+    const qrv = makeLinkQr(data);
+    if (email) {
+      try {
+        const r = await sb.functions.invoke('notify', { body: { event: 'observer_link', email, link: qrv.link, title: 'EVLOS observer training', training: true } });
+        if (!r.error && r.data && r.data.sent) { const t = `Spotter training link emailed to ${email}.`; if (!quiet) setMsg(t); return t; }
+      } catch (e) { /* fall back to the sheet */ }
+    }
+    setQr(qrv); return email ? 'Couldn\'t email the training link, so here it is to copy or text.' : 'Spotter training link ready to text or show as a QR.';
   };
   // v7.87: email a password reset (or a one-tap sign-in link) from the row; nobody ever sees the password
   const sendReset = async (p, kind = 'reset') => {
@@ -195,20 +210,16 @@ export default function CrewList({ pilots = [], observers = [], assessors = [], 
     const { error } = await sb.from('profiles').update(patch).eq('id', p.login.id);
     setMsg(error ? 'Not changed: ' + error.message : 'Saved.'); if (!error) { cloud && cloud.refresh && cloud.refresh(); window.dispatchEvent(new Event('wd-cloud-refresh')); }
   };
-  const trainingLink = async () => {
-    if (!sb) return; const { data, error } = await sb.rpc('create_observer_token', { p_job_id: null, p_days: 7 });
-    if (error || !data) { setMsg('Couldn\'t make the link: ' + ((error && error.message) || 'try again')); return; } setQr(makeLinkQr(data));
-  };
   const openCountersign = async (p) => {
     const o = infoOf(p).obs; if (!sb || !o) return;
     const { data } = await sb.from('signoff_records').select('id,status,answers,person_signature,person_signed_at,people:person_id (full_name, phone, email)').eq('id', o.signoff_id).single();
     if (data) setObsReview({ ...data, job_title: o.job_title || (o.training ? 'Training' : '') });
   };
   const act = (p, id) => {
-    if (id === 'invite') return invite(p);
+    if (id === 'invite') { setMsg(''); setAdd({ person: p }); return; }
     if (id === 'review') { const i = infoOf(p).ind; if (i) setReview(i.id); return; }
     if (id === 'countersign') return openCountersign(p);
-    if (id === 'train') return trainingLink();
+    if (id === 'train') return sendTraining(p.email || '');
     if (id === 'link') return sendReset(p, 'link');
     if (id === 'check') { setFlt('register'); return; }
   };
@@ -262,6 +273,7 @@ export default function CrewList({ pilots = [], observers = [], assessors = [], 
       </div>}
       {flt === 'register' ? <div data-crew-register="1">{register}</div> : <>
         {edit && !edit.orig && form}
+        {flt === 'observer' && spotterRegister && <p className="text-xs text-slate-500">Spotters are listed first; their training sign-offs (train on this device, training link, countersign, CSV) are below.</p>}
         <div className="border border-slate-200 rounded-xl divide-y divide-slate-100 overflow-hidden">
           {shown.length === 0 && <p className="text-sm text-slate-500 px-3 py-3">Nobody here.</p>}
           {shown.map(p => {
@@ -297,15 +309,21 @@ export default function CrewList({ pilots = [], observers = [], assessors = [], 
           })}
         </div>
         <p className="text-[11px] text-slate-500">Click a name for their profile (details, login and role, password reset, sign-offs, jobs). Pilot / Spotter / Assessor decide which pickers they show in on a job. Names typed on a job aren't added here: add people with <b>Add a team member</b>.</p>
+        {flt === 'observer' && spotterRegister && <div className="pt-2" data-crew-spotter-reg="1">
+          <div className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">EVLOS spotter training &amp; sign-offs</div>{spotterRegister}</div>}
       </>}
 
-      {add && <AddMember state={add} setState={setAdd} cloud={cloud} crew={crew}
+      {add && <AddMember state={add} setState={setAdd} cloud={cloud} crew={crew} canTrain={!!sb} formOf={formOf}
         onDone={async (f, how) => {
-          if (!save({ name: f.name, email: f.email, phone: f.phone, arn: f.arn, pilot: f.kind === 'pilot', observer: f.kind === 'observer', assessor: f.kind === 'assessor' || f.assessor }, null)) return false;
-          const p = { name: f.name.trim(), key: low(f.name), email: f.email, roles: { [f.kind]: true }, local: null };
-          if (how === 'invite') await invite(p, f.email, f.kind === 'observer' ? 'observer' : 'pilot');
-          if (how === 'train') await trainingLink();
-          if (how === 'device') { setFlt('register'); setTimeout(() => window.dispatchEvent(new CustomEvent('wd-crew-train-device')), 400); }
+          const orig = f.person || null, wantP = f.pilot, wantS = f.observer;
+          const base = orig ? formOf(orig) : {};
+          if (!save({ ...base, name: f.name, email: f.email, phone: f.phone, arn: f.arn, pilot: wantP || !!base.pilot, observer: wantS || !!base.observer, assessor: f.assessor || !!base.assessor }, orig)) return false;
+          const p = orig ? { ...orig, email: f.email || orig.email } : { name: f.name.trim(), key: low(f.name), email: f.email, roles: { pilot: wantP, observer: wantS }, local: null };
+          const out = [];
+          if ((how === 'send' || how === 'device') && wantP) out.push(await invite(p, f.email, 'pilot', f.appr, true));
+          if (how === 'send' && wantS) out.push(await sendTraining(f.email, true));
+          if (how === 'device' && wantS) { setFlt('observer'); setTimeout(() => window.dispatchEvent(new CustomEvent('wd-crew-train-device')), 400); out.push('Hand this device to ' + f.name.trim() + ' for their spotter training.'); }
+          setMsg([orig ? `${f.name.trim()} saved.` : `${f.name.trim()} added.`, ...out.filter(Boolean)].join(' '));
           return true;
         }} />}
       {profile && <CrewProfile sb={sb} profile={profile.login ? profile.login : { id: null, full_name: profile.name, email: profile.email, role: profile.accountRole || (isRole(profile, 'pilot') ? 'pilot' : 'observer'), active: !profile.off }}
@@ -330,65 +348,78 @@ function TidyList({ items, onRemove }) {
     </div>);
 }
 
-// v7.87: "Add a team member": pilot or EVLOS spotter (or assessor), their details, then how they're inducted
-function AddMember({ state, setState, onDone, cloud, crew }) {
-  const [f, setF] = useState({ kind: '', name: '', email: '', phone: '', arn: '', assessor: false }), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
-  const step = state.step;
+// v8.1: "Add a team member" (and "Invite" on an existing row): their details, then tick what to send them:
+// pilot induction (with any extra approvals to assess: EVLOS, OONP, night), EVLOS spotter training, or both. Assessor is a tick too.
+function AddMember({ state, setState, onDone, cloud, crew, canTrain, formOf }) {
+  const person = state.person || null;
+  const [f, setF] = useState(() => {
+    if (!person) return { name: '', email: '', phone: '', arn: '', pilot: false, appr: [], observer: false, assessor: false };
+    const b = formOf(person);
+    return { person, name: b.name, email: b.email || '', phone: b.phone || '', arn: b.arn || '', pilot: !!b.pilot || !b.observer, appr: [], observer: !!b.observer && !b.pilot, assessor: !!b.assessor };
+  });
+  const [err, setErr] = useState(''), [busy, setBusy] = useState(false);
   const go = async (how) => {
     const name = f.name.trim(); if (!name) { setErr('Add their name.'); return; }
-    if (crew.some(p => p.key === low(name))) { setErr(`${name} is already in your crew. Find them in the list instead.`); return; }
-    if ((how === 'invite') && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email.trim())) { setErr('Add their email: the invite goes there.'); return; }
-    setBusy(true); const ok = await onDone({ ...f, email: f.email.trim().toLowerCase() }, how); setBusy(false);
+    if (!person && crew.some(p => p.key === low(name))) { setErr(`${name} is already in your crew. Find them in the list and use Invite there.`); return; }
+    if (!f.pilot && !f.observer && !f.assessor) { setErr('Tick what they\'ll do: pilot induction, EVLOS spotter training, or assessor.'); return; }
+    if (how === 'send' && !f.pilot && !f.observer) { setErr('Nothing to send to an assessor: use Add.'); return; }
+    if ((how === 'send' || how === 'device') && f.pilot && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email.trim())) { setErr('Add their email: the induction invite goes there.'); return; }
+    if (f.email.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email.trim())) { setErr('That email doesn\'t look right.'); return; }
+    setBusy(true); const ok = await onDone({ ...f, name, email: f.email.trim().toLowerCase() }, how); setBusy(false);
     if (ok !== false) setState(null);
   };
   const inp = 'w-full text-sm border border-slate-300 rounded-lg px-3 py-2 mt-1';
-  const Opt = ({ k, icon, title, sub }) => <button type="button" data-add-kind={k} onClick={() => { setF({ ...f, kind: k }); setErr(''); setState({ step: 2 }); }}
-    className="text-left rounded-xl border border-slate-200 hover:border-violet-400 hover:bg-violet-50 p-3 flex gap-3 items-start"><i className={`fa-solid ${icon} text-violet-600 text-lg mt-0.5`}></i><span><span className="block font-semibold text-slate-800">{title}</span><span className="block text-xs text-slate-500">{sub}</span></span></button>;
-  const Steps = ({ items }) => <ol className="space-y-1.5 text-sm text-slate-700" data-add-steps="1">{items.map((t, i) => <li key={i} className="flex gap-2"><span className="w-5 h-5 rounded-full bg-violet-100 text-violet-800 text-xs font-bold flex items-center justify-center shrink-0">{i + 1}</span><span>{t}</span></li>)}</ol>;
+  const Choice = ({ k, icon, title, sub, children }) => (
+    <div className={`rounded-xl border p-3 ${f[k] ? 'border-violet-400 bg-violet-50' : 'border-slate-200'}`}>
+      <label className="flex gap-3 items-start cursor-pointer">
+        <input type="checkbox" className="mt-1 w-4 h-4" checked={!!f[k]} data-add-kind={k} onChange={e => { setF({ ...f, [k]: e.target.checked }); setErr(''); }} />
+        <i className={`fa-solid ${icon} text-violet-600 text-lg mt-0.5`}></i>
+        <span><span className="block font-semibold text-slate-800">{title}</span><span className="block text-xs text-slate-500">{sub}</span></span>
+      </label>
+      {f[k] && children}
+    </div>);
+  const steps = [
+    ...(f.pilot ? ['Pilot: they get an email to set up their login, then do their induction on their phone or computer' + (f.appr.length ? ' (already ticked to be assessed for ' + f.appr.map(a => (APPROVALS.find(x => x.id === a) || {}).label.split(' (')[0]).join(', ') + ')' : '') + '. You review it and certify them.'] : []),
+    ...(f.observer ? ['EVLOS spotter: they get the training link' + (f.email.trim() ? ' by email' : ' (text it or show the QR)') + ', read the observer brief and the manual, and sign. No login. You countersign; they\'re current for 12 months.'] : []),
+    ...(f.pilot || f.observer ? ['It shows in Waiting for you here when it\'s ready for you.'] : []),
+  ];
+  const sendLabel = f.pilot && f.observer ? 'Add and send both' : f.pilot ? 'Add and send the induction invite' : 'Add and send the training link';
   return (
     <div className="fixed inset-0 z-[4950] bg-slate-900/60 flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto print:hidden" data-add-member="1" onMouseDown={e => { if (e.target === e.currentTarget) setState(null); }}>
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg">
         <div className="px-5 py-4 border-b border-slate-200 flex items-center gap-2"><i className="fa-solid fa-user-plus text-violet-600"></i>
-          <h3 className="font-bold text-slate-800 flex-1">{step === 1 ? 'Add a team member' : f.kind === 'pilot' ? 'Add a pilot' : f.kind === 'observer' ? 'Add an EVLOS spotter' : 'Add an assessor'}</h3>
+          <h3 className="font-bold text-slate-800 flex-1">{person ? 'Send ' + person.name + ' their induction' : 'Add a team member'}</h3>
           <button type="button" onClick={() => setState(null)} className="text-sm text-slate-500 hover:text-slate-800">Close</button></div>
         <div className="p-5 space-y-4">
-          {step === 1 ? <div className="grid gap-2">
-            <p className="text-sm text-slate-600">What will they do?</p>
-            <Opt k="pilot" icon="fa-user-astronaut" title="Pilot" sub="Flies for you. Logs in, does their induction, you review and certify." />
-            <Opt k="observer" icon="fa-binoculars" title="EVLOS spotter" sub="Watches the drone for the pilot. Signs off on their phone (no login), you countersign." />
-            <Opt k="assessor" icon="fa-clipboard-check" title="Assessor only" sub="Signs Preliminary Assessments. No training steps." />
-          </div> : <>
-            <div className="grid sm:grid-cols-2 gap-3">
-              <label className="text-xs font-semibold text-slate-600 sm:col-span-2">Full name<input className={inp} value={f.name} onChange={e => setF({ ...f, name: e.target.value })} data-add-name="1" autoFocus /></label>
-              <label className="text-xs font-semibold text-slate-600">Email{f.kind === 'pilot' ? ' (for their login)' : ' (optional)'}<input type="email" className={inp} value={f.email} onChange={e => setF({ ...f, email: e.target.value })} data-add-email="1" /></label>
-              <label className="text-xs font-semibold text-slate-600">Mobile<input type="tel" className={inp} value={f.phone} onChange={e => setF({ ...f, phone: e.target.value })} data-add-phone="1" /></label>
-              {f.kind === 'pilot' && <label className="text-xs font-semibold text-slate-600">ARN (if you have it)<input className={inp + ' font-mono'} value={f.arn} onChange={e => setF({ ...f, arn: e.target.value })} /></label>}
-              {f.kind !== 'assessor' && <label className="text-xs text-slate-600 flex items-center gap-2 self-end pb-2"><input type="checkbox" checked={f.assessor} onChange={e => setF({ ...f, assessor: e.target.checked })} />Also an assessor</label>}
-            </div>
-            {f.kind === 'pilot' && <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2">
-              <div className="text-xs font-bold uppercase tracking-wide text-slate-500">How it works</div>
-              <Steps items={['They get an email to set up their login.', 'They sign in and do their induction on their phone or computer (details, licence, hours, declaration).', 'It shows in Waiting for you here: you review it and certify them.']} />
-            </div>}
-            {f.kind === 'observer' && <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2">
-              <div className="text-xs font-bold uppercase tracking-wide text-slate-500">How it works</div>
-              <Steps items={['Send them the training link (or train them on this device).', 'They read the observer brief and the manual, and sign. No login needed.', 'It shows in Waiting for you here: you countersign. They\'re then current for 12 months and sign on to each job with one tick.']} />
-            </div>}
-            {err && <p className="text-sm text-red-700" data-add-err="1">{err}</p>}
-            <div className="flex flex-col gap-2">
-              {f.kind === 'pilot' && <>
-                {cloud ? <button type="button" data-add-go="invite" disabled={busy} onClick={() => go('invite')} className="px-4 py-2.5 rounded-xl bg-violet-600 text-white font-semibold text-sm">Add and send their invite</button>
-                  : <p className="text-xs text-slate-500">Logins and inductions work in the online planner when you're signed in.</p>}
-                <button type="button" data-add-go="list" disabled={busy} onClick={() => go('list')} className="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-sm">Just add to the crew list for now</button>
-              </>}
-              {f.kind === 'observer' && <>
-                {cloud && <button type="button" data-add-go="train" disabled={busy} onClick={() => go('train')} className="px-4 py-2.5 rounded-xl bg-violet-600 text-white font-semibold text-sm">Add and send the training link</button>}
-                {cloud && <button type="button" data-add-go="device" disabled={busy} onClick={() => go('device')} className="px-4 py-2 rounded-xl border border-violet-300 text-violet-800 text-sm">Add and train them on this device now</button>}
-                <button type="button" data-add-go="list" disabled={busy} onClick={() => go('list')} className="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-sm">Just add to the crew list (train them on the day)</button>
-              </>}
-              {f.kind === 'assessor' && <button type="button" data-add-go="list" disabled={busy} onClick={() => go('list')} className="px-4 py-2.5 rounded-xl bg-violet-600 text-white font-semibold text-sm">Add assessor</button>}
-              <button type="button" onClick={() => setState({ step: 1 })} className="text-xs text-slate-500 underline self-start">Back</button>
-            </div>
-          </>}
+          <div className="grid sm:grid-cols-2 gap-3">
+            <label className="text-xs font-semibold text-slate-600 sm:col-span-2">Full name<input className={inp} value={f.name} readOnly={!!person} onChange={e => setF({ ...f, name: e.target.value })} data-add-name="1" autoFocus={!person} /></label>
+            <label className="text-xs font-semibold text-slate-600">Email{f.pilot ? ' (for their login)' : ' (to email the link)'}<input type="email" className={inp} value={f.email} onChange={e => setF({ ...f, email: e.target.value })} data-add-email="1" /></label>
+            <label className="text-xs font-semibold text-slate-600">Mobile<input type="tel" className={inp} value={f.phone} onChange={e => setF({ ...f, phone: e.target.value })} data-add-phone="1" /></label>
+            {f.pilot && <label className="text-xs font-semibold text-slate-600">ARN (if you have it)<input className={inp + ' font-mono'} value={f.arn} onChange={e => setF({ ...f, arn: e.target.value })} data-add-arn="1" /></label>}
+          </div>
+          <div className="space-y-2">
+            <p className="text-sm font-semibold text-slate-700">What are you sending them? <span className="font-normal text-slate-500">Tick one or both.</span></p>
+            <Choice k="pilot" icon="fa-user-astronaut" title="Pilot induction" sub="Login + induction (details, licence, hours, declaration). You review and certify.">
+              <div className="mt-2 ml-7 pl-3 border-l-2 border-violet-200" data-add-appr-box="1">
+                <div className="text-xs font-semibold text-slate-600 mb-1">Also assess them for <span className="font-normal text-slate-500">(induction and type are always assessed)</span></div>
+                <div className="flex flex-wrap gap-x-4 gap-y-1">{APPROVALS.map(x => <label key={x.id} className="flex items-center gap-1.5 text-sm"><input type="checkbox" checked={f.appr.includes(x.id)} data-add-appr={x.id}
+                  onChange={e => setF({ ...f, appr: e.target.checked ? [...f.appr, x.id] : f.appr.filter(y => y !== x.id) })} />{x.label.split(' (')[0]}</label>)}</div>
+              </div>
+            </Choice>
+            <Choice k="observer" icon="fa-binoculars" title="EVLOS spotter training" sub="Training link on their phone, no login. You countersign. They sign on to each job with one tick." />
+            <label className="flex items-center gap-2 text-sm text-slate-700 px-1"><input type="checkbox" checked={f.assessor} data-add-kind="assessor" onChange={e => { setF({ ...f, assessor: e.target.checked }); setErr(''); }} />Assessor (signs Preliminary Assessments, nothing to send)</label>
+          </div>
+          {steps.length > 0 && <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2">
+            <div className="text-xs font-bold uppercase tracking-wide text-slate-500">What happens</div>
+            <ol className="space-y-1.5 text-sm text-slate-700" data-add-steps="1">{steps.map((t, i) => <li key={i} className="flex gap-2"><span className="w-5 h-5 rounded-full bg-violet-100 text-violet-800 text-xs font-bold flex items-center justify-center shrink-0">{i + 1}</span><span>{t}</span></li>)}</ol>
+          </div>}
+          {err && <p className="text-sm text-red-700" data-add-err="1">{err}</p>}
+          <div className="flex flex-col gap-2">
+            {(f.pilot || f.observer) && (cloud || canTrain ? <button type="button" data-add-go="send" disabled={busy} onClick={() => go('send')} className="px-4 py-2.5 rounded-xl bg-violet-600 text-white font-semibold text-sm">{busy ? 'Sending…' : sendLabel}</button>
+              : <p className="text-xs text-slate-500">Inductions and training links work in the online planner when you're signed in.</p>)}
+            {f.observer && canTrain && <button type="button" data-add-go="device" disabled={busy} onClick={() => go('device')} className="px-4 py-2 rounded-xl border border-violet-300 text-violet-800 text-sm">{f.pilot ? 'Send the induction invite, and train them as a spotter on this device now' : 'Add and train them on this device now'}</button>}
+            {!person && <button type="button" data-add-go="list" disabled={busy} onClick={() => go('list')} className={`px-4 py-2 rounded-xl text-sm ${f.pilot || f.observer ? 'border border-slate-300 text-slate-700' : 'bg-violet-600 text-white font-semibold'}`}>{f.pilot || f.observer ? 'Just add to the crew list for now' : 'Add'}</button>}
+          </div>
         </div>
       </div>
     </div>);

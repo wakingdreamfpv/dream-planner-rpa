@@ -1,5 +1,5 @@
 # Core smoke (CRP login, mocked cloud): planner loads, every tab opens, draft saves and reloads, CRP + RPIC sign, approve, PDF exports.
-import sys, os; sys.path.insert(0, os.path.dirname(__file__))
+import sys, os, re; sys.path.insert(0, os.path.dirname(__file__))
 from harness import *
 R = Run(); ensure_server()
 PLAN = {'overview': {'identifier': 'OP-2026-0201', 'operationName': 'Smoke Job', 'operationDate': '2026-11-20', 'rpaTypes': ['DJI Mini 4 Pro'], 'rpic': 'Test Pilot', 'location': 'Story Bridge'},
@@ -10,7 +10,7 @@ with sync_playwright() as p:
     b = p.chromium.launch()
     pg, errs, dl = ctx_for(b, 'crp', {})
     pg.goto(URL); pg.wait_for_timeout(4000)
-    R.check('planner loads with the version', 'v7.' in pg.inner_text('body'))
+    R.check('planner loads with the version', re.search(r'v[78]\.\d', pg.inner_text('body')))
     pg.evaluate(JS_INC, 'Save Draft'); pg.wait_for_timeout(800)
     put_plan(pg, PLAN); pg.reload(); pg.wait_for_timeout(4000); open_draft(pg)
     R.check('draft reloads', 'Smoke Job' in pg.inner_text('body'))

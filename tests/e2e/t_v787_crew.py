@@ -58,8 +58,7 @@ with sync_playwright() as p:
     R.check('details saved', '0411 222 333' in pg.inner_text(row('Sam Spotter')))
     # next steps work
     pg.click(row('Sam Spotter') + ' [data-crew-next]'); pg.wait_for_timeout(700)
-    R.check('Send training link makes the link', len(calls(pg, 'rpc', 'create_observer_token')) == 1 and pg.locator('[data-testid=obs-qr-sheet]').count() == 1)
-    pg.locator('[data-testid=obs-qr-sheet] button:has-text("Close"), [data-testid=obs-qr-sheet] [aria-label=Close]').first.click(); pg.wait_for_timeout(300)
+    R.check('Send training link makes the link and emails it (v7.88)', len(calls(pg, 'rpc', 'create_observer_token')) == 1 and any(c['body'].get('event') == 'observer_link' and c['body'].get('email') == 'sam@example.com' for c in calls(pg, 'invoke', 'notify')))
     pg.click('[data-crew-wait-go="Olivia Obs"]'); pg.wait_for_timeout(900)
     R.check('Countersign opens the sign-off', pg.locator('[data-testid=obs-review-sheet]').count() == 1)
     pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
@@ -77,20 +76,22 @@ with sync_playwright() as p:
     pg.click(row('Ben Curseri') + ' [data-crew-form] button:has-text("Cancel")')
     # register tab
     pg.click('[data-crew-tab=register]'); pg.wait_for_timeout(1200)
-    R.check('Register tab holds the currency register and the spotter sign-offs', pg.locator('[data-crew-reg=currency]').count() == 1 and pg.locator('[data-obs-register]').count() == 1)
+    R.check('Register tab holds the currency register (v7.88: spotter sign-offs moved to EVLOS spotters)', pg.locator('[data-crew-reg=currency]').count() == 1 and pg.locator('[data-obs-register]').count() == 0)
+    pg.click('[data-crew-tab=observer]'); pg.wait_for_timeout(1200)
+    R.check('EVLOS spotters tab: spotters then their sign-off register', pg.locator('[data-crew-spotter-reg] [data-obs-register]').count() == 1 and pg.locator(row('Sam Spotter')).count() == 1)
     pg.click('[data-crew-tab=all]'); pg.wait_for_timeout(300)
     # add a team member: spotter
     pg.click('[data-crew-add]'); pg.wait_for_timeout(300)
     R.check('Add asks pilot or spotter', pg.locator('[data-add-kind=pilot]').count() == 1 and pg.locator('[data-add-kind=observer]').count() == 1)
     pg.click('[data-add-kind=observer]'); pg.wait_for_timeout(300)
     R.check('spotter steps shown', 'countersign' in pg.inner_text('[data-add-steps]'))
-    pg.fill('[data-add-name]', 'Penny Spotter'); pg.fill('[data-add-phone]', '0400 111 222'); pg.click('[data-add-go=train]'); pg.wait_for_timeout(900)
-    R.check('spotter added and training link made', pg.locator(row('Penny Spotter')).count() == 1 and len(calls(pg, 'rpc', 'create_observer_token')) == 2)
+    pg.fill('[data-add-name]', 'Penny Spotter'); pg.fill('[data-add-phone]', '0400 111 222'); pg.click('[data-add-go=send]'); pg.wait_for_timeout(900)
+    R.check('spotter added and training link made (no email: link sheet)', pg.locator(row('Penny Spotter')).count() == 1 and len(calls(pg, 'rpc', 'create_observer_token')) == 2 and pg.locator('[data-testid=obs-qr-sheet]').count() == 1)
     pg.locator('[data-testid=obs-qr-sheet] button:has-text("Close"), [data-testid=obs-qr-sheet] [aria-label=Close]').first.click(); pg.wait_for_timeout(300)
     # add a pilot with an invite
-    pg.click('[data-crew-add]'); pg.click('[data-add-kind=pilot]'); pg.fill('[data-add-name]', 'Paul Pilot'); pg.click('[data-add-go=invite]'); pg.wait_for_timeout(300)
+    pg.click('[data-crew-add]'); pg.click('[data-add-kind=pilot]'); pg.fill('[data-add-name]', 'Paul Pilot'); pg.click('[data-add-go=send]'); pg.wait_for_timeout(300)
     R.check('pilot invite needs an email', 'Add their email' in pg.inner_text('[data-add-err]'))
-    pg.fill('[data-add-email]', 'paul@example.com'); pg.click('[data-add-go=invite]'); pg.wait_for_timeout(1200)
+    pg.fill('[data-add-email]', 'paul@example.com'); pg.click('[data-add-go=send]'); pg.wait_for_timeout(1200)
     inv = [c for c in calls(pg, 'invoke', 'invite-user')]
     R.check('pilot added and invited as pilot', pg.locator(row('Paul Pilot')).count() == 1 and inv and inv[-1]['body']['email'] == 'paul@example.com' and inv[-1]['body']['role'] == 'pilot', inv[-1:])
     # account panel: no crew list, a Crew button instead

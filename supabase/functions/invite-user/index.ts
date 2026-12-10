@@ -1,4 +1,4 @@
-// ═══ Dream Planner RPA · edge function "invite-user" · last changed in v7.2 ═══
+// ═══ Dream Planner RPA v8.1 · edge function "invite-user" ═══
 // Paste into: Supabase › Edge Functions › invite-user › Code (replace everything) › Deploy. Verify JWT: OFF.
 // Dream Planner RPA — invite-user (Supabase Edge Function)
 // Only an active CRP can call this. It records the invite (which sets the person's role when they first sign in)
@@ -41,14 +41,24 @@ Deno.serve(async (req) => {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: 'Enter a valid email address' }, 400);
     if (!['pilot', 'observer', 'crp'].includes(role)) return json({ error: 'Role must be pilot, observer or crp' }, 400);
     if (!full_name) return json({ error: 'Enter their name' }, 400);
+    // v7.88: extra approvals the CRP wants assessed in their pilot induction (pre-ticked for them)
+    const approvals = Array.isArray(body.approvals) ? [...new Set(body.approvals.map(String).filter((a: string) => ['evlos', 'oonp', 'night'].includes(a)))] : null;
 
     const { error: invErr } = await admin.from('invites').upsert(
       { email, full_name, role, invited_by: who.user.id, invited_at: new Date().toISOString() }, { onConflict: 'email' });
     if (invErr) return json({ error: 'Could not record the invite: ' + invErr.message }, 500);
 
-    const { data, error } = await admin.auth.admin.inviteUserByEmail(email, { data: { full_name, company, invited_by, role_label }, redirectTo });
+    const { data, error } = await admin.auth.admin.inviteUserByEmail(email, { data: { full_name, company, invited_by, role_label, ...(approvals ? { approvals } : {}) }, redirectTo });
     if (error) {
       if (/already|registered|exists/i.test(error.message)) {
+        // they already have a login: still pass on the approvals to assess
+        if (approvals) {
+          const { data: prof } = await admin.from('profiles').select('id').eq('email', email).maybeSingle();
+          if (prof?.id) {
+            const { data: u } = await admin.auth.admin.getUserById(prof.id);
+            await admin.auth.admin.updateUserById(prof.id, { user_metadata: { ...(u?.user?.user_metadata || {}), approvals } });
+          }
+        }
         return json({ ok: true, existing: true, message: `${email} already has a login. Their role is set from the invite the next time they sign in, or change it in the crew list.` });
       }
       return json({ error: error.message }, 400);

@@ -251,8 +251,8 @@ function AccountPanel() {
       if (dead || p.error || i.error) return;
       publish({ isCrp: true, people: p.data || [], invites: i.data || [], refresh, invite });
     };
-    const invite = async ({ full_name, email, role }) => {
-      const { data, error } = await sb.functions.invoke('invite-user', { body: { full_name, email: String(email || '').trim().toLowerCase(), role, company: window.wdCompany || '', redirectTo: location.origin + location.pathname } });
+    const invite = async ({ full_name, email, role, approvals }) => {
+      const { data, error } = await sb.functions.invoke('invite-user', { body: { full_name, email: String(email || '').trim().toLowerCase(), role, approvals, company: window.wdCompany || '', redirectTo: location.origin + location.pathname } });
       const msg = error ? ((data && data.error) || error.message) : (data && (data.error || data.message));
       await refresh();
       return (error || (data && data.error)) ? { ok: false, msg: fnHelp(msg) || 'Invite failed' } : { ok: true, msg: msg || 'Invite sent' };

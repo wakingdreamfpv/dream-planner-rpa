@@ -1,7 +1,7 @@
 # v7.34: beta testers' feedback / bug reports / feature requests; new beta testers find the sample job in their list;
 # "Clear sample data" in the setup wizard; a short list of popular aircraft and packs to pick; and the free planner and
 # the beta never show the owner's own business details (instrument numbers, battery numbers, name and phone).
-import sys, os, json; sys.path.insert(0, os.path.dirname(__file__))
+import sys, os, json, re; sys.path.insert(0, os.path.dirname(__file__))
 from harness import *
 R = Run(); ensure_server()
 IDB = """(name)=>new Promise(r=>{const q=indexedDB.open(name,1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>{const g=q.result.transaction('kv').objectStore('kv').get('rpas_database');g.onsuccess=()=>r(g.result?JSON.parse(g.result):null);g.onerror=()=>r(null)}})"""
@@ -64,7 +64,7 @@ with sync_playwright() as p:
     calls = pg.evaluate('window.__calls') or []
     sub = [c for c in calls if c.get('rpc') == 'submit_enquiry' and (c.get('args') or {}).get('p_source', '').startswith('feedback-')]
     a = (sub[-1].get('args') if sub else {}) or {}
-    R.check('sent as a feature request with the app version', a.get('p_source') == 'feedback-idea' and a.get('p_email') == 'fay@example.com' and 'Add a wind gust alert' in a.get('p_message', '') and 'App v7.' in a.get('p_message', ''), a)
+    R.check('sent as a feature request with the app version', a.get('p_source') == 'feedback-idea' and a.get('p_email') == 'fay@example.com' and 'Add a wind gust alert' in a.get('p_message', '') and re.search(r'App v[78]\.', a.get('p_message', '')), a)
     R.check('...Mike is emailed', any(c.get('invoke') == 'enquiry-alert' and (c.get('body') or {}).get('id') == 'enq-feedback-idea' for c in calls))
     R.check('...and the tester is thanked', pg.locator('[data-feedback-done]').count() == 1)
     R.check('beta: no page errors', not errs, errs[:2])

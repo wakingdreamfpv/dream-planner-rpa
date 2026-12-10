@@ -203,7 +203,7 @@ import Maintenance from '../compliance/Maintenance.jsx'; // v7.44
         const keFmtS = (s) => keFloor1(s * 3.6) + ' kph';
 
         // --- APP VERSION (written into every save and backup) ---
-        const APP_VERSION = '7.87';
+        const APP_VERSION = '8.1';
         // Today's date (or a given date) in the device's own time zone, as YYYY-MM-DD.
         // toISOString() is UTC, which gives yesterday's date before 10 am in Queensland.
         const localISODate = (d) => { const x = d ? new Date(d) : new Date(); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
@@ -11651,10 +11651,10 @@ View in the Database & Settings tab.`);
           // v7.87: the account panel's Crew button opens Database & Settings › Crew
           useEffect(() => { const h = () => { setActiveTab('database'); setTimeout(() => jumpToDbSection('dbsec-crew-users'), 350); }; window.addEventListener('wd-open-crew', h); return () => window.removeEventListener('wd-open-crew', h); }); // eslint-disable-line
           const jumpToDbSection = (id) => {
-            // v7.87: the registers live in Crew › Register
+            // v7.87: the registers live in Crew › Register; v7.88: spotter sign-offs live in Crew › EVLOS spotters
             if ((id === 'dbsec-registers' || id === 'dbsec-observers') && !document.getElementById(id)) {
               const n = (jumpToDbSection.reg || 0) + 1; if (n > 6) { jumpToDbSection.reg = 0; return; } jumpToDbSection.reg = n;
-              setFold('dbsec-crew-users', true); setTimeout(() => { window.dispatchEvent(new CustomEvent('wd-crew-tab', { detail: 'register' })); setTimeout(() => jumpToDbSection(id), 150); }, 120); return;
+              setFold('dbsec-crew-users', true); setTimeout(() => { window.dispatchEvent(new CustomEvent('wd-crew-tab', { detail: id === 'dbsec-observers' ? 'observer' : 'register' })); setTimeout(() => jumpToDbSection(id), 150); }, 120); return;
             }
             jumpToDbSection.reg = 0;
             const fe = document.querySelector(`[data-dbfold="${id}"]`);
@@ -16936,8 +16936,8 @@ View in the Database & Settings tab.`);
                               register={IS_HOSTED && signedIn && auth.role === 'crp' ? <div className="space-y-6">
                                 <div id="dbsec-registers" data-crew-reg="currency"><div className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Currency: inductions, type, EVLOS, OONP, night and spotters</div>
                                   <Registers autoSign={(db.compliance || {}).crpAutoSignoff !== false} onAutoSign={(v) => updateDb('compliance', { ...(db.compliance || {}), crpAutoSignoff: v })} crpName={auth.name || ''} company={(db.companyProfile && db.companyProfile.name) || ''} fleetTypes={Object.keys(db.fleet || {}).filter(k => !(db.fleet[k] || {}).sample)} /></div>
-                                <div id="dbsec-observers" data-crew-reg="observers"><div className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">EVLOS spotter sign-offs</div><ObserverRegister crpName={auth.name || ''} /></div>
-                              </div> : null} />
+                              </div> : null}
+                              spotterRegister={IS_HOSTED && signedIn && auth.role === 'crp' ? <div id="dbsec-observers" data-crew-reg="observers"><ObserverRegister crpName={auth.name || ''} /></div> : null} />
                             <div className="text-xs font-bold uppercase tracking-wider text-slate-500 pt-2 border-t border-slate-100">Your login</div>
                             <div id="wd-account-settings-slot" className="wd-acct-slot"></div>
                             <p className="wd-acct-offline text-sm text-slate-500">Logins, invites and inductions work in the online planner (planner.wakingdreamfpv.com). This offline copy keeps everything on this device only.</p>

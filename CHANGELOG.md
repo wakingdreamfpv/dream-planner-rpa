@@ -1,5 +1,16 @@
 # Planner changelog
 
+## v8.1 — Choose what to send a new team member
+
+- **Add a team member** is now one screen: name, email, mobile, then tick what to send them: **Pilot induction**, **EVLOS spotter training**, or both. Assessor is a tick too.
+- With pilot induction ticked you can also tick **EVLOS, OONP or Night** to assess. Those come up already ticked in the pilot's induction, with a note saying you asked for them.
+- **EVLOS spotter training** is now emailed straight to them when you've put in their email. With no email you get the link and QR to text or show them.
+- "Train them on this device now" works on its own or together with a pilot induction.
+- **Invite** on an existing pilot's row opens the same screen, so you can pick the extras there too.
+- The EVLOS spotter sign-off register (train on this device, training link, countersign, CSV) has moved into **Crew › EVLOS spotters**, under the list of spotters. The Register tab now holds just the currency register.
+
+**Supabase steps:** Edge Functions › **invite-user** › Code: replace everything with `supabase/functions/invite-user/index.ts` (first line says v8.1) › Deploy. Verify JWT stays OFF. No SQL this time.
+
 ## v7.87 — 10 Dec 2026 — One Crew section with a next step for each person; initials no longer become crew
 - **One Crew section** (Database & Settings, right after Company profile) instead of Crew & users + a second "crew with logins" list + Pilot inductions + Registers & currency + EVLOS observer register.
   - **One row per person**, saying where they're up to in plain words ("Pilot · induction submitted 9 Dec", "EVLOS spotter · not trained yet", "Pilot · inducted, current to Mar 2027"), with **one button for their next step**: Invite, Resend invite, Review induction, Countersign, Send training link, Send sign-in link or Record a check.
