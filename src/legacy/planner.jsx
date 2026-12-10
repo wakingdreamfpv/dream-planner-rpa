@@ -12,6 +12,7 @@ import Registers from '../compliance/Registers.jsx';
 import { RecordVersions } from '../compliance/Versions.jsx';
 import { getSupabase as wdSb } from '../cloud/client.js';
 import SignDialog from '../cloud/SignDialog.jsx';
+import { SendForSigningDialog, sendSignRequests } from '../cloud/SignByEmail.jsx';
 import { mergeSetup, applyPicks, preview as mergePreview } from '../cloud/setupMerge.js';
 import { TLM_DISARMED, parseTelemetryCsv, fmtTlmTime, fmtTlmDate, fmtMmSs, packCells, dumpNorm, edgeTxModel, cellCandidates, likelyCells, guessAircraft, flightFromTelemetry, retimeTelemetry, retimeFlight } from '../telemetry/logs.js';
 import { CommentsPanel, SharePanel, refreshLinkSnapshots, SUGGEST_FIELDS, RISK_FIELDS } from '../collab/Comments.jsx';
@@ -201,7 +202,7 @@ import Maintenance from '../compliance/Maintenance.jsx'; // v7.44
         const keFmtS = (s) => keFloor1(s * 3.6) + ' kph';
 
         // --- APP VERSION (written into every save and backup) ---
-        const APP_VERSION = '7.84';
+        const APP_VERSION = '7.85';
         // Today's date (or a given date) in the device's own time zone, as YYYY-MM-DD.
         // toISOString() is UTC, which gives yesterday's date before 10 am in Queensland.
         const localISODate = (d) => { const x = d ? new Date(d) : new Date(); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
@@ -1564,10 +1565,11 @@ import Maintenance from '../compliance/Maintenance.jsx'; // v7.44
         // v7.16: how the signature was given (click / typed / drawn), shown in the RPIC and CRP boxes
         const SigShown = ({ sig, name, role }) => (
           <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 px-3 py-2 text-xs text-emerald-900" data-sig-shown={role} data-sig-kind={sig.method || 'click'}>
-            {sig.method === 'drawn' && sig.image ? <img src={sig.image} alt="Signature" className="h-12 bg-white rounded border border-slate-200" />
+            {sig.method === 'email' ? <div className="font-semibold" data-sig-email="1"><i className="fa-solid fa-envelope-circle-check mr-1"></i>Signed from the emailed link{sig.email ? ' (' + sig.email + ')' : ''}</div>
+              : sig.method === 'drawn' && sig.image ? <img src={sig.image} alt="Signature" className="h-12 bg-white rounded border border-slate-200" />
               : sig.method === 'typed' && sig.typed ? <div className="text-xl text-slate-800" style={{ fontFamily: '"Brush Script MT","Segoe Script","Snell Roundhand",cursive' }}>{sig.typed}</div>
               : <div className="font-semibold"><i className="fa-solid fa-fingerprint mr-1"></i>Digital signature (click to sign)</div>}
-            <div className="mt-0.5 text-emerald-800">{sig.method === 'drawn' ? 'Drawn' : sig.method === 'typed' ? 'Typed' : 'Clicked'} {sig.at ? new Date(sig.at).toLocaleString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}{sig.declaration ? ' · declaration confirmed' : ''}{sig.fingerprint ? ' · plan version ' + fpShort(sig.fingerprint) : ''}</div>
+            <div className="mt-0.5 text-emerald-800">{sig.method === 'email' ? 'Signed by email' : sig.method === 'drawn' ? 'Drawn' : sig.method === 'typed' ? 'Typed' : 'Clicked'} {sig.at ? new Date(sig.at).toLocaleString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}{sig.declaration ? ' · declaration confirmed' : ''}{sig.fingerprint ? ' · plan version ' + fpShort(sig.fingerprint) : ''}</div>
             {sig.comments && <div className="mt-1 text-slate-700"><b>{role === 'rp' ? 'RPIC' : 'CRP'} comments:</b> {sig.comments}</div>}
           </div>);
         // v7.35: the CRP's own name / ARN and the PDF attachment ticks are the CRP's side too (choosing them after the RPIC
@@ -1582,7 +1584,7 @@ import Maintenance from '../compliance/Maintenance.jsx'; // v7.44
         const rpicSignable = ({ overview, jsa, risks, oonp, oonpMode, mapData, approval, keData, ballistic, opsMap }, legacy, keepCrp, xy = 'drop') => {
           const ap = { ...(approval || {}) };
           if (!keepCrp) ['crpName', 'crpArn', 'authAttach'].forEach(k => delete ap[k]);
-          ['flightAuthApproved', 'approvedAt', 'crpSigned', 'crpDate', 'rpSigned', 'rpDate', 'rpName', 'rpArn', 'rpRemote', 'rpRequest', 'amendLog', 'yn60', 'releaseServiceable', 'crpSignedBy', 'rpSignedBy', 'crpSig', 'rpSig', 'obsSigs', 'rpOverride'].forEach(k => delete ap[k]);
+          ['flightAuthApproved', 'approvedAt', 'crpSigned', 'crpDate', 'rpSigned', 'rpDate', 'rpName', 'rpArn', 'rpRemote', 'rpRequest', 'amendLog', 'yn60', 'releaseServiceable', 'crpSignedBy', 'rpSignedBy', 'crpSig', 'rpSig', 'obsSigs', 'rpOverride', 'prevSigned'].forEach(k => delete ap[k]);
           if (legacy) { if (ap.sopMitigatesAll == null) ap.sopMitigatesAll = false; if (ap.jsaCorrect == null) ap.jsaCorrect = false; }
           if (!legacy) ['sopMitigatesAll', 'unmitigatedHazards', 'jsaCorrect', 'jsaChanges'].forEach(k => delete ap[k]);
           // v7.14: the CRP's crew-record bypasses are admin, not part of what the RPIC signs (adding one doesn't void a signature)
@@ -6020,8 +6022,8 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
               +(remote&&signed?('<div style="min-height:24pt;border-bottom:1px solid '+S2+';">'+(remote.signatureImage?'<img src="'+remote.signatureImage+'" style="max-height:34pt;max-width:100%;">':'<span style="font-family:cursive;font-size:13pt;">'+esc(remote.typedSignature||name)+'</span>')+'</div>'
                 +'<div style="font-size:6pt;color:'+S6+';margin-top:2pt;">Signed remotely '+esc(new Date(remote.signedAt).toLocaleString('en-AU',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}))+(remote.timeZone?' ('+esc(remote.timeZone)+')':'')+' · plan version '+esc(fpShort(remote.fingerprint))+'</div>'
                 +(remote.comments?'<div style="font-size:6.5pt;color:'+S8+';margin-top:2pt;"><b>RPIC comments:</b> '+esc(remote.comments)+'</div>':''))
-              :(signed&&sg)?('<div data-pdf-sig="'+esc(sg.method||'click')+'" style="min-height:24pt;border-bottom:1px solid '+S2+';">'+(sg.method==='drawn'&&sg.image?'<img src="'+sg.image+'" style="max-height:34pt;max-width:100%;">':sg.method==='typed'&&sg.typed?'<span style="font-family:\'Brush Script MT\',\'Segoe Script\',cursive;font-size:15pt;">'+esc(sg.typed)+'</span>':'<span style="font-size:8pt;color:#047857;font-weight:700;">&#10003; Digital signature (click to sign)</span>')+'</div>'
-                +'<div style="font-size:6pt;color:'+S6+';margin-top:2pt;">'+(sg.method==='drawn'?'Drawn':sg.method==='typed'?'Typed':'Clicked')+(sg.at?' '+esc(new Date(sg.at).toLocaleString('en-AU',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})):'')+(sg.declaration?' · RPIC declaration confirmed':'')+(sg.fingerprint?' · plan version '+esc(fpShort(sg.fingerprint)):'')+'</div>'
+              :(signed&&sg)?('<div data-pdf-sig="'+esc(sg.method||'click')+'" style="min-height:24pt;border-bottom:1px solid '+S2+';">'+(sg.method==='email'?'<span style="font-size:8pt;color:#047857;font-weight:700;">&#10003; Signed from the emailed link'+(sg.email?' ('+esc(sg.email)+')':'')+'</span>':sg.method==='drawn'&&sg.image?'<img src="'+sg.image+'" style="max-height:34pt;max-width:100%;">':sg.method==='typed'&&sg.typed?'<span style="font-family:\'Brush Script MT\',\'Segoe Script\',cursive;font-size:15pt;">'+esc(sg.typed)+'</span>':'<span style="font-size:8pt;color:#047857;font-weight:700;">&#10003; Digital signature (click to sign)</span>')+'</div>'
+                +'<div style="font-size:6pt;color:'+S6+';margin-top:2pt;">'+(sg.method==='email'?'Signed by email':sg.method==='drawn'?'Drawn':sg.method==='typed'?'Typed':'Clicked')+(sg.at?' '+esc(new Date(sg.at).toLocaleString('en-AU',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})):'')+(sg.declaration?' · RPIC declaration confirmed':'')+(sg.fingerprint?' · plan version '+esc(fpShort(sg.fingerprint)):'')+'</div>'
                 +(sg.comments?'<div style="font-size:6.5pt;color:'+S8+';margin-top:2pt;"><b>Comments:</b> '+esc(sg.comments)+'</div>':''))
               :'<div style="height:24pt;border-bottom:1px solid '+S2+';"></div>')+'</div>';
 
@@ -8466,6 +8468,16 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
           };
           const lockProps = { 'data-locked': planLocked ? '1' : '0', onClickCapture: lockGuard, onMouseDownCapture: lockGuard, onKeyDownCapture: lockGuard, onPasteCapture: lockGuard, onDropCapture: lockGuard, onDragStartCapture: lockGuard };
           const doAmend = (reason) => {
+            // v7.85: remember who had signed and the plan they signed, so they can see what changed and re-sign in one step
+            const cur = fpStateRef.current, ap0 = (cur && cur.approval) || {};
+            if (ap0.crpSigned || ap0.rpSigned) {
+              const old = ap0.prevSigned && (ap0.prevSigned.crp || ap0.prevSigned.rp) ? ap0.prevSigned : null;
+              let base = old && old.base; if (!base) { try { base = stableStringify(rpicSignable(cur)); } catch (e) { base = ''; } }
+              const ps = { at: new Date().toISOString(), reason: (reason || '').trim(), base,
+                crp: ap0.crpSigned ? { name: ap0.crpName || '', date: ap0.crpDate || '' } : (old && old.crp) || null,
+                rp: ap0.rpSigned ? { name: ap0.rpName || '', date: ap0.rpDate || '' } : (old && old.rp) || null };
+              setApproval(prev => ({ ...prev, prevSigned: ps }));
+            }
             setApproval(prev => ({ ...prev, flightAuthApproved: false, crpSigned: false, rpSigned: false, crpDate: '', rpDate: '', crpSignedBy: null, rpSignedBy: null, crpSig: null, rpSig: null, rpOverride: null, rpRemote: null,
               amendLog: [...(prev.amendLog || []), { at: new Date().toISOString(), reason: (reason || '').trim(), approvedAt: prev.approvedAt || '' }] }));
             setDirty(true);
@@ -9274,6 +9286,55 @@ View in the Database & Settings tab.`);
               pushRpicSignature({ name: approval.rpName, arn: approval.rpArn || '', date: today, by, sig });
             }
           };
+
+          // ── v7.85: re-sign after changes, and email the plan for signing (no login) ─────────────────────────────────
+          const prevSigned = approval.prevSigned && (approval.prevSigned.crp || approval.prevSigned.rp) ? approval.prevSigned : null;
+          const prevChanges = () => { if (!prevSigned || !prevSigned.base) return []; try { return planChanges(JSON.parse(prevSigned.base), fpStateRef.current || {}); } catch (e) { return []; } };
+          const CRP_DECLARATION = 'As Chief Remote Pilot I have reviewed this Flight Record, the job safety assessment and the risk assessment, and I authorise the operation as planned under the operations manual and the approvals listed.';
+          // who on this device previously signed and hasn't re-signed yet
+          const resignRoles = () => { if (!prevSigned) return [];
+            const out = [];
+            if (prevSigned.crp && !approval.crpSigned && !crpSignBlocked) out.push('crp');
+            if (prevSigned.rp && !approval.rpSigned && !rpSignBlocked && (!signedIn || auth.role !== 'crp' || sameName(prevSigned.rp.name, signName))) out.push('rp');
+            return out; };
+          const [resignOpen, setResignOpen] = useState(null); // { dismissed: uid } when "Review first" was pressed
+          const resignNow = (role) => doSignature(role, { method: 'click', at: new Date().toISOString(), declaration: role === 'rp' ? RPIC_DECLARATION : undefined, comments: 'Accepted the changes and re-signed' });
+          const emailFor = (name) => { const n = String(name || '').trim(); if (!n) return '';
+            const c = cloudPeople.find(x => sameName(x.name, n)); if (c && c.email) return c.email;
+            const p = (db.pilots || []).find(x => sameName(x.name, n)); return (p && p.email) || ''; };
+          const [sendSign, setSendSign] = useState(null);
+          const openSendSign = (only) => {
+            const onCloud = !!cloudJobIdFor(overview.uid) || (cloudJob && cloudJob.uid === overview.uid);
+            const obsNames = uniqNames([jsa.evlosObserver, jsa.nvlosObserver, jsa.bvlosObserver].flatMap(x => String(x || '').split(/[,;/&]|\band\b/)));
+            const rows = [];
+            if (auth.role !== 'crp') rows.push({ role: 'crp', name: approval.crpName || 'Chief Remote Pilot', email: '', on: !only || only === 'crp' });
+            if (approval.rpName && !(signedIn && sameName(approval.rpName, signName))) rows.push({ role: 'rpic', name: approval.rpName, email: emailFor(approval.rpName), on: !only || only === 'rp' });
+            obsNames.forEach(n => rows.push({ role: 'observer', name: n, email: emailFor(n), on: !only && onCloud, disabled: onCloud ? '' : 'Observers sign on to company jobs: the job has to be saved to the cloud first.' }));
+            if (!rows.length) { alert('Nobody to send it to yet. Name the RPIC (and observers in the JSA) first.'); return; }
+            setSendSign({ rows, changes: prevChanges() });
+          };
+          const doSendSign = async (people, note, attach) => {
+            setSendSign(prev => ({ ...prev, busy: true, step: 'Saving the job…' }));
+            try {
+              if (isCrpCloudNow()) { const d = await handleSaveDraftPlan({ quiet: true }); if (!d) { setSendSign(prev => ({ ...prev, busy: false })); return; } }
+              const cur = fpStateRef.current, fp = await planFingerprint(cur), win = opWindow(overview);
+              const f = (iso) => { if (!iso) return ''; const [y, m, d] = String(iso).split('-'); return d && m && y ? d + '/' + m + '/' + y : iso; };
+              const res = (risks || []).filter(r => String(r.hazard || '').trim());
+              const summary = [['Job', getOpTitle(overview)], ['Date(s)', [f(win.sd), win.ed && win.ed !== win.sd ? '→ ' + f(win.ed) : ''].filter(Boolean).join(' ') + (overview.startTime ? ' · ' + overview.startTime + (overview.endTime ? '–' + overview.endTime : '') : '')],
+                ['Location', overview.location], ['RPIC', approval.rpName], ['CRP', approval.crpName], ['Aircraft', (overview.rpaTypes || []).join(', ')], ['Operation', (jsa.operationTypes || []).join(', ') + (oonpMode && jsa.oonpPathway ? ' · OONP ' + jsa.oonpPathway : '')],
+                ['Max height', jsa.maxOperatingHeightAgl ? jsa.maxOperatingHeightAgl + ' ft AGL' : ''], ['Airspace', jsa.airspaceClass], ['Risks', res.length ? res.length + ' in the register' : ''], ['Plan version', fpShort(fp)]].filter(r => r[1]);
+              let pdfHtml = ''; if (attach) { try { pdfHtml = generatePDF({ capture: true }) || ''; } catch (e) {} }
+              const out = await sendSignRequests({ sb: wdSb(), people, planUid: overview.uid, fingerprint: fp, title: getOpTitle(overview), summary, changes: prevChanges(), note, pdfHtml,
+                footer: [overview.identifier, getOpTitle(overview), companyFor(overview).name].filter(Boolean).join(' · '), declarations: { rpic: RPIC_DECLARATION, crp: CRP_DECLARATION },
+                onStep: (t) => setSendSign(prev => prev && ({ ...prev, step: t })) });
+              const rp = out.find(x => x.role === 'rpic' && x.ok);
+              if (rp) setApproval(prev => ({ ...prev, rpRequest: { sentAt: new Date().toISOString(), fingerprint: fp, via: 'email-link', to: rp.name } }));
+              setSendSign(prev => prev && ({ ...prev, busy: false, result: out }));
+            } catch (e) { setSendSign(prev => prev && ({ ...prev, busy: false, result: [{ name: 'Sending', role: 'rpic', ok: false, error: String((e && e.message) || e) }] })); }
+          };
+          const isCrpCloudNow = () => IS_HOSTED && signedIn && auth.role === 'crp' && WD_NS === '';
+          // the approved plan no longer needs the old copy
+          useEffect(() => { if (approval.flightAuthApproved && approval.prevSigned) setApproval(prev => { const n = { ...prev }; delete n.prevSigned; return n; }); }, [approval.flightAuthApproved]); // eslint-disable-line
 
           const toggleChecklist = (key) => setChecklist(prev => ({...prev, [key]: !prev[key]}));
           
@@ -11283,6 +11344,40 @@ View in the Database & Settings tab.`);
           const pendingSig = isCrpCloud && overview.uid ? (crewFlights || []).filter(f => f.flight && f.flight.kind === 'rpic_signature' && !importedFl.includes(f.id) && f.job && f.job.plan_uid === overview.uid && !sigSettled(f))
             .sort((x, y) => String(y.created_at || '').localeCompare(String(x.created_at || '')))[0] || null : null;
           const sigTried = useRef(new Set());
+          // v7.85: signatures made from an emailed link are added when the job is open, if the plan is still the version sent.
+          // A signature that's already on the plan (same time) is left alone; once a saved copy has it, it's marked as added.
+          const [emailSigs, setEmailSigs] = useState([]);
+          const emailSigTried = useRef(new Set());
+          useEffect(() => {
+            if (!IS_HOSTED || !signedIn || !overview.uid || !dbReady) { setEmailSigs([]); return; }
+            let live = true;
+            const load = async () => { try { const sb = wdSb(); if (!sb) return;
+              const { data } = await sb.from('sign_requests').select('id, role, name, email, fingerprint, signed_at, signature, applied_at, plan_uid').eq('plan_uid', overview.uid).is('applied_at', null);
+              if (live) setEmailSigs((data || []).filter(r => r && r.signed_at && !r.applied_at && r.plan_uid === overview.uid && r.role !== 'observer')); } catch (e) { /* offline */ } };
+            load(); const t = setInterval(load, 60000); const f = () => load(); window.addEventListener('focus', f);
+            return () => { live = false; clearInterval(t); window.removeEventListener('focus', f); };
+          }, [overview.uid, signedIn, dbReady]); // eslint-disable-line
+          useEffect(() => {
+            if (!emailSigs.length) return;
+            const sb = wdSb(), mark = (r) => { try { sb && sb.rpc('sign_request_applied', { p_id: r.id }); } catch (e) {} };
+            const saved = [...(db.draftPlans || []), ...(db.savedPlans || [])].filter(x => x && x.overview && x.overview.uid === overview.uid);
+            emailSigs.forEach(r => {
+              const onPlan = (ap) => ap && (r.role === 'rpic' ? ap.rpSigned && ap.rpSig && ap.rpSig.at === r.signed_at : ap.crpSigned && ap.crpSig && ap.crpSig.at === r.signed_at);
+              if (saved.some(x => onPlan(x.approval))) { mark(r); return; }
+              if (onPlan(approval) || emailSigTried.current.has(r.id)) return;
+              emailSigTried.current.add(r.id);
+              (async () => {
+                const cur = fpStateRef.current; if (!cur || !cur.overview || cur.overview.uid !== r.plan_uid) return;
+                if (!(await fpMatches(r.fingerprint, cur))) { mark(r);
+                  setTimeout(() => alert(`${r.name} signed an earlier version of this plan by email (version ${fpShort(r.fingerprint)}). The plan has changed since, so their signature wasn't added.\n\nEmail it to them again (Authorisation › Email for signing).`), 300); return; }
+                const sig = { ...(r.signature || {}), method: 'email', at: r.signed_at, fingerprint: r.fingerprint }, day = localISODate(new Date(r.signed_at));
+                if (r.role === 'rpic') setApproval(prev => ({ ...prev, rpSigned: true, rpName: prev.rpName || r.name, rpDate: day, rpRemote: null, rpSignedBy: null, rpSig: sig }));
+                else setApproval(prev => ({ ...prev, crpSigned: true, crpName: r.name || prev.crpName, crpDate: day, crpSignedBy: null, crpSig: sig }));
+                setDirty(true);
+                setJobNote({ kind: 'approved', text: `${r.name} signed as ${r.role === 'rpic' ? 'RPIC' : 'CRP'} from the emailed link. Their signature is on the plan: save the job to keep it.` });
+              })();
+            });
+          }, [emailSigs, db.draftPlans, db.savedPlans]); // eslint-disable-line
           useEffect(() => {
             if (!pendingSig || !dbReady || sigTried.current.has(pendingSig.id)) return;
             sigTried.current.add(pendingSig.id);
@@ -11999,6 +12094,30 @@ View in the Database & Settings tab.`);
                       </div>}
                     </div>
                   </div>);
+              })()}
+              {sendSign && <SendForSigningDialog rows={sendSign.rows} changes={sendSign.changes} busy={sendSign.busy} step={sendSign.step} result={sendSign.result}
+                onSend={doSendSign} onClose={() => setSendSign(null)} observerNote="Observers sign on for the job (briefed, fit for duty). They need a current EVLOS observer sign-off." />}
+              {/* v7.85: you signed this plan before it was changed: see what changed, accept and re-sign in one step */}
+              {activeTab === 'approval' && !signDlg && !sendSign && !amendAsk && (() => {
+                const roles = resignRoles(); if (!roles.length || (resignOpen && resignOpen.dismissed === overview.uid)) return null;
+                const ch = prevChanges(), other = prevSigned.rp && !approval.rpSigned && !roles.includes('rp') && auth.role === 'crp' ? prevSigned.rp.name : '';
+                const when = (d) => { try { return d ? new Date(d + 'T00:00:00').toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }) : ''; } catch (e) { return d; } };
+                return <div className="fixed inset-0 z-[5100] bg-slate-900/60 flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto print:hidden" data-resign="1">
+                  <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg">
+                    <div className="px-5 py-4 border-b border-slate-200 flex items-center gap-2"><i className="fa-solid fa-file-signature text-amber-600 text-lg"></i><h3 className="font-bold text-slate-800 flex-1">Previously signed: the plan has changed</h3></div>
+                    <div className="p-5 space-y-3">
+                      <p className="text-sm text-slate-700">You signed this plan{roles.includes('crp') && prevSigned.crp && prevSigned.crp.date ? ' as CRP on ' + when(prevSigned.crp.date) : roles.includes('rp') && prevSigned.rp && prevSigned.rp.date ? ' as RPIC on ' + when(prevSigned.rp.date) : ''}. It was amended{prevSigned.reason ? <> ({prevSigned.reason})</> : ''}, so the signatures were taken off.</p>
+                      <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2" data-resign-changes="1"><div className="text-xs font-bold uppercase tracking-wide text-amber-900 mb-1">What changed</div>
+                        {ch.length ? <ul className="list-disc ml-5 text-sm text-slate-800 space-y-0.5">{ch.map((c, i) => <li key={i}>{c}</li>)}</ul> : <p className="text-sm text-slate-600">Nothing in the plan has changed yet.</p>}</div>
+                      {roles.includes('rp') && <p className="text-xs text-slate-600 leading-relaxed"><b>RPIC declaration:</b> {RPIC_DECLARATION}</p>}
+                      <div className="flex flex-col gap-2">
+                        {roles.map(r => <button key={r} type="button" data-allow-locked="1" data-resign-go={r} onClick={() => resignNow(r)} className="px-4 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm"><i className="fa-solid fa-signature mr-1.5"></i>Accept changes and re-sign{roles.length > 1 ? (r === 'crp' ? ' as CRP' : ' as RPIC') : ''}</button>)}
+                        {other && IS_HOSTED && signedIn && <button type="button" data-allow-locked="1" data-resign-email="rp" onClick={() => { setResignOpen({ dismissed: overview.uid }); openSendSign('rp'); }} className="px-4 py-2.5 rounded-xl border border-violet-300 bg-white text-violet-800 font-semibold text-sm"><i className="fa-solid fa-envelope mr-1.5"></i>Email {other} to accept and re-sign</button>}
+                        <button type="button" data-allow-locked="1" data-resign-later="1" onClick={() => setResignOpen({ dismissed: overview.uid })} className="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-sm">Review the plan first</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>;
               })()}
               {signDlg && (() => {
                 const isRp = signDlg.role !== 'crp', win = opWindow(overview);
@@ -15804,12 +15923,19 @@ View in the Database & Settings tab.`);
                                     <label className="text-xs px-2.5 py-1.5 rounded border border-violet-300 bg-white text-violet-800 font-semibold hover:bg-violet-50 cursor-pointer"><i className="fa-solid fa-file-import mr-1"></i>Import signed reply
                                       <input type="file" accept=".json,application/json" className="hidden" data-rp-import="1" onChange={importRpicSignoff} />
                                     </label>
-                                    {approval.rpRequest && <span className="text-[11px] text-slate-500" data-rp-requested={approval.rpRequest.via || 'file'}>{approval.rpRequest.via === 'email' ? 'Emailed to ' + (approval.rpRequest.to || 'the RPIC') + ' ' : 'Sent '}{new Date(approval.rpRequest.sentAt).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}{!rpRequestOk ? ' · plan changed since — send again' : ''}</span>}
+                                    {approval.rpRequest && <span className="text-[11px] text-slate-500" data-rp-requested={approval.rpRequest.via || 'file'}>{String(approval.rpRequest.via || '').startsWith('email') ? 'Emailed to ' + (approval.rpRequest.to || 'the RPIC') + ' ' : 'Sent '}{new Date(approval.rpRequest.sentAt).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}{!rpRequestOk ? ' · plan changed since — send again' : ''}</span>}
                                   </div>
                                 )}
                               </div>
                             </div>
                           </div>
+
+                          {/* v7.85: email the plan (PDF attached) for signing with one button, no login */}
+                          {IS_HOSTED && signedIn && !isFree && overview.uid && <div data-sendsign-bar="1" className="print:hidden mt-4 rounded-xl border border-violet-200 bg-violet-50 p-3 flex items-center gap-3 flex-wrap">
+                            <i className="fa-solid fa-envelope-circle-check text-violet-600 text-lg"></i>
+                            <div className="flex-1 min-w-[12rem] text-sm text-violet-900"><b>Email for signing.</b> Send the plan with the PDF attached to the {auth.role === 'crp' ? 'RPIC or observers' : 'CRP, RPIC or observers'}. They sign with one button from the email, no login.{prevSigned ? ' The changes since they signed are listed in the email.' : ''}</div>
+                            <button type="button" data-allow-locked="1" data-sendsign-open="1" onClick={() => openSendSign()} className="px-3 py-2 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-sm font-semibold"><i className="fa-solid fa-paper-plane mr-1"></i>Email for signing</button>
+                          </div>}
 
                           {/* Approval (v5.45): one large switch, only after the CRP and RPIC have signed */}
                           {(() => {
@@ -17520,7 +17646,7 @@ View in the Database & Settings tab.`);
           );
         }
 
-        const root = (window.__WD_CREW_MODE || window.__WD_OBS_MODE || window.__WD_PLAN_MODE) ? null : ReactDOM.createRoot(document.getElementById('root'));
+        const root = (window.__WD_CREW_MODE || window.__WD_OBS_MODE || window.__WD_PLAN_MODE || window.__WD_SIGN_MODE) ? null : ReactDOM.createRoot(document.getElementById('root'));
         if (root) root.render(
           <ErrorBoundary>
             <FlightRecordApp />

@@ -11,3 +11,5 @@ window.__WD_OBS_MODE = typeof location !== 'undefined' && /^#observer=[a-f0-9]{4
 
 // v7.18: a live plan link (#plan=<token>) shows only the plan and its comments
 window.__WD_PLAN_MODE = typeof location !== 'undefined' && /^#plan=[a-f0-9]{40,80}$/i.test(location.hash);
+// v7.85: an emailed sign link shows only the sign page
+window.__WD_SIGN_MODE = typeof location !== 'undefined' && /^#sign=[a-f0-9]{40,80}$/i.test(location.hash);

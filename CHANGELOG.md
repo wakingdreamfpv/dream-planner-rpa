@@ -1,5 +1,29 @@
 # Planner changelog
 
+## v7.85 — 10 Dec 2026 — Re-sign after changes in one step; email the plan (PDF attached) for one-button signing
+- **"Previously signed" pop-up.** When an approved plan is amended, the CRP and RPIC signatures come off (as before). Now the planner remembers who had signed and the plan they signed. When that person opens the Authorisation page, a pop-up says they signed before, lists **what changed** (e.g. "Operation details (location)"), and has one button: **Accept changes and re-sign**.
+  - The CRP sees it for the CRP signature. A pilot who is the RPIC sees it for theirs, and their re-signature goes to you as before.
+  - If the RPIC had signed too, your pop-up offers **Email <RPIC> to accept and re-sign**.
+  - **Review the plan first** closes it until you open the job again.
+- **Email for signing (no login).** A new **Email for signing** bar on the Authorisation page, for the CRP and for pilots:
+  - Pick who signs: the **CRP** (from a pilot: leave the email blank and it goes to the company CRP), the **RPIC**, or **observers** on the job. Emails fill in from your crew lists; you can type them.
+  - **The plan is attached as a PDF** (the same pages as Export PDF), plus a short summary (job, dates, location, RPIC, CRP, aircraft, operation, max height, airspace, risks) and, after an amendment, **what changed**.
+  - The email button opens a page with the summary, the declaration and **one button: Accept and sign**. No login. Nothing is signed just by opening the link (some email apps open links by themselves).
+  - Each link works once, for 7 days, and only for that version of the plan. Sending again to the same person stops the older link.
+  - **RPIC / CRP signatures** are added to the plan when you (or the pilot who sent it) open the job, if the plan hasn't changed since it was sent. They show as "Signed from the emailed link" on screen and in the PDF. If the plan has changed, you're told and can send it again.
+  - **Observers** sign on for the job (briefed, fit for duty), the same record as the observer job link. They need a current EVLOS observer sign-off; otherwise the page tells them to ask you for the observer link.
+  - You (and the sender) get an email when they sign.
+- Supabase:
+  1. SQL Editor › New query › paste `supabase/migrations/0017_sign_requests.sql` (first line says v7.85) › Run. It also creates the private **plan-pdfs** storage bucket.
+  2. Edge Functions › Deploy a new function › name it **sign-request** › paste `supabase/functions/sign-request/index.ts` (first line says v7.85) › Deploy, then set **Verify JWT OFF**.
+
+### Technical notes (v7.85, for Claude Code)
+- `approval.prevSigned = { at, reason, base, crp, rp }` set in `doAmend` (base = `stableStringify(rpicSignable(state))` of the signed plan); excluded from `rpicSignable`, dropped once approved. Pop-up `[data-resign]` (`resignRoles`, `prevChanges`, `resignNow`).
+- `src/cloud/pdfFile.js` `htmlToPdfBlob(generatePDF({capture:true}))`: hidden iframe at A4 content width, `pageCuts` (forced breaks, never through img/canvas/tr/break-inside:avoid), html2canvas per page + jsPDF. New deps: jspdf, html2canvas (the offline file grew ~0.8 MB).
+- `src/cloud/SignByEmail.jsx`: `sendSignRequests`, `SendForSigningDialog`, `SignLinkApp` (`#sign=<token>`, `window.__WD_SIGN_MODE`). Planner: `openSendSign` / `doSendSign`, email signatures applied from `sign_requests` (`emailSigs`, fingerprint-checked, `sign_request_applied` once a saved copy holds it). Signature method `email` in `SigShown` and the PDF `sigBlk`.
+- DB `0017`: `sign_requests`, `create_sign_request` (crew only for jobs they're on; CRP role only to an active CRP email; PDF path must be the sender's folder), `sign_request_open` / `sign_request_sign` (anon), `sign_request_applied`; bucket `plan-pdfs` (own folder, CRP reads). Edge function `sign-request` (`send` with the sender's JWT, `signed`).
+- Tests: `t_v785_email_sign.py` (29), `supabase/tests/rls15.test.mjs` (22).
+
 ## v7.84 — 10 Dec 2026 — On-site tasks on the Flight Log; emails when crew set a password or sign on as EVLOS observer
 - **On-site Pre-flight Tasks moved to the Flight Log.** The advanced OONP list (site walk, security / pyro / artist safety briefs, test flights) is no longer on the Authorisation page. It's now in Section 4 (Pre-flight & post-flight logging), just above the Pre-Flight Checklist.
   - It's filled in on the day, so it's part of the flight log, not the plan. Ticking items or adding notes after the plan is approved or signed doesn't change the plan or ask anyone to sign again.
