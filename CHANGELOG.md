@@ -1,5 +1,26 @@
 # Planner changelog
 
+## v7.84 — 10 Dec 2026 — On-site tasks on the Flight Log; emails when crew set a password or sign on as EVLOS observer
+- **On-site Pre-flight Tasks moved to the Flight Log.** The advanced OONP list (site walk, security / pyro / artist safety briefs, test flights) is no longer on the Authorisation page. It's now in Section 4 (Pre-flight & post-flight logging), just above the Pre-Flight Checklist.
+  - It's filled in on the day, so it's part of the flight log, not the plan. Ticking items or adding notes after the plan is approved or signed doesn't change the plan or ask anyone to sign again.
+  - Done / Not needed and the note boxes work as before. **Edit** still adds or removes items, and **Manage Sections** still shows or hides it.
+  - The PDF prints it in Section 4, Part A (Pre-Flight). The live share link shows it under the Post-Flight Log.
+  - Crew who fill it in send it to you with the rest of their log.
+  - Jobs where you already ticked items on the Authorisation page (v7.82–7.83) still show those answers. Nothing in those plans changes.
+- **Emails to you when crew:**
+  - **set a password** (new login, or a change): their name, role, email, mobile, address, ARN, RePL, next of kin, hours, expiry dates, when they joined and the device;
+  - **do the EVLOS observer sign-off** (on their phone, logged in, or on your device): their details, the job (or training), how and when they signed, manual read, and whether it's waiting for your countersignature;
+  - **sign on as the observer for a job**: their details, the job, how and when they signed, any note, and how long their EVLOS sign-off is current.
+  - Each one is emailed once. Hit Reply to answer them. Turn them off in Database & Settings › Email notifications ("Crew set a password or sign on as an EVLOS observer").
+- **Supabase:**
+  1. SQL Editor › New query › paste `supabase/migrations/0016_crew_alerts.sql` (first line says v7.84) › Run.
+  2. Edge Functions › Deploy a new function › name it **crew-alert** › paste `supabase/functions/crew-alert/index.ts` (first line says v7.84) › Deploy. Then set **Verify JWT OFF** for it. It uses the RESEND_API_KEY you already have.
+
+### Technical notes (v7.84, for Claude Code)
+- On-site tasks: `log.onsiteTasks = { items: { id: 'yes'|'na' }, notes }`; `onsiteOf(log, oonp)` falls back to v7.82 data in `oonp.checkboxes` / `oonp.onsiteNotes` until the first change copies it across (the oonp data is left alone so signed plans keep their fingerprint). `setOnsiteTask` / `setOnsiteNote`; UI `[data-oonp-onsite]` in the log tab above `[data-pfc]`; PDF in S4 Part A (`data-pdf-onsite`); live model under `postflight`; `mergeCrewLog` and `logFieldsOf` carry it.
+- Crew alerts: `supabase/functions/crew-alert` (`password` with the user's JWT; `sweep` looks at `signoff_records` evlos_observer and `job_signatures` brief from the last 2 hours). `public.crew_alerts` records each key once. Called from `AccountPanel` SetPassword, the welcome card password, and `crewAlertSweep` in `src/observer/Observer.jsx`. Pref key `crew_alerts`.
+- Tests: `t_v784_onsite_log.py` (replaces `t_v782_onsite_preflight.py`), `t_v784_crew_alerts.py`.
+
 ## v7.83 — 6 Dec 2026 — Advanced ops map: switch between Outdoor and Indoor any time
 - The advanced ops map now has an **Outdoor (satellite) / Indoor (floor plan)** switch at the top, always visible. Before, once you picked Indoor there was no way back to the satellite map.
 - **Outdoor** opens the satellite map at the job's launch site (or where you last left the outdoor map).

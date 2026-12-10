@@ -201,7 +201,7 @@ import Maintenance from '../compliance/Maintenance.jsx'; // v7.44
         const keFmtS = (s) => keFloor1(s * 3.6) + ' kph';
 
         // --- APP VERSION (written into every save and backup) ---
-        const APP_VERSION = '7.83';
+        const APP_VERSION = '7.84';
         // Today's date (or a given date) in the device's own time zone, as YYYY-MM-DD.
         // toISOString() is UTC, which gives yesterday's date before 10 am in Queensland.
         const localISODate = (d) => { const x = d ? new Date(d) : new Date(); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
@@ -798,6 +798,8 @@ import Maintenance from '../compliance/Maintenance.jsx'; // v7.44
           const short = (s) => { s = String(s).replace(/\s+/g, ' ').trim(); return s.length > 40 ? s.slice(0, 39) + '…' : s; };
           Object.keys(incoming || {}).forEach(k => {
             if (k === 'rpaLogs' || k === 'yn60') return;
+            if (k === 'onsiteTasks') { const inc = incoming[k] || {}, cur = onsiteOf(p, null), add = Object.keys(inc.items || {}).filter(x => inc.items[x] && !cur.items[x]), addN = Object.keys(inc.notes || {}).filter(x => String(inc.notes[x] || '').trim() && !cur.notes[x]);
+              if (add.length || addN.length) { add.forEach(x => { cur.items[x] = inc.items[x]; }); addN.forEach(x => { cur.notes[x] = inc.notes[x]; }); out.onsiteTasks = cur; changes.push(`On-site pre-flight tasks: ${add.length + addN.length} recorded by the crew`); } return; }
             if (k === 'preflightChecks') { const inc = (incoming[k] && incoming[k].items) || {}, cur = (p.preflightChecks && p.preflightChecks.items) || {};
               const addK = Object.keys(inc).filter(x => inc[x] && !cur[x]); if (addK.length) { out.preflightChecks = { ...(p.preflightChecks || {}), enabled: true, items: { ...cur, ...Object.fromEntries(addK.map(x => [x, inc[x]])) } }; changes.push(`Pre-flight checklist: ${addK.length} item${addK.length === 1 ? '' : 's'} recorded by the crew`); } return; }
             const v = incoming[k], label = CREW_FIELD_LABELS[k] || k;
@@ -2129,6 +2131,13 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
         // Props: sectionKey ('consent'|'pyro'|'preflight'), items (array), oonp, onToggle,
         //        onItemsChange (saves to db), editMode, setEditMode
         // Consent items have four states stored in oonp.checkboxes[id]: true = yes, 'no', 'na', unset = pending
+        // v7.84: the on-site pre-flight tasks are filled in on the day, so they live in the flight log (log.onsiteTasks:
+        // { items: { id: 'yes' | 'na' }, notes: { id: text } }), outside the signed plan. Plans from v7.82–7.83 kept them in
+        // oonp.checkboxes / oonp.onsiteNotes: those are read until the first change in the log copies them across.
+        const onsiteOf = (log, oonp) => { const o = log && log.onsiteTasks; if (o && typeof o === 'object') return { items: { ...(o.items || {}) }, notes: { ...(o.notes || {}) } };
+          const items = {}; Object.entries((oonp && oonp.checkboxes) || {}).forEach(([k, v]) => { if (/^(onsite|custom_onsite_)/.test(k) && (v === true || v === 'na')) items[k] = v === true ? 'yes' : 'na'; });
+          return { items, notes: { ...((oonp && oonp.onsiteNotes) || {}) } }; };
+        const onsiteSt = (ot, id) => ot.items[id] === 'yes' ? 'yes' : ot.items[id] === 'na' ? 'na' : 'pending';
         const consentState = (oonp, id) => { const v = oonp.checkboxes?.[id] ?? oonp[id]; return v === true ? 'yes' : v === 'no' ? 'no' : v === 'na' ? 'na' : 'pending'; };
         function OonpChecklist({ sectionKey, items, oonp, onToggle, onItemsChange, editMode, onEditModeToggle, multiState, onSetState, states, notes, onNote, notePh }) {
           const [newLabel, setNewLabel] = React.useState('');
@@ -4791,6 +4800,10 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
           const handleOnsiteNote = (id, text) =>
             setOonp(prev => { const n = { ...(prev.onsiteNotes || {}) }; if (String(text || '').length) n[id] = text; else delete n[id];
               const next = { ...prev }; if (Object.keys(n).length) next.onsiteNotes = n; else delete next.onsiteNotes; return next; });
+          // v7.84: on-site tasks are written to the flight log (see onsiteOf)
+          const updOnsite = (fn) => setLog(prev => ({ ...prev, onsiteTasks: fn(onsiteOf(prev, oonp)) }));
+          const setOnsiteTask = (id, v) => updOnsite(ot => { if (v === undefined) delete ot.items[id]; else ot.items[id] = v === true ? 'yes' : v; return ot; });
+          const setOnsiteNote = (id, text) => updOnsite(ot => { if (String(text || '').length) ot.notes[id] = text; else delete ot.notes[id]; return ot; });
           // Toggle a checkbox — writes to oonp.checkboxes, also clears legacy key if present
           const handleCheckboxToggle = (id) =>
             setOonp(prev => ({
@@ -5597,7 +5610,6 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
             if (oonpMode) { const cells = []; logisticsRows(oonp, db.oonpLogisticsTemplate).filter(r => !r.off).forEach(r => { const v = logisticsVal(oonp, r); if (r.kind === 'contact') cells.push([r.label, [v.name, v.phone].filter(Boolean).join(' · ')]); else cells.push([r.label, v.value]); });
               const cl = (db.oonpChecklists && db.oonpChecklists.consent) || DEFAULT_OONP_CHECKLISTS.consent;
               add('oonp', 'OONP' + (jsa.oonpPathway ? ' — ' + (jsa.oonpPathway === 'Custom' && jsa.oonpCustomPathway ? jsa.oonpCustomPathway : jsa.oonpPathway) : ''), '2', [kv(cells), { t: 'checklist', title: 'Informed consent', items: cl.map(it => { const st = consentState(oonp, it.id); return { label: it.label.split(' — ')[0], st: st === 'yes' ? 'yes' : st === 'no' ? 'no' : st === 'na' ? 'na' : 'open' }; }) },
-                oonpSections.includes('onsite') ? { t: 'checklist', title: 'On-site pre-flight tasks', noteLabel: 'Note', items: ((db.oonpChecklists && db.oonpChecklists.onsite) || DEFAULT_OONP_CHECKLISTS.onsite).map(it => { const st = consentState(oonp, it.id); return { label: it.label, st: st === 'yes' ? 'yes' : st === 'na' ? 'na' : 'open', note: st === 'na' ? '' : ((oonp.onsiteNotes || {})[it.id] || '') }; }) } : null,
                 oonp.oonpNotes ? { t: 'text', label: 'OONP notes', text: oonp.oonpNotes } : null]); }
             // the energy transfer (KE) tool for each drone on the job, and the ballistic splash area
             { const keFor = (rpa) => { const base = { weight: ((db.fleet || {})[rpa] || {}).weight, useAero: false, rho: 1.225, cd: 1.2, area: 0.05 };
@@ -5623,6 +5635,7 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
                   obs: (approval.obsSigs || []).filter(x => x.kind === 'brief').map(x => ({ name: x.name, at: x.signed_at, image: (x.signature || {}).image || '', typed: (x.signature || {}).typed || '' })) }]); }
             add('postflight', 'Post-Flight Log', '4', [kv([['Weather meets limitations', yn(log.weatherMeetsLimitations)], ['Weather details', log.weatherDetails, true], ['Conducted as planned (Sections 1–3)', yn(log.conductedIAW)], ['RPAS serviceable at end', yn(log.serviceableAtEnd)],
                 ['Changes / deviations', log.conductedChanges, true], ['Comments / task outcome', log.comments, true], ['Defects', log.defects, true], ['Primary RP', log.crewRP], ['Second RP', log.crewSecondRP], ['Observer / crew', log.crewObserver]]),
+              oonpMode && oonpSections.includes('onsite') ? (() => { const ot = onsiteOf(log, oonp); return { t: 'checklist', title: 'On-site pre-flight tasks (OONP)', noteLabel: 'Note', items: ((db.oonpChecklists && db.oonpChecklists.onsite) || DEFAULT_OONP_CHECKLISTS.onsite).map(it => { const st = onsiteSt(ot, it.id); return { label: it.label, st: st === 'pending' ? 'open' : st, note: st === 'na' ? '' : (ot.notes[it.id] || '') }; }) }; })() : null,
               (approval.obsSigs || []).some(x => x.kind === 'post_flight') ? { t: 'sigs', sigs: [], obs: (approval.obsSigs || []).filter(x => x.kind === 'post_flight').map(x => ({ name: x.name, at: x.signed_at, image: (x.signature || {}).image || '', typed: (x.signature || {}).typed || '', note: x.note || '' })), obsTitle: 'Observers signed after the flight' } : null]);
             { const am = amendmentsRef.current || []; add('amendments', 'Record of amendments', '4', [am.length ? { t: 'table', head: ['When', 'Field', 'Was', 'Now', 'Reason'], rows: am.flatMap(a => (a.changes || []).map(c => [fd(a.date), c.field || '', String(c.was == null ? '' : c.was), String(c.now == null ? '' : c.now), c.reason || a.summary || ''])) } : null]); }
             add('flightlog', 'Flight log', '4', (ov.rpaTypes || []).map(rpa => { const fl = (((log.rpaLogs || {})[rpa] || {}).flights || []).filter(f => parseInt(f.duration) > 0 || f.batteries); if (!fl.length) return null;
@@ -5790,17 +5803,6 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
                         + checkedPyro.map(it => '<span style="background:#fef3c7;border:1px solid #f59e0b;color:#78350f;font-size:7pt;font-weight:700;padding:2pt 5pt;border-radius:3pt;">'
                           + esc(it.label.split(' — ')[0].split(' / ')[0]) + '</span>').join('') + '</div>' : '')
                       + notes + '</div>' : '';
-                })()
-              +( () => { // v7.82: on-site pre-flight tasks (Done / Not needed / to do) with their notes
-                  if (!oonpSections.includes('onsite')) return '';
-                  const its = (db.oonpChecklists?.onsite) || DEFAULT_OONP_CHECKLISTS.onsite; if (!its.length) return '';
-                  const mk = { yes: ['✓', '#16a34a', '', ''], na: ['–', '#94a3b8', 'text-decoration:line-through;color:#94a3b8;', ' <span style="font-size:6.5pt;color:#94a3b8;">(not needed)</span>'], pending: ['•', '#94a3b8', 'color:#64748b;', ' <span style="font-size:6.5pt;color:#94a3b8;">(to do)</span>'] };
-                  return '<div style="font-size:7.5pt;font-weight:700;color:#92400e;margin:8pt 0 4pt;">ON-SITE PRE-FLIGHT TASKS</div><div data-pdf-onsite="1">'
-                    + its.map(it => { let st = consentState(oonp, it.id); if (st === 'no') st = 'pending'; const m = mk[st], note = st === 'na' ? '' : String((oonp.onsiteNotes || {})[it.id] || '').trim();
-                      return '<div style="display:flex;align-items:baseline;gap:5pt;padding:3pt 5pt;border-bottom:1px solid '+S2+';">'
-                        + '<span style="font-size:11pt;font-weight:700;color:'+m[1]+';flex-shrink:0;width:12pt;">'+m[0]+'</span>'
-                        + '<span style="font-size:8pt;'+m[2]+'">'+esc(it.label)+m[3]+(note ? ' <span style="font-size:7pt;color:#475569;">— '+esc(note)+'</span>' : '')+'</span></div>'; }).join('')
-                    + '</div>';
                 })()
               +(()=>{const pdfNote=(label,txt)=>String(txt||'').trim()?'<div style="margin-top:4pt;padding:4pt 6pt;background:white;border:1px solid #fcd34d;border-radius:3pt;font-size:7.5pt;color:#1f2937;white-space:pre-wrap;"><b style="color:#92400e;font-size:6.5pt;text-transform:uppercase;letter-spacing:.03em;">'+label+'</b><br/>'+esc(String(txt).trim())+'</div>':'';return pdfNote('Additional OONP notes',oonp.oonpNotes);})()
               +'</div>'
@@ -6395,6 +6397,18 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
             P.push(sub('Part A — Pre-Flight'));
             P.push(grid(r2('Weather Meets Limitations',yn(log.weatherMeetsLimitations),'Onsite Validation (RP Initials)',log.onsiteValidationInitials),
               cRow('Weather Details',log.weatherDetails),cRow('Omissions / Errors in Planning',log.planningErrors||'Nil')));
+            if(oonpMode&&oonpSections.includes('onsite')){ // v7.82 on-site pre-flight tasks, in Part A from v7.84
+              const its=(db.oonpChecklists?.onsite)||DEFAULT_OONP_CHECKLISTS.onsite, ot=onsiteOf(log,oonp);
+              if(its.length){
+                const mk={yes:['✓','#16a34a','',''],na:['–','#94a3b8','text-decoration:line-through;color:#94a3b8;',' <span style="font-size:6.5pt;color:#94a3b8;">(not needed)</span>'],pending:['•','#94a3b8','color:#64748b;',' <span style="font-size:6.5pt;color:#94a3b8;">(to do)</span>']};
+                P.push('<div style="break-inside:avoid;margin-top:6pt;"><div style="font-size:7.5pt;font-weight:700;color:#92400e;margin:6pt 0 3pt;">ON-SITE PRE-FLIGHT TASKS (OONP)</div><div data-pdf-onsite="1">'
+                  +its.map(it=>{const st=onsiteSt(ot,it.id),m=mk[st],note=st==='na'?'':String(ot.notes[it.id]||'').trim();
+                    return '<div style="display:flex;align-items:baseline;gap:5pt;padding:3pt 5pt;border-bottom:1px solid '+S2+';">'
+                      +'<span style="font-size:11pt;font-weight:700;color:'+m[1]+';flex-shrink:0;width:12pt;">'+m[0]+'</span>'
+                      +'<span style="font-size:8pt;'+m[2]+'">'+esc(it.label)+m[3]+(note?' <span style="font-size:7pt;color:#475569;">— '+esc(note)+'</span>':'')+'</span></div>';}).join('')
+                  +'</div></div>');
+              }
+            }
             {
               const pf=log.preflightChecks||{};
               if(pf.enabled){
@@ -11146,7 +11160,7 @@ View in the Database & Settings tab.`);
           // v7.5.7: the post-flight answers (weather, conducted as planned, serviceable, defects, crew…) go to the CRP too
           const logFieldsOf = (lg) => { const o = {}; Object.keys(lg || {}).sort().forEach(k => { if (k === 'rpaLogs' || k === 'yn60') return; const v = lg[k];
             if (v === '' || v == null || v === false && !['weatherMeetsLimitations', 'conductedIAW', 'serviceableAtEnd'].includes(k)) return;
-            if (typeof v === 'object') { const it = (v && v.items) || {}; if (k !== 'preflightChecks' || !Object.values(it).some(Boolean)) return; }
+            if (typeof v === 'object') { const it = (v && v.items) || {}; if (k === 'onsiteTasks' ? !(Object.values(it).some(Boolean) || Object.values((v && v.notes) || {}).some(Boolean)) : (k !== 'preflightChecks' || !Object.values(it).some(Boolean))) return; }
             o[k] = v; }); return o; };
           const logSig = (lg) => JSON.stringify(logFieldsOf(lg));
           const logUnsent = onCloudJob && Object.keys(logFieldsOf(log)).length > 0 && logSig(log) !== (cloudJob.sentLogSig || cloudJob.baseLogSig);
@@ -11879,6 +11893,7 @@ View in the Database & Settings tab.`);
                   if (welPw.a !== welPw.b) { setWelPw({ ...welPw, err: "The passwords don't match." }); return; }
                   setWelPw({ ...welPw, busy: true, err: '' });
                   const { error } = await wdSb().auth.updateUser({ password: welPw.a });
+                  if (!error) { try { wdSb().functions.invoke('crew-alert', { body: { event: 'password' } }).catch(() => {}); } catch (x) { /* v7.84: best-effort email to the CRP */ } }
                   setWelPw(error ? { ...welPw, busy: false, err: error.message } : { a: '', b: '', busy: false, err: '', saved: true });
                 };
                 const dueTxt = (d) => { try { return new Date(d + 'T00:00:00').toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }); } catch (e) { return d; } };
@@ -15859,32 +15874,6 @@ View in the Database & Settings tab.`);
                             <RecordVersions sb={wdSb()} kind="job" jobId={cloudJobIdFor(overview.uid)} isCrp={auth.role === 'crp'} reloadKey={jobCopyKey} title="Locked copies of the approved plan" /></div>}
                         </div>
 
-                        {/* ── OONP: On-site Pre-flight Tasks (v7.82) ── each only as needed ── */}
-                        <div data-oonp-onsite="1">
-                          <OonpSection label="On-site Pre-flight Tasks" icon="fa-person-walking" oonpMode={oonpMode && isSectionVisible('onsite')}
-                            editBtn={<OonpEditBtn sectionKey="onsite" />}>
-                            {(() => { const its = getOonpItems('onsite'), sts = its.map(it => consentState(oonp, it.id)), done = sts.filter(s => s === 'yes').length, na = sts.filter(s => s === 'na').length, todo = its.length - done - na;
-                              return <div className="space-y-3">
-                                <p className="text-xs text-amber-700 font-medium bg-amber-100 px-3 py-2 rounded-lg">Things to do on site before flying — only what this job needs. Mark the rest <b>Not needed</b>; they don't count as missing. Use <b>Edit</b> to add anything else.</p>
-                                <OonpChecklist
-                                  sectionKey="onsite"
-                                  items={its}
-                                  oonp={oonp}
-                                  multiState={true}
-                                  states={ONSITE_STATES}
-                                  onSetState={handleCheckboxSet}
-                                  onToggle={handleCheckboxToggle}
-                                  notes={oonp.onsiteNotes}
-                                  onNote={handleOnsiteNote}
-                                  notePh="Note: who was briefed, time, contact (optional)"
-                                  onItemsChange={(items) => saveOonpItems('onsite', items)}
-                                  editMode={editingOonpSection === 'onsite'}
-                                />
-                                <p data-onsite-summary="1" className="text-xs text-slate-500">{done} done · {na} not needed · {todo} still to do</p>
-                              </div>; })()}
-                          </OonpSection>
-                        </div>
-
                         {/* ── OONP: Pre-Flight Event Sign-offs ── screen only, not in PDF ── */}
                         <div className="print:hidden">
                           <OonpSection label="Pre-Flight Event Sign-offs" icon="fa-clipboard-check" oonpMode={oonpMode && isSectionVisible('preflight')}
@@ -16114,6 +16103,33 @@ View in the Database & Settings tab.`);
                           </div>
                         </div>
 
+
+                        {/* ── OONP: On-site Pre-flight Tasks (v7.82; on the flight log from v7.84) ── each only as needed ── */}
+                        <div data-oonp-onsite="1" className="mb-6 print:hidden">
+                          <OonpSection label="On-site Pre-flight Tasks" icon="fa-person-walking" oonpMode={oonpMode && isSectionVisible('onsite')}
+                            editBtn={<OonpEditBtn sectionKey="onsite" />}>
+                            {(() => { const ot = onsiteOf(log, oonp), its = getOonpItems('onsite'), sts = its.map(it => onsiteSt(ot, it.id)), done = sts.filter(s => s === 'yes').length, na = sts.filter(s => s === 'na').length, todo = its.length - done - na;
+                              const cb = {}; Object.entries(ot.items).forEach(([k, v]) => { cb[k] = v === 'yes' ? true : v; });
+                              return <div className="space-y-3">
+                                <p className="text-xs text-amber-700 font-medium bg-amber-100 px-3 py-2 rounded-lg">Things to do on site before flying — only what this job needs. Mark the rest <b>Not needed</b>; they don't count as missing. Filling these in doesn't change the approved plan. Use <b>Edit</b> to add or remove items.</p>
+                                <OonpChecklist
+                                  sectionKey="onsite"
+                                  items={its}
+                                  oonp={{ checkboxes: cb }}
+                                  multiState={true}
+                                  states={ONSITE_STATES}
+                                  onSetState={setOnsiteTask}
+                                  onToggle={(id) => setOnsiteTask(id, ot.items[id] === 'yes' ? undefined : true)}
+                                  notes={ot.notes}
+                                  onNote={setOnsiteNote}
+                                  notePh="Note: who was briefed, time, contact (optional)"
+                                  onItemsChange={(items) => saveOonpItems('onsite', items)}
+                                  editMode={editingOonpSection === 'onsite'}
+                                />
+                                <p data-onsite-summary="1" className="text-xs text-slate-500">{done} done · {na} not needed · {todo} still to do</p>
+                              </div>; })()}
+                          </OonpSection>
+                        </div>
 
                         <div data-pfc="1" className="bg-white border border-indigo-200 rounded-lg p-5 mb-6">
                           {(() => {

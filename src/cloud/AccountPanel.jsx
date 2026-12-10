@@ -123,7 +123,7 @@ function SetPassword({ sb, onDone, why }) {
     setBusy(true);
     const { error } = await sb.auth.updateUser({ password: pw });
     setBusy(false);
-    if (error) setErr(/should be different/i.test(error.message) ? 'That is already your password.' : error.message); else onDone(true);
+    if (error) setErr(/should be different/i.test(error.message) ? 'That is already your password.' : error.message); else { try { sb.functions.invoke('crew-alert', { body: { event: 'password' } }).catch(() => {}); } catch (x) { /* v7.84: email to the CRP is best-effort */ } onDone(true); }
   };
   return (
     <form onSubmit={go} className="space-y-3" data-testid="setpw-form">

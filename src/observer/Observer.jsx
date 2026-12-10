@@ -203,6 +203,9 @@ function Sheet({ title, sub, onClose, children, testid, z = 'z-[5100]' }) {
 // ── Offline queue for sign-offs done on the CRP's device ─────────────────────────────────────────────
 const QKEY = 'wd_obs_queue';
 const qGet = () => { try { return JSON.parse(localStorage.getItem(QKEY) || '[]'); } catch (e) { return []; } };
+// v7.84: ask the crew-alert function to email the CRP about new observer sign-offs / sign-ons (best-effort; it only
+// emails records it hasn't emailed before)
+export const crewAlertSweep = (sb) => { try { const r = sb && sb.functions && sb.functions.invoke('crew-alert', { body: { event: 'sweep' } }); if (r && r.catch) r.catch(() => {}); } catch (e) { /* ignore */ } };
 const qSet = (q) => { try { localStorage.setItem(QKEY, JSON.stringify(q)); } catch (e) {} window.dispatchEvent(new Event('wd-obs-queue')); };
 export async function syncObserverQueue(sb) {
   const q = qGet(); if (!q.length || (typeof navigator !== 'undefined' && navigator.onLine === false)) return { synced: 0, left: q.length };
@@ -217,7 +220,7 @@ export async function syncObserverQueue(sb) {
       synced++;
     } catch (e) { left.push({ ...it, note: String((e && e.message) || e) }); }
   }
-  qSet(left); return { synced, left: left.length };
+  qSet(left); if (synced) crewAlertSweep(sb); return { synced, left: left.length };
 }
 
 // The link / QR sheet (a job link, or a training link with no job), with copy, text and email
@@ -350,7 +353,7 @@ export function SelfObserverSheet({ jobId, jobTitle, summary, name, onOpenPlan, 
     const { error } = await sb.rpc('submit_observer_self', { p_job_id: jobId, p_answers: o.answers, p_signature: o.signature });
     setBusy(false);
     if (error) { setErr(error.message); return; }
-    setDone(true); window.dispatchEvent(new Event('wd-obs-self-signed'));
+    crewAlertSweep(sb); setDone(true); window.dispatchEvent(new Event('wd-obs-self-signed'));
   };
   return (
     <Sheet title="EVLOS observer sign-off" sub={jobTitle} onClose={onClose} testid="obs-self-sheet">
@@ -422,7 +425,7 @@ export function ObserverLinkApp({ token }) {
       const { error } = await sb.rpc('submit_observer_signoff', { p_token: token, p_name: o.name, p_phone: o.phone, p_email: o.email || null, p_answers: o.answers, p_signature: o.signature });
       if (error) throw error;
       try { localStorage.removeItem(pendKey); } catch (e) {}
-      setDone(o.name);
+      crewAlertSweep(sb); setDone(o.name);
     } catch (e) { setErr((navigator.onLine === false ? 'No signal: your sign-off is saved on this phone. Tap the button again when you have reception.' : (e && e.message) || 'Couldn\'t send.')); }
     setBusy(false);
   };
@@ -441,7 +444,7 @@ export function ObserverLinkApp({ token }) {
     const { error } = await sb.rpc('sign_job_brief_link', { p_token: token, p_name: who.name.trim(), p_phone: who.phone.trim(), p_kind: o.kind, p_signature: o.signature, p_note: o.note });
     setBusy(false);
     if (error) { setErr(error.message); return; }
-    setBriefDone(o.kind);
+    if (o.kind === 'brief') crewAlertSweep(sb); setBriefDone(o.kind);
   };
   const jobLink = d && !d.error && !d.training && !st.offline;
   return (
@@ -480,7 +483,7 @@ export function CrewObserverBar({ jobId, jobTitle, summary, name, onOpenPlan }) 
   useEffect(() => { (async () => { try { const { data } = await sb.rpc('my_observer_status'); setCur(data || { current: false }); } catch (e) { setCur({ current: false }); } })(); }, [jobId]); // eslint-disable-line
   const mine = (sigs || []).filter((r) => r.name && name && r.name.trim().toLowerCase() === String(name).trim().toLowerCase()).map((r) => r.kind);
   const signBrief = async (o) => { setBBusy(true); setBErr(''); const { error } = await sb.rpc('sign_job_brief', { p_job_id: jobId, p_kind: o.kind, p_signature: o.signature, p_note: o.note }); setBBusy(false);
-    if (error) { setBErr(error.message); return; } setBrief(null); window.dispatchEvent(new Event('wd-job-sigs')); };
+    if (error) { setBErr(error.message); return; } if (o.kind === 'brief') crewAlertSweep(sb); setBrief(null); window.dispatchEvent(new Event('wd-job-sigs')); };
   const load = async () => { if (!jobId) return; const { data } = await sb.from('signoff_records').select('id,status,person_signed_at,crp_signed_at').eq('type', 'evlos_observer').eq('job_id', jobId).order('created_at', { ascending: false }).limit(1); setRec((data && data[0]) || null); };
   useEffect(() => { load(); const h = () => load(); window.addEventListener('wd-obs-self-signed', h); return () => window.removeEventListener('wd-obs-self-signed', h); }, [jobId]); // eslint-disable-line
   if (cur && cur.current) return (
