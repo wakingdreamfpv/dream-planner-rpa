@@ -1,5 +1,23 @@
 # Planner changelog
 
+## v7.86 — 10 Dec 2026 — Crew job pack emailed before each job
+- **Automatic job pack email.** For every **approved** company job, everyone on the job (RPIC, pilots, observers, plus you) gets an email with:
+  - the plan as a **PDF (WHS inspector view)** attached;
+  - a short **TL;DR**: when (date and times), where (with a map link to the launch site), RPIC, CRP, crew and their roles, aircraft, operation type (and OONP pathway), max height, airspace, NOTAMs, the task, the **key hazards** with their controls, and the **emergency contacts**.
+- **When:** at **9am (Brisbane time) the day before** the job. A job approved after that goes **12 hours before it starts** (or straight away if that has already passed). Drafts never go out.
+- **Changes:** if you amend and re-approve the plan after the pack went, the new version goes out marked **Updated job pack**.
+- **On the Authorisation page** of an approved job, a **Crew job pack** bar says whether it's ready or when it was emailed and to how many people, with **Send to crew now**.
+- The PDF is made by the planner when you save the approved plan (once per approval). Crew who don't want it can turn it off in Email notifications ("The job pack before each job").
+- **Supabase:**
+  1. SQL Editor › New query › paste `supabase/migrations/0018_job_packs.sql` (first line says v7.86) › Run. It also sets up the hourly check (like the daily digest).
+  2. Edge Functions › Deploy a new function › name it **job-pack** › paste `supabase/functions/job-pack/index.ts` (first line says v7.86) › Deploy, then set **Verify JWT OFF**.
+  3. Needs migration 0017 (v7.85) first, for the private PDF folder.
+
+### Technical notes (v7.86, for Claude Code)
+- `makeJobPack(jobId)` in `src/legacy/planner.jsx` runs on `wd-job-synced` for approved plans (CRP), once per `approval.approvedAt` (`localStorage wd_pack:<jobId>`): WHS view `generatePDF({capture, view})` → `htmlToPdfBlob` → `plan-pdfs/<uid>/pack-<jobId>-<ts>.pdf` → `set_job_pack`. `JobPackBar` (`data-jobpack`, `data-jobpack-now`).
+- DB `0018`: `job_packs` (CRP read only), `set_job_pack` (keeps `ready_at` for the same approval), cron `wd-job-pack` hourly at :05 → `job-pack` `{mode:'cron'}`. Edge function `job-pack`: `schedule()` (9am day before; else max(start − 12 h, ready); Brisbane +10:00), claims `sent_key = approved_key`, recipients `job_crew` people + active CRPs minus `job_pack` opt-outs; `{event:'now', job_id}` for the CRP.
+- Tests: `t_v786_job_pack.py` (9), `supabase/tests/rls16.test.mjs` (9).
+
 ## v7.85 — 10 Dec 2026 — Re-sign after changes in one step; email the plan (PDF attached) for one-button signing
 - **"Previously signed" pop-up.** When an approved plan is amended, the CRP and RPIC signatures come off (as before). Now the planner remembers who had signed and the plan they signed. When that person opens the Authorisation page, a pop-up says they signed before, lists **what changed** (e.g. "Operation details (location)"), and has one button: **Accept changes and re-sign**.
   - The CRP sees it for the CRP signature. A pilot who is the RPIC sees it for theirs, and their re-signature goes to you as before.

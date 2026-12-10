@@ -13,6 +13,7 @@ import { RecordVersions } from '../compliance/Versions.jsx';
 import { getSupabase as wdSb } from '../cloud/client.js';
 import SignDialog from '../cloud/SignDialog.jsx';
 import { SendForSigningDialog, sendSignRequests } from '../cloud/SignByEmail.jsx';
+import { htmlToPdfBlob } from '../cloud/pdfFile.js';
 import { mergeSetup, applyPicks, preview as mergePreview } from '../cloud/setupMerge.js';
 import { TLM_DISARMED, parseTelemetryCsv, fmtTlmTime, fmtTlmDate, fmtMmSs, packCells, dumpNorm, edgeTxModel, cellCandidates, likelyCells, guessAircraft, flightFromTelemetry, retimeTelemetry, retimeFlight } from '../telemetry/logs.js';
 import { CommentsPanel, SharePanel, refreshLinkSnapshots, SUGGEST_FIELDS, RISK_FIELDS } from '../collab/Comments.jsx';
@@ -202,7 +203,7 @@ import Maintenance from '../compliance/Maintenance.jsx'; // v7.44
         const keFmtS = (s) => keFloor1(s * 3.6) + ' kph';
 
         // --- APP VERSION (written into every save and backup) ---
-        const APP_VERSION = '7.85';
+        const APP_VERSION = '7.86';
         // Today's date (or a given date) in the device's own time zone, as YYYY-MM-DD.
         // toISOString() is UTC, which gives yesterday's date before 10 am in Queensland.
         const localISODate = (d) => { const x = d ? new Date(d) : new Date(); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
@@ -2043,6 +2044,33 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
 
         // ── OonpSection ── amber-tinted wrapper for OONP-specific fields
         // Hidden entirely when oonpMode is false — pass oonpMode as prop
+        // v7.86: the crew job pack on the Authorisation page: when it goes, whether it went, and "Send to crew now"
+        function JobPackBar({ jobId, reloadKey, onMake }) {
+          const [row, setRow] = React.useState(undefined), [busy, setBusy] = React.useState(''), [msg, setMsg] = React.useState('');
+          const load = async () => { try { const { data, error } = await wdSb().from('job_packs').select('job_id, pdf_path, approved_key, ready_at, sent_key, sent_at, sent_to').eq('job_id', jobId);
+            setRow(error ? null : ((data || []).find(x => x.job_id === jobId) || null)); } catch (e) { setRow(null); } };
+          React.useEffect(() => { load(); }, [jobId, reloadKey]); // eslint-disable-line
+          const tm = (t) => { try { return new Date(t).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }); } catch (e) { return ''; } };
+          const sent = row && row.sent_key && row.sent_key === row.approved_key;
+          const sendNow = async () => {
+            if (!window.confirm('Email the job pack (PDF and summary) to everyone on this job now?')) return;
+            setBusy('Sending…'); setMsg('');
+            if (!row) { setBusy('Making the PDF…'); await onMake(); }
+            try { const r = await wdSb().functions.invoke('job-pack', { body: { event: 'now', job_id: jobId } }); const d = (r && r.data) || {};
+              setMsg(d.ok === false || r.error ? 'Not sent: ' + (d.error || (r.error && r.error.message) || 'unknown error') : `Sent to ${d.sent || 0} ${d.sent === 1 ? 'person' : 'people'}.`); }
+            catch (e) { setMsg('Not sent: ' + ((e && e.message) || e)); }
+            setBusy(''); load(); };
+          return (
+            <div className="mt-4 print:hidden rounded-xl border border-sky-200 bg-sky-50 p-3 flex items-center gap-3 flex-wrap" data-jobpack={sent ? 'sent' : row ? 'ready' : 'none'}>
+              <i className="fa-solid fa-envelope-open-text text-sky-600 text-lg"></i>
+              <div className="flex-1 min-w-[12rem] text-sm text-sky-900"><b>Crew job pack.</b> {sent ? <>Emailed {tm(row.sent_at)}{Array.isArray(row.sent_to) ? ` to ${row.sent_to.length} ${row.sent_to.length === 1 ? 'person' : 'people'}` : ''}. If you change and re-approve the plan, the new version goes out as an update.</>
+                : row ? <>Ready{row.pdf_path ? ' (PDF made)' : ''}. It's emailed to everyone on the job at <b>9am the day before</b>, or 12 hours before the start if approved after that.</>
+                : <>The PDF (WHS view) and a short summary are emailed to everyone on the job at 9am the day before. It's made when the approved plan is saved.</>}
+                {msg && <div className="text-xs mt-1" data-jobpack-msg="1">{msg}</div>}</div>
+              <button type="button" data-allow-locked="1" data-jobpack-now="1" disabled={!!busy} onClick={sendNow} className="px-3 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold disabled:opacity-50">{busy || (sent ? 'Send again now' : 'Send to crew now')}</button>
+            </div>);
+        }
+
         function OonpSection({ label, icon, children, oonpMode, editBtn }) {
           if (!oonpMode) return null;
           return (
@@ -10621,10 +10649,33 @@ View in the Database & Settings tab.`);
               if (!e2) { setJobCopyKey(k => k + 1); if (typeof showToast === 'function') showToast('Locked copy of the approved plan kept' + (last ? ' (version ' + (last.version + 1) + ')' : '')); }
             } catch (e) { /* tried again on the next save */ } finally { lockingRef.current = false; }
           };
+          // v7.86: crew job pack. After an approved plan is saved to the cloud, make its PDF (WHS inspector view) once per
+          // approval; the job-pack function emails it with a summary to everyone on the job at 9am the day before.
+          const packingRef = useRef(false), [jobPackKey, setJobPackKey] = useState(0);
+          const makeJobPack = async (jobId, force) => {
+            const ap = fpStateRef.current.approval || {}; if (!ap.flightAuthApproved || packingRef.current) return false;
+            const key = ap.approvedAt || 'approved', lk = 'wd_pack:' + jobId;
+            try { if (!force && localStorage.getItem(lk) === key) return true; } catch (e) {}
+            const sb = wdSb(); if (!sb) return false; packingRef.current = true;
+            try {
+              const ov = fpStateRef.current.overview || {}, view = pdfViewsOf(dbRef2.current).find(v => v.id === 'whs');
+              let path = null;
+              try {
+                const html = generatePDFRef2.current({ capture: true, view }) || '';
+                const blob = await htmlToPdfBlob(html, { footer: [ov.identifier, ov.operationName, 'Crew job pack'].filter(Boolean).join(' · ') });
+                const { data: ss } = await sb.auth.getSession(); const uid = ss && ss.session && ss.session.user && ss.session.user.id;
+                if (uid) { const pth = uid + '/pack-' + jobId + '-' + Date.now() + '.pdf'; const { error } = await sb.storage.from('plan-pdfs').upload(pth, blob, { contentType: 'application/pdf', upsert: false }); if (!error) path = pth; }
+              } catch (e) { /* the email still goes, without the PDF */ }
+              const { error: e2 } = await sb.rpc('set_job_pack', { p_job_id: jobId, p_path: path, p_key: key });
+              if (e2) return false; // migration 0018 not run yet
+              try { localStorage.setItem(lk, key); } catch (e) {}
+              setJobPackKey(k => k + 1); return true;
+            } catch (e) { return false; } finally { packingRef.current = false; }
+          };
           // live links show the plan as saved: refresh them each time the open job is saved to the cloud
           useEffect(() => { if (!isCrpCloud) return; const h = (e) => { const d = e.detail || {}; if (!d.ok || !d.jobId || d.uid !== fpStateRef.current.overview.uid) return;
               setTimeout(() => refreshLinkSnapshots(d.jobId, (v) => JSON.stringify(liveModelRef.current(v)), pdfViewsOf(dbRef2.current)), 300);
-              setTimeout(() => lockJobCopy(d.jobId), 600); };
+              setTimeout(() => lockJobCopy(d.jobId), 600); setTimeout(() => makeJobPack(d.jobId), 1500); };
             window.addEventListener('wd-job-synced', h); return () => window.removeEventListener('wd-job-synced', h); }, [isCrpCloud]); // eslint-disable-line
           useEffect(() => { const h = (e) => { const d = e.detail || {}, w = collabWant.current; if (!w || d.uid !== w.uid) return; collabWant.current = null;
               if (!d.ok || !d.jobId) { alert('Couldn\'t put the job in the cloud: ' + (d.error || 'unknown error')); return; }
@@ -15995,6 +16046,8 @@ View in the Database & Settings tab.`);
                               </div>
                             );
                           })()}
+                          {/* v7.86: crew job pack (PDF + summary emailed to everyone on the job before it) */}
+                          {isCrpCloud && approval.flightAuthApproved && cloudJobIdFor(overview.uid) && <JobPackBar jobId={cloudJobIdFor(overview.uid)} reloadKey={jobPackKey} onMake={() => makeJobPack(cloudJobIdFor(overview.uid), true)} />}
                           {/* v7.21: locked copies of the approved plan (kept when an approved plan is saved to the cloud) */}
                           {IS_HOSTED && signedIn && cloudJobIdFor(overview.uid) && (approval.flightAuthApproved || jobCopyKey > 0 || approval.amendLog) && <div className="mt-4 print:hidden" data-job-versions="1">
                             <RecordVersions sb={wdSb()} kind="job" jobId={cloudJobIdFor(overview.uid)} isCrp={auth.role === 'crp'} reloadKey={jobCopyKey} title="Locked copies of the approved plan" /></div>}

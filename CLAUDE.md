@@ -10,7 +10,7 @@ words, keep replies short, no jargon.
   versions), `src/collab/` (comments, share links, live viewer), `src/observer/`, `src/dashboard/`, `src/opsmap/`.
 - Hosting: Cloudflare Pages builds `main` automatically (planner.wakingdreamfpv.com). Never use "Onboard Claude" in Cloudflare.
 - Backend: Supabase project `jirvugtgclgdbysrfjsc` (Sydney). SQL in `supabase/migrations/0001…`, edge functions in
-  `supabase/functions/` (invite-user, notify, manual-link, digest, backup, enquiry-alert, crew-alert, sign-request; Verify JWT OFF). Mike pastes SQL and
+  `supabase/functions/` (invite-user, notify, manual-link, digest, backup, enquiry-alert, crew-alert, sign-request, job-pack; Verify JWT OFF). Mike pastes SQL and
   function code into the Supabase dashboard himself.
 
 ## Every change (the delivery routine)
