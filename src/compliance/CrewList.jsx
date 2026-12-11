@@ -25,6 +25,26 @@ const dueBadge = (iso, label) => {
   return null;
 };
 // v7.87: entries that look like someone's initials (e.g. "MR", "B.C."), saved by older versions from the job forms
+// v8.2: two entries that are probably the same person (a typo): same first name, surname a letter or two apart,
+// and at most one of them has a login / account record / invite (that one is kept)
+const lev = (a, b) => { const d = Array.from({ length: a.length + 1 }, (_, i) => [i]); for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; };
+export const hasAccount = (p) => !!(p.login || p.record || p.invite);
+const keepRank = (p) => (p.login ? 8 : 0) + (p.record ? 4 : 0) + (p.invite ? 2 : 0) + (p.local ? 1 : 0);
+// two entries that are probably the same person: first names match (or one is short for the other: Rob / Robert) and the
+// surnames are a letter or two apart (a typo), or the same surname with a middle name in one. Never two separate logins.
+export function likelyDupes(crew) {
+  const out = [], live = crew.filter(p => !p.off && String(p.name).trim().includes(' '));
+  for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
+    const a = live[i], b = live[j]; if (a.login && b.login) continue;
+    const at = a.key.split(' '), bt = b.key.split(' '), af = at[0], bf = bt[0], al = at[at.length - 1], bl = bt[bt.length - 1];
+    const firstOk = af === bf || (Math.min(af.length, bf.length) >= 3 && (af.startsWith(bf) || bf.startsWith(af)));
+    if (!firstOk || al.length < 3 || lev(al, bl) > 2) continue;
+    const keep = keepRank(b) > keepRank(a) ? b : a;
+    out.push({ keep, drop: keep === a ? b : a });
+  }
+  return out;
+}
 export const looksLikeInitials = (name) => { const s = String(name || '').trim(); return !!s && !/\s/.test(s) && /^([A-Za-z]\.?){1,3}$/.test(s); };
 
 // one row per person; exported for the tests
@@ -41,7 +61,7 @@ export function mergeCrew({ pilots = [], observers = [], assessors = [], records
   pilots.forEach(x => { if (!x || !String(x.name || '').trim()) return; const p = get(x.name, x.email); p.roles.pilot = true; p.local = x; });
   observers.forEach(n => { if (String(n || '').trim()) get(n).roles.observer = true; });
   assessors.forEach(n => { if (String(n || '').trim()) get(n).roles.assessor = true; });
-  records.forEach(r => { if (!r || !(r.full_name || r.email)) return;
+  records.forEach(r => { if (!r || !(r.full_name || r.email) || r.merged_into) return; // v8.2: merged-away records stay out of the list
     const p = find(r.full_name, r.email);
     if (p && p.record) { if (p.record.active === false && r.active !== false) { p.record = r; p.extraOff++; } else p.extraOff++; return; } // a switched-off duplicate stays out of the way
     const q = p || get(r.full_name, r.email); q.record = r; if (r.email && !q.emails.includes(low(r.email))) q.emails.push(low(r.email)); });
@@ -94,7 +114,7 @@ export function nextStepFor(p, info = {}, opts = {}) {
 const TONE = { ok: 'text-emerald-700', soon: 'text-amber-700', bad: 'text-rose-700', wait: 'text-amber-800 font-semibold', todo: 'text-slate-600', plain: 'text-slate-500', off: 'text-slate-400' };
 
 export default function CrewList({ pilots = [], observers = [], assessors = [], cloud = null, currency = null, onSave, onRegisters, onObserverRegister,
-  sb = null, me = null, crpName = '', register = null, spotterRegister = null }) {
+  sb = null, me = null, crpName = '', register = null, spotterRegister = null, aliases = {} }) {
   const [flt, setFlt] = useState('all'), [q, setQ] = useState(''), [edit, setEdit] = useState(null), [msg, setMsg] = useState('');
   const [ind, setInd] = useState({}), [obsRecs, setObsRecs] = useState([]), [reload, setReload] = useState(0), [patched, setPatched] = useState({});
   const [profile, setProfile] = useState(null), [review, setReview] = useState(null), [obsReview, setObsReview] = useState(null), [qr, setQr] = useState(null), [add, setAdd] = useState(null), [tidy, setTidy] = useState(false);
@@ -134,6 +154,41 @@ export default function CrewList({ pilots = [], observers = [], assessors = [], 
     ...crew.filter(p => !p.off && steps[p.key] && steps[p.key].tone === 'wait').map(p => ({ p, t: steps[p.key].action.id === 'review' ? 'induction to review' : 'EVLOS sign-off to countersign' })),
     ...crew.filter(p => !p.off && !p.login && p.invite).map(p => ({ p, t: 'invited' + (p.invite.invited_at ? ' ' + fmtD(p.invite.invited_at) : '') + ', not signed in yet', soft: true })),
   ];
+  const dupes = likelyDupes(crew), [mergeAsk, setMergeAsk] = useState(null), [trainedAsk, setTrainedAsk] = useState(null);
+  // v8.2: a spotter the CRP trained and certified before the planner did it: record the sign-off (12 months from the date)
+  const recordTrained = async () => {
+    const t = trainedAsk; if (!t || !sb) return; const p = t.p;
+    if (!t.date || t.date > new Date().toLocaleDateString('en-CA')) { setTrainedAsk({ ...t, err: 'Pick the date you signed them off (not in the future).' }); return; }
+    setTrainedAsk({ ...t, busy: true, err: '' });
+    let pid = p.record && p.record.id;
+    if (!pid) { const { data, error } = await sb.from('people').insert({ full_name: p.name, role: 'observer', email: p.email || null, phone: (p.local && p.local.phone) || null, local_key: p.key }).select('id').single();
+      if (error || !data) { setTrainedAsk({ ...t, busy: false, err: 'Couldn\'t add their crew record: ' + ((error && error.message) || 'try again') }); return; } pid = data.id; }
+    const { error } = await sb.rpc('record_check', { p_person: pid, p_competency: 'evlos_observer', p_check_date: t.date, p_assessor: (crpName || 'CRP') + ' (CRP)', p_notes: 'Trained and certified by the CRP; recorded in Crew.' });
+    if (error) { setTrainedAsk({ ...t, busy: false, err: 'Couldn\'t record it: ' + error.message }); return; }
+    setTrainedAsk(null); setMsg(`${p.name} recorded as a trained EVLOS spotter from ${fmtD(t.date)} (current for 12 months).`);
+    window.dispatchEvent(new Event('wd-currency-refresh')); window.dispatchEvent(new Event('wd-cloud-refresh'));
+  };
+  // v8.2: merge a duplicate into the person to keep. Jobs and records that name the duplicate count for the kept person
+  // (their name is remembered as another name for them); nothing in past jobs or locked records is changed.
+  const mergeInto = async (drop, keep) => {
+    if (drop.login) { setMsg(`${drop.name} has their own login, so merge the other way round.`); setMergeAsk(null); return; }
+    if (drop.record) { // v8.2: two crew records in the account: their jobs, checks and hours move across (signed records stay as they are)
+      if (!keep.record || !sb) { setMsg(`To merge ${drop.name}'s account record, keep someone who has one too (or sign in online).`); setMergeAsk(null); return; }
+      const { data, error } = await sb.rpc('merge_people', { p_keep: keep.record.id, p_drop: drop.record.id });
+      if (error) { setMsg(`Couldn't merge: ${error.message}`); setMergeAsk(null); return; }
+      window.dispatchEvent(new Event('wd-currency-refresh')); window.dispatchEvent(new Event('wd-cloud-refresh'));
+    }
+    const al = { ...(aliases || {}) }; Object.keys(al).forEach(k => { if (low(al[k]) === drop.key) al[k] = keep.name; }); al[drop.key] = keep.name;
+    const isDrop = (n) => low(n) === drop.key, isKeep = (n) => low(n) === keep.key;
+    let pil = pilots.filter(x => !isDrop(x.name));
+    if (drop.local && !pilots.some(x => isKeep(x.name))) pil.push({ ...drop.local, name: keep.name, email: keep.email || drop.local.email || '', arn: keep.arn || drop.local.arn || '' });
+    else if (drop.local) pil = pil.map(x => isKeep(x.name) ? { ...drop.local, ...Object.fromEntries(Object.entries(x).filter(([, v]) => v !== '' && v != null)), name: x.name } : x);
+    const obs = observers.filter(n => !isDrop(n)); if (drop.roles.observer && !obs.some(isKeep)) obs.push(keep.name);
+    const ass = assessors.filter(n => !isDrop(n)); if (drop.roles.assessor && !ass.some(isKeep)) ass.push(keep.name);
+    onSave && onSave({ pilots: pil, observers: obs, assessors: ass, aliases: al });
+    setMergeAsk(null); setEdit(null);
+    setMsg(`${drop.name} merged into ${keep.name}. Jobs that name ${drop.name} now count for ${keep.name}${cloud ? ' (their job list updates in a minute or two)' : ''}.`);
+  };
   const initialsLike = crew.filter(p => looksLikeInitials(p.name) && !p.login && !p.invite && !p.record && !p.arn && !p.email);
 
   // save the planner's name lists (what the job forms pick from) for one person
@@ -242,6 +297,9 @@ export default function CrewList({ pilots = [], observers = [], assessors = [], 
         <label className="text-xs font-semibold text-slate-600">Medical expiry<input type="date" className={inp + ' mt-1'} value={edit.medicalExpiry} onChange={e => setEdit({ ...edit, medicalExpiry: e.target.value })} /></label>
         <label className="text-xs font-semibold text-slate-600">RePL / training currency due<input type="date" className={inp + ' mt-1'} value={edit.trainingExpiry} onChange={e => setEdit({ ...edit, trainingExpiry: e.target.value })} /></label>
       </div>}
+      {edit.orig && !edit.orig.login && <label className="flex items-center gap-2 text-xs text-slate-600" data-crew-f-merge="1">This is a duplicate of
+        <select className="border border-slate-300 rounded px-1.5 py-1 text-xs" value="" onChange={e => { const k = crew.find(p => p.key === e.target.value); if (k) setMergeAsk({ keep: k, drop: edit.orig }); }} data-crew-f-merge-pick="1">
+          <option value="">choose who…</option>{crew.filter(p => p.key !== edit.orig.key && !p.off).map(p => <option key={p.key} value={p.key}>{p.name}{hasAccount(p) ? ' (login)' : ''}</option>)}</select></label>}
       <p className="text-[11px] text-slate-500">Pilot, EVLOS spotter and Assessor decide which pickers they show in on a job.{edit.orig && edit.orig.login ? ' Their login (role, password, switch off) is in their profile: click their name.' : ''}</p>
       <div className="flex gap-2">
         <button type="button" data-crew-save="1" className="text-xs font-bold px-3 py-2 rounded-md bg-violet-700 text-white" onClick={() => { if (save(edit, edit.orig)) setEdit(null); }}>{edit.orig ? 'Save' : 'Add to crew'}</button>
@@ -265,6 +323,11 @@ export default function CrewList({ pilots = [], observers = [], assessors = [], 
           return <div key={i} className="flex items-center gap-2 text-sm text-amber-950" data-crew-wait={w.p.name}><span className="flex-1"><b>{w.p.name}</b>: {w.t}</span>
             {w.soft ? <button type="button" onClick={() => invite(w.p)} className="text-xs underline text-amber-900">Resend</button>
               : <button type="button" data-crew-wait-go={w.p.name} onClick={() => act(w.p, s.action.id)} className="text-xs font-semibold px-2.5 py-1 rounded-md bg-amber-600 text-white">{s.action.label}</button>}</div>; })}</div>
+      </div>}
+      {flt !== 'register' && dupes.length > 0 && <div className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-sm space-y-1" data-crew-dupes="1">
+        {dupes.map((d, i) => <div key={i} className="flex items-center gap-2 flex-wrap" data-crew-dupe={d.drop.name}><i className="fa-solid fa-clone text-sky-600"></i>
+          <span className="flex-1"><b>{d.keep.name}</b> and <b>{d.drop.name}</b> look like the same person.</span>
+          <button type="button" data-crew-dupe-merge={d.drop.name} onClick={() => setMergeAsk(d)} className="text-xs font-semibold px-2.5 py-1 rounded-md bg-sky-700 text-white">Merge</button></div>)}
       </div>}
       {flt !== 'register' && initialsLike.length > 0 && <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm" data-crew-tidy="1">
         <div className="flex items-center gap-2 flex-wrap"><i className="fa-solid fa-broom text-slate-500"></i><span className="flex-1">{initialsLike.length} {initialsLike.length === 1 ? 'entry looks' : 'entries look'} like initials typed on a job, not a person: <b>{initialsLike.map(p => p.name).join(', ')}</b></span>
@@ -299,6 +362,7 @@ export default function CrewList({ pilots = [], observers = [], assessors = [], 
                   {s.action && !p.off && <button type="button" data-crew-next={s.action.id} onClick={() => act(p, s.action.id)}
                     className={`text-xs font-semibold px-2.5 py-1.5 rounded-md whitespace-nowrap ${s.action.primary ? 'bg-violet-600 text-white hover:bg-violet-700' : 'border border-violet-300 text-violet-800 hover:bg-violet-50'}`}>{s.action.label}</button>}
                   {!p.off && <div className="flex gap-0.5">
+                    {sb && s.kind === 'observer' && s.action && s.action.id === 'train' && <button type="button" data-crew-trained={p.name} onClick={() => { setMsg(''); setTrainedAsk({ p, date: new Date().toLocaleDateString('en-CA') }); }} className="text-slate-400 hover:text-emerald-700 p-1" title="Already trained? Record their EVLOS spotter sign-off"><i className="fa-solid fa-certificate text-sm"></i></button>}
                     <button type="button" data-crew-edit={p.name} onClick={() => startEdit(p)} className="text-slate-400 hover:text-blue-600 p-1" title="Edit their details"><i className="fa-solid fa-pen text-sm"></i></button>
                     {p.login && p.login.active && !p.isCrp && sb && <button type="button" data-crew-reset={p.email} onClick={() => sendReset(p, 'reset')} className="text-slate-400 hover:text-violet-700 p-1" title="Email them a password reset"><i className="fa-solid fa-key text-sm"></i></button>}
                     {(p.roles.pilot || p.roles.observer || p.roles.assessor) && <button type="button" data-crew-remove={p.name} onClick={() => remove(p)} className="text-slate-400 hover:text-red-500 p-1" title="Take off the crew lists"><i className="fa-solid fa-trash-can text-sm"></i></button>}
@@ -313,6 +377,28 @@ export default function CrewList({ pilots = [], observers = [], assessors = [], 
           <div className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">EVLOS spotter training &amp; sign-offs</div>{spotterRegister}</div>}
       </>}
 
+      {trainedAsk && <div className="fixed inset-0 z-[4950] bg-slate-900/60 flex items-center justify-center p-3 print:hidden" data-crew-trained-ask="1" onMouseDown={e => { if (e.target === e.currentTarget) setTrainedAsk(null); }}>
+        <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-5 space-y-3 text-sm text-slate-700">
+          <h3 className="font-bold text-slate-900"><i className="fa-solid fa-certificate text-emerald-600 mr-2"></i>Record {trainedAsk.p.name} as trained</h3>
+          <p>For a spotter you've already trained and certified yourself. It's recorded as an EVLOS spotter sign-off by you, current for 12 months from the date.</p>
+          <label className="block text-xs font-semibold text-slate-600">Date you signed them off<input type="date" value={trainedAsk.date} max={new Date().toLocaleDateString('en-CA')} onChange={e => setTrainedAsk({ ...trainedAsk, date: e.target.value })} data-crew-trained-date="1" className="mt-1 w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" /></label>
+          {trainedAsk.err && <p className="text-red-700 text-xs" data-crew-trained-err="1">{trainedAsk.err}</p>}
+          <div className="flex justify-end gap-2"><button type="button" onClick={() => setTrainedAsk(null)} className="px-3 py-2 rounded-lg border border-slate-300 text-sm">Cancel</button>
+            <button type="button" data-crew-trained-go="1" disabled={trainedAsk.busy} onClick={recordTrained} className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-bold">{trainedAsk.busy ? 'Recording…' : 'Record sign-off'}</button></div>
+        </div></div>}
+      {mergeAsk && <div className="fixed inset-0 z-[4950] bg-slate-900/60 flex items-center justify-center p-3 print:hidden" data-crew-merge="1" onMouseDown={e => { if (e.target === e.currentTarget) setMergeAsk(null); }}>
+        <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-5 space-y-3 text-sm text-slate-700">
+          <h3 className="font-bold text-slate-900"><i className="fa-solid fa-clone text-sky-600 mr-2"></i>Merge {mergeAsk.drop.name} into {mergeAsk.keep.name}?</h3>
+          <ul className="list-disc pl-5 space-y-1">
+            <li>Jobs and flight records that name <b>{mergeAsk.drop.name}</b> count for <b>{mergeAsk.keep.name}</b>: their job list, hours and currency.</li>
+            <li>Past jobs and locked records aren't edited. The old spelling is remembered as another name for {mergeAsk.keep.name.split(' ')[0]}.</li>
+            <li>{mergeAsk.drop.name} comes off the crew list{[mergeAsk.drop.roles.pilot && 'pilot', mergeAsk.drop.roles.observer && 'spotter', mergeAsk.drop.roles.assessor && 'assessor'].filter(Boolean).length ? '; ' + mergeAsk.keep.name + ' keeps their ' + [mergeAsk.drop.roles.pilot && 'pilot', mergeAsk.drop.roles.observer && 'spotter', mergeAsk.drop.roles.assessor && 'assessor'].filter(Boolean).join(' and ') + ' tick' : ''}.</li>
+          </ul>
+          {!mergeAsk.keep.login && !mergeAsk.drop.login && !(mergeAsk.keep.record && !mergeAsk.drop.record) && <button type="button" data-crew-merge-swap="1" onClick={() => setMergeAsk({ keep: mergeAsk.drop, drop: mergeAsk.keep })} className="text-xs underline text-sky-800">Keep {mergeAsk.drop.name} instead</button>}
+          <div className="flex justify-end gap-2 pt-1">
+            <button type="button" onClick={() => setMergeAsk(null)} className="px-3 py-2 rounded-lg border border-slate-300 text-sm">Cancel</button>
+            <button type="button" data-crew-merge-go="1" onClick={() => mergeInto(mergeAsk.drop, mergeAsk.keep)} className="px-4 py-2 rounded-lg bg-sky-700 text-white text-sm font-bold">Merge</button></div>
+        </div></div>}
       {add && <AddMember state={add} setState={setAdd} cloud={cloud} crew={crew} canTrain={!!sb} formOf={formOf}
         onDone={async (f, how) => {
           const orig = f.person || null, wantP = f.pilot, wantS = f.observer;

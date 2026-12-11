@@ -35,9 +35,10 @@ export function useCloudJobs(sb, me) {
   useEffect(() => {
     if (!isCrp) { publish('wdCrewFlights', null, 'wd-crew-flights'); publish('wdAccessRequests', null, 'wd-access-requests'); return; }
     let dead = false;
-    const loadPeople = async () => { const { data } = await sb.from('people').select('id,user_id,full_name,email,role,active,total_hours,arn'); peopleRef.current = data || []; return peopleRef.current; };
-    const findPerson = (name, email) => {
-      const ppl = peopleRef.current;
+    const loadPeople = async () => { const { data } = await sb.from('people').select('*'); // v8.2: includes merged_into when it's there
+      peopleRef.current = data || []; return peopleRef.current; };
+    const findPerson = (name0, email) => {
+      const ppl = peopleRef.current, al = window.wdCrewAliases || {}, name = al[low(name0).replace(/\s+/g, ' ')] || name0; // v8.2: merged duplicates
       return (email && ppl.find(p => low(p.email) === low(email))) || (name && ppl.find(p => low(p.full_name) === low(name))) || null;
     };
     const refreshInbox = async () => {

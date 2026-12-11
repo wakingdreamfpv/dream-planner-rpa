@@ -1,5 +1,15 @@
 # Planner changelog
 
+## v8.2 — Merge duplicate crew, split combined spotters, record a spotter as trained
+
+- **Crew** now spots people who are probably the same person: a typo (Joel Skermen / Joel Skerman), a short name (Rob / Robert Mulally) or a middle name (Samuel David Perez / Samuel Perez). Click **Merge**. You can also merge from a person's Edit (✎): "This is a duplicate of…".
+- Merging keeps the history: jobs and flight records that name the old spelling now count for the kept person (job list, hours, currency). Past jobs and locked records aren't edited. The old spelling is remembered as another name for them, so typing it on a job picks the right person.
+- Two account records (like Samuel's) are merged in the account too: jobs, checks, hours and logged flights move to the kept person; signed sign-off records stay as they were; the duplicate is switched off and marked as merged.
+- Two people typed in one spotter box ("Pip Humphrys, Kalvin Gueli") are now two crew members. Existing combined entries are split automatically.
+- **Record as trained** (certificate icon on a spotter who isn't trained yet): for spotters you've already trained and certified yourself. Pick the date; it's recorded as your EVLOS spotter sign-off, current for 12 months.
+
+**Supabase steps:** SQL Editor › New query › paste `supabase/migrations/0019_merge_people.sql` (first line says v8.2) › Run. No edge functions this time.
+
 ## v8.1 — Choose what to send a new team member
 
 - **Add a team member** is now one screen: name, email, mobile, then tick what to send them: **Pilot induction**, **EVLOS spotter training**, or both. Assessor is a tick too.

@@ -203,7 +203,7 @@ import Maintenance from '../compliance/Maintenance.jsx'; // v7.44
         const keFmtS = (s) => keFloor1(s * 3.6) + ' kph';
 
         // --- APP VERSION (written into every save and backup) ---
-        const APP_VERSION = '8.1';
+        const APP_VERSION = '8.2';
         // Today's date (or a given date) in the device's own time zone, as YYYY-MM-DD.
         // toISOString() is UTC, which gives yesterday's date before 10 am in Queensland.
         const localISODate = (d) => { const x = d ? new Date(d) : new Date(); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
@@ -5546,6 +5546,14 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
             }), 4000);
             return () => clearTimeout(t);
           }, [dbReady]); // eslint-disable-line
+          // v8.2: two people typed in one box ("Pip Humphrys, Kalvin Gueli") are two crew members, never one combined entry
+          useEffect(() => {
+            if (!dbReady || wdStore.locked || isFree) return;
+            const combined = (n) => typeof n === 'string' && splitPeople(n).length > 1;
+            if (!(db.observers || []).some(combined) && !(db.assessors || []).some(combined)) return;
+            setDb(prev => { const fix = (list) => { const out = []; (list || []).forEach(n => (typeof n === 'string' ? splitPeople(n) : [n]).forEach(x => { if (!out.some(y => String(y).toLowerCase() === String(x).toLowerCase())) out.push(x); })); return out; };
+              const next = { ...prev, observers: fix(prev.observers), assessors: fix(prev.assessors) }; setTimeout(() => wdStore.save(next), 0); return next; });
+          }, [dbReady, db.observers, db.assessors]); // eslint-disable-line
           useEffect(() => {
             if (!dbReady || wdStore.locked || (db.migrations || {})['5.29-cells']) return;
             const rules = [
@@ -8976,11 +8984,11 @@ View in the Database & Settings tab.`);
                 closeAddModal();
               });
             } else {
-              // Simple string collections: assessors, observers, batteries
-              const currentList = db[collection] || [];
-              if (!currentList.some(item => item.toLowerCase() === safeValue.toLowerCase())) {
-                updateDb(collection, [...currentList, safeValue]);
-              }
+              // Simple string collections: assessors, observers, batteries. v8.2: several people typed in one box are added one by one
+              const currentList = db[collection] || [], add = [];
+              (collection === 'observers' || collection === 'assessors' ? splitPeople(safeValue).map(n => (db.crewAliases || {})[n.toLowerCase().replace(/\s+/g, ' ')] || n) : [safeValue]).forEach(v => { // merged names add the kept person
+                if (![...currentList, ...add].some(item => item.toLowerCase() === v.toLowerCase())) add.push(v); });
+              if (add.length) updateDb(collection, [...currentList, ...add]);
             }
           };
 
@@ -10835,8 +10843,11 @@ View in the Database & Settings tab.`);
               <span className="flex-1"><i className="fa-solid fa-cloud-arrow-down mr-1.5"></i>{setupNote}</span>
               <button data-allow-locked="1" className="text-emerald-700" onClick={() => setSetupNote('')} aria-label="Close"><i className="fa-solid fa-xmark"></i></button>
             </div>) : null;
+          // v8.2: merged duplicates: a name that was merged into someone counts as them (the job itself isn't changed)
+          const crewAlias = (n) => { const a = db.crewAliases || {}, k = String(n || '').trim().toLowerCase().replace(/\s+/g, ' '); return a[k] || n; };
+          useEffect(() => { window.wdCrewAliases = db.crewAliases || {}; }, [db.crewAliases]);
           const planCrew = (p) => { const ov = p.overview || {}, ap = p.approval || {}, lg = p.log || {}, out = [];
-            const add = (n, role) => String(n || '').split(/[,;/&]|\band\b/).map(x => x.trim()).filter(Boolean).forEach(name => out.push({ name, role }));
+            const add = (n, role) => String(n || '').split(/[,;/&]|\band\b/).map(x => x.trim()).filter(Boolean).forEach(name => out.push({ name: crewAlias(name), role }));
             const js = p.jsa || {};
             add(ov.rpic, 'rpic'); add(ap.rpName, 'rpic'); add(lg.crewRP, 'pilot'); add(lg.crewSecondRP, 'pilot'); add(ov.supportPersonnel, 'observer'); add(lg.crewObserver, 'observer');
             add(js.evlosObserver, 'observer'); add(js.bvlosObserver, 'observer'); add(js.nvlosObserver, 'observer');
@@ -11021,8 +11032,8 @@ View in the Database & Settings tab.`);
             const records = [...(db.completedFlights || [])].sort((x, y) => Date.parse(y.completedAt || 0) - Date.parse(x.completedAt || 0)).slice(0, 60).map(r => { const st = loggedTimeStats([r]).acft;
               return { name: getOpTitle(r.overview || {}) || r.title || '', date: (r.overview || {}).operationDate || (r.completedAt || '').slice(0, 10), rpic: (r.overview || {}).rpic || '',
                 flights: Object.values(st).reduce((t, x) => t + x.flights, 0), sec: Object.values(st).reduce((t, x) => t + x.sec, 0) }; });
-            const per = {}; (db.completedFlights || []).forEach(r => { const st = loggedTimeStats([r]); Object.keys(st.pil).forEach(pn => Object.entries(st.acft).forEach(([rpa, x]) => {
-              const k = pn + '\u0000' + rpa, o = per[k] = per[k] || { name: pn, rpa, flights: 0, seconds: 0, last: 0 }; o.flights += x.flights; o.seconds += x.sec; o.last = Math.max(o.last, x.last || 0); })); });
+            const per = {}; (db.completedFlights || []).forEach(r => { const st = loggedTimeStats([r]); Object.keys(st.pil).forEach(pn0 => Object.entries(st.acft).forEach(([rpa, x]) => {
+              const pn = crewAlias(pn0), k = pn.toLowerCase() + '\u0000' + rpa, o = per[k] = per[k] || { name: pn, rpa, flights: 0, seconds: 0, last: 0 }; o.flights += x.flights; o.seconds += x.sec; o.last = Math.max(o.last, x.last || 0); })); });
             window.dispatchEvent(new CustomEvent('wd-cloud-publish', { detail: { company: { ...company, at }, fleet: { rows: fleet, at }, batteries: { rows: batteries, at }, records: { rows: records, at }, hours: Object.values(per), flightCounts: flightCountRows(db.completedFlights), compliance: (() => {
               // v7.11: what the weekly / fortnightly digest reports from the compliance calendar, plus setup still to do
               const items = [];
@@ -16931,7 +16942,8 @@ View in the Database & Settings tab.`);
                             <CrewList pilots={db.pilots || []} observers={db.observers || []} assessors={db.assessors || []}
                               cloud={(typeof window !== 'undefined' && window.wdCloud && window.wdCloud.isCrp) ? window.wdCloud : null} currency={currency}
                               sb={IS_HOSTED && signedIn && auth.role === 'crp' ? wdSb() : null} me={auth.userId ? { id: auth.userId, full_name: auth.name, email: auth.email, role: auth.role } : null} crpName={auth.name || ''}
-                              onSave={(r) => { updateDb('pilots', r.pilots); updateDb('observers', r.observers); updateDb('assessors', r.assessors); }}
+                              onSave={(r) => { updateDb('pilots', r.pilots); updateDb('observers', r.observers); updateDb('assessors', r.assessors); if (r.aliases) updateDb('crewAliases', r.aliases); }}
+                              aliases={db.crewAliases || {}}
                               onRegisters={() => jumpToDbSection('dbsec-registers')} onObserverRegister={() => jumpToDbSection('dbsec-observers')}
                               register={IS_HOSTED && signedIn && auth.role === 'crp' ? <div className="space-y-6">
                                 <div id="dbsec-registers" data-crew-reg="currency"><div className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Currency: inductions, type, EVLOS, OONP, night and spotters</div>
