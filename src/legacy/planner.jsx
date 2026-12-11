@@ -203,7 +203,7 @@ import Maintenance from '../compliance/Maintenance.jsx'; // v7.44
         const keFmtS = (s) => keFloor1(s * 3.6) + ' kph';
 
         // --- APP VERSION (written into every save and backup) ---
-        const APP_VERSION = '8.2';
+        const APP_VERSION = '8.3';
         // Today's date (or a given date) in the device's own time zone, as YYYY-MM-DD.
         // toISOString() is UTC, which gives yesterday's date before 10 am in Queensland.
         const localISODate = (d) => { const x = d ? new Date(d) : new Date(); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
@@ -2994,6 +2994,10 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
           });
           return { pil, bat, acft };
         };
+        // v8.3: personal flights (your own flying, not under the ReOC or a job) count toward aircraft and battery time only
+        const personalRecs = (list) => (list || []).filter(f => f && f.rpa && f.sec > 0).map(f => ({ personal: true, completedAt: (f.date || '') + 'T12:00:00',
+          overview: { operationDate: f.date }, log: { rpaLogs: { [f.rpa]: { flights: [{ id: f.id, duration: String(Math.round(f.sec / 60)), batteries: (f.batteries || []).join(', '),
+            telemetry: { durationSec: f.sec, startMs: Date.parse((f.date || '') + 'T' + (f.time || '12:00') + ':00') || 0 } }] } } } }));
         const fmtHrsMin = (s) => { s = Math.round(s || 0); const hh = Math.floor(s / 3600), mm = Math.floor((s % 3600) / 60); return hh ? `${hh}h ${String(mm).padStart(2, '0')}m` : `${mm}m ${String(s % 60).padStart(2, '0')}s`; };
 
         // ── TelemetryPanel ── read-only summary of an imported telemetry flight
@@ -11024,7 +11028,7 @@ View in the Database & Settings tab.`);
             // v7.67: aircraft names (with battery cells and radio model) so crew can pick the right aircraft for their radio logs
             company.aircraft = Object.entries(logFleet()).map(([name, f]) => ({ name, cells: (f && f.cells) || '', radioModel: (f && f.radioModel) || '' }));
             if (Array.isArray(db.pdfViews) && db.pdfViews.length) company.pdfViews = db.pdfViews; // v7.17: the company's PDF views
-            const all = loggedTimeStats(db.completedFlights);
+            const all = loggedTimeStats([...(db.completedFlights || []), ...personalRecs(db.personalFlights)]); // v8.3: aircraft & battery time includes personal flights
             const fleet = Object.entries(db.fleet || {}).filter(([, f]) => f && !f.sample && !f.suggested).map(([name, f]) => { const x = all.acft[name] || { flights: 0, sec: 0 };
               return { name, rego: f.registrationNo || '', regoExp: f.registrationExpiry || '', flights: x.flights, sec: x.sec + (Number(f.priorMinutes) || 0) * 60 }; });
             const bnames = [...new Set([...(db.batteries || []), ...Object.values(db.rpaBatteries || {}).flat(), ...Object.keys(all.bat)])];
@@ -11565,10 +11569,10 @@ View in the Database & Settings tab.`);
               approved: !!approval.flightAuthApproved, missing: curMissing, rpName: approval.rpName, rpSigned: !!approval.rpSigned, ...(siteOf(overview, mapData) || {}) };
             const upcoming = [...(curStarted ? [cur] : []), ...drafts.filter(x => x.id !== overview.identifier || !curStarted)].filter(x => x.date && x.date >= todayIso).sort((x, y) => x.date.localeCompare(y.date));
             // hours
-            const all = loggedTimeStats(db.completedFlights), cut = Date.now() - 90 * 864e5;
+            const all = loggedTimeStats(db.completedFlights), cut = Date.now() - 90 * 864e5, allEq = loggedTimeStats([...(db.completedFlights || []), ...personalRecs(db.personalFlights)]);
             const r90 = loggedTimeStats((db.completedFlights || []).filter(r => Date.parse(r.completedAt || 0) >= cut));
             const pilots = Object.entries(all.pil).map(([name, x]) => ({ name, ...x, d90: (r90.pil[name] || {}).sec || 0 })).sort((x, y) => y.sec - x.sec).slice(0, 8);
-            const fleetRows = Object.entries(db.fleet || {}).filter(([, f]) => f && !f.sample && !f.suggested).map(([name, f]) => { const x = all.acft[name] || { flights: 0, sec: 0, last: 0 };
+            const fleetRows = Object.entries(db.fleet || {}).filter(([, f]) => f && !f.sample && !f.suggested).map(([name, f]) => { const x = allEq.acft[name] || { flights: 0, sec: 0, last: 0 };
               const exp = f.registrationExpiry ? cParse(f.registrationExpiry) : null;
               return { name, flights: x.flights, last: x.last, sec: x.sec + (Number(f.priorMinutes) || 0) * 60, rego: f.registrationNo || '', regoExp: f.registrationExpiry || '', regoDays: exp ? cDiff(exp, today) : null }; })
               .sort((x, y) => y.sec - x.sec);
@@ -11622,7 +11626,7 @@ View in the Database & Settings tab.`);
               });
             }
             // batteries and monthly activity
-            const batteries = Object.entries(all.bat).map(([name, x]) => ({ name, ...x })).sort((x, y) => y.flights - x.flights);
+            const batteries = Object.entries(allEq.bat).map(([name, x]) => ({ name, ...x })).sort((x, y) => y.flights - x.flights);
             const monthly = []; for (let k = 5; k >= 0; k--) { const d0 = new Date(today.getFullYear(), today.getMonth() - k, 1); const key = d0.getFullYear() + '-' + String(d0.getMonth() + 1).padStart(2, '0');
               const recs = (db.completedFlights || []).filter(r => (((r.overview || {}).operationDate) || (r.completedAt || '')).slice(0, 7) === key); const st = loggedTimeStats(recs).acft;
               monthly.push({ key, label: d0.toLocaleDateString('en-AU', { month: 'short' }), jobs: recs.length, flights: Object.values(st).reduce((t, x) => t + x.flights, 0), sec: Object.values(st).reduce((t, x) => t + x.sec, 0) }); }
@@ -11636,6 +11640,8 @@ View in the Database & Settings tab.`);
               current: { started: curStarted, name: String(overview.operationName || '').trim() },
               jobLoc: jl ? { ...jl, label: (String(overview.operationName || '').trim() || 'Current job') + ' site' } : null,
               nextJob: upcoming[0] || null, drafts, completed, todo, pilots, fleet: fleetRows, compliance: comp, awaiting: aw, batteries, monthly,
+              personal: { flights: db.personalFlights || [], fleet: Object.keys(db.fleet || {}).filter(k => k && !(db.fleet[k] || {}).sample && !(db.fleet[k] || {}).suggested),
+                packs: db.rpaBatteries || {}, allPacks: [...new Set([...(db.batteries || []), ...Object.values(db.rpaBatteries || {}).flat()])], pilot: auth.name || (db.companyProfile || {}).crpName || '' },
               setup: { items: setupItems, done: setupItems.filter(i => i.done).length, total: setupItems.length },
               fleetLimits: fleetRows.map(f => /mini|air ?3|mavic/i.test(f.name) ? { name: f.name, wind: 38, gust: 45 } : /whoop|avata|fpv|pavo|cine/i.test(f.name) ? { name: f.name, wind: 25, gust: 32 } : { name: f.name, wind: 30, gust: 38 }),
             };
@@ -11657,6 +11663,7 @@ View in the Database & Settings tab.`);
             openJob: openDashJob,
             openCloudJob, signCloudJob, requestAccess, openInduction: () => window.dispatchEvent(new Event('wd-open-account')),
             bulkLogs: (files) => openBulkLogs(files),
+            savePersonal: (list) => updateDb('personalFlights', list), // v8.3
           };
           latestRef.current = { handleLoadPlan, openDashJob, openCloudJob, startNewOperation, handleCopyPlan }; // v7.68: what runs after Keep / Discard
           // v7.87: the account panel's Crew button opens Database & Settings › Crew
@@ -11678,7 +11685,7 @@ View in the Database & Settings tab.`);
             card.classList.add('wd-req-flash'); setTimeout(() => card.classList.remove('wd-req-flash'), 1400);
           };
 
-          const fleetLogged = loggedTimeStats(db.completedFlights).acft;
+          const fleetLogged = loggedTimeStats([...(db.completedFlights || []), ...personalRecs(db.personalFlights)]).acft;
 
 
           // ── v6.6 Guided tour with a sample job (first part of the setup wizard) ──────────────────
@@ -16472,7 +16479,7 @@ View in the Database & Settings tab.`);
                               if (f.telemetry) flightLimitIssues(f.telemetry, { ...flightLimitCtx(rpa), kg: parseFloat(((db.fleet || {})[rpa] || {}).weight) || 0, oonp: f.oonp }).forEach(x => fl.push({ ...x, where: `${rpa} · Flight ${idx + 1}${f.label ? ' (' + f.label + ')' : ''}` }));
                               String(f.batteries || '').split(',').map(s => s.trim()).filter(Boolean).forEach(b => packs.set(b, rpa));
                             }));
-                            const st = loggedTimeStats(db.completedFlights).bat, info = db.batteryInfo || {};
+                            const st = loggedTimeStats([...(db.completedFlights || []), ...personalRecs(db.personalFlights)]).bat, info = db.batteryInfo || {};
                             const bp = [...packs.keys()].map(b => ({ b, s: batteryStatus(b, st[b], info[b], db.batteryCycleLimit) })).filter(x => x.s.flags.length);
                             if (!fl.length && !bp.length) return null;
                             const red = fl.some(x => x.sev === 'red') || bp.some(x => x.s.worst === 'red' || x.s.flags.some(f => f.key === 'retired'));
@@ -17207,7 +17214,7 @@ View in the Database & Settings tab.`);
                         {dbFold('dbsec-batteries', 'Batteries', 'fa-car-battery', <span>{(() => { const n = new Set([...Object.values(db.rpaBatteries || {}).flat(), ...(db.batteries || [])]).size, a = Object.values(db.rpaBatteries || {}).filter(l => (l || []).length).length; return n + ' pack' + (n === 1 ? '' : 's') + ' on ' + a + ' aircraft · cycles, limits, retire'; })()}</span>, (<>
                             {/* Battery register: cycles, limits, sag, retire (v5.28) */}
                             {(() => {
-                              const st = loggedTimeStats(db.completedFlights).bat, info = db.batteryInfo || {};
+                              const st = loggedTimeStats([...(db.completedFlights || []), ...personalRecs(db.personalFlights)]).bat, info = db.batteryInfo || {};
                               const defLimit = parseInt(db.batteryCycleLimit) || BATTERY_DEFAULT_CYCLE_LIMIT;
                               const owner = {}; Object.entries(db.rpaBatteries || {}).forEach(([rpa, list]) => (list || []).forEach(b => { if (!owner[b]) owner[b] = rpa; }));
                               const names = [...new Set([...Object.keys(owner), ...(db.batteries || []), ...Object.keys(st)])].filter(Boolean).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
@@ -17318,7 +17325,7 @@ View in the Database & Settings tab.`);
                         {dbFold('dbsec-logged', 'Logged time', 'fa-stopwatch', <span>{(() => { const st = loggedTimeStats(db.completedFlights); const sec = Object.values(st.acft).reduce((t, x) => t + x.sec, 0); return fmtHrsMin(sec) + ' flown · ' + Object.keys(st.pil).length + ' pilots · ' + Object.keys(st.bat).length + ' packs'; })()}</span>, (<>
                             {/* Pilot, battery & aircraft time from completed records (v5.26) */}
                             {(() => {
-                              const st = loggedTimeStats(db.completedFlights);
+                              const st = loggedTimeStats(db.completedFlights), stEq = loggedTimeStats([...(db.completedFlights || []), ...personalRecs(db.personalFlights)]); st.acft = stEq.acft; st.bat = stEq.bat; // v8.3
                               const rows = (o) => Object.entries(o).sort((a, b) => b[1].sec - a[1].sec);
                               const pR = rows(st.pil), bR = rows(st.bat).sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true })), aR = rows(st.acft);
                               const d = (ms) => ms ? new Date(ms).toLocaleDateString('en-AU', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';

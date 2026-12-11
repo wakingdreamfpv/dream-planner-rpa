@@ -21,6 +21,7 @@ export const WIDGETS = {
   compliance: { title: 'Upcoming compliance',      icon: 'fa-calendar-check',      size: 'm' },
   setup:      { title: 'Setup completion',         icon: 'fa-list-check',          size: 's' },
   links:      { title: 'Quick links',              icon: 'fa-link',                size: 's', free: true },
+  mylog:      { title: 'My flight log (personal)', icon: 'fa-book',              size: 'm', free: true },
   battery:    { title: 'Battery health',           icon: 'fa-car-battery',         size: 'm', off: true },
   monthly:    { title: 'Monthly activity',         icon: 'fa-chart-column',        size: 'm', off: true },
   notes:      { title: 'Notes',                    icon: 'fa-note-sticky',         size: 's', off: true, free: true },
@@ -32,14 +33,14 @@ export const WIDGETS = {
   shbatt:     { title: 'Company batteries',        icon: 'fa-car-battery',         size: 'm', crewOnly: true, area: 'batteries' },
   shrecords:  { title: 'Job records',              icon: 'fa-folder-open',         size: 'm', crewOnly: true, area: 'records' },
 };
-const CREW_OK = ['weather', 'gonogo', 'daylight', 'sunpath', 'kp', 'links', 'notes'];
+const CREW_OK = ['mylog', 'weather', 'gonogo', 'daylight', 'sunpath', 'kp', 'links', 'notes'];
 export const AREAS = [
   { id: 'fleet', label: 'Fleet management', sub: 'Aircraft, registrations and hours' },
   { id: 'batteries', label: 'Battery management', sub: 'Packs, cycles and lowest cell voltage' },
   { id: 'records', label: 'Job records', sub: 'Completed jobs and flight totals' },
   { id: 'planning', label: 'Flight planning', sub: 'Draft plans for the CRP to review' },
 ];
-const ORDER = ['myjobs', 'myhours', 'access', 'shfleet', 'shbatt', 'shrecords', 'actions', 'todo', 'nextjob', 'weather', 'gonogo', 'daylight', 'sunpath', 'kp', 'awaiting', 'drafts', 'completed', 'compliance', 'pilots', 'fleet', 'setup', 'links', 'battery', 'monthly', 'notes'];
+const ORDER = ['myjobs', 'myhours', 'access', 'shfleet', 'shbatt', 'shrecords', 'actions', 'mylog', 'todo', 'nextjob', 'weather', 'gonogo', 'daylight', 'sunpath', 'kp', 'awaiting', 'drafts', 'completed', 'compliance', 'pilots', 'fleet', 'setup', 'links', 'battery', 'monthly', 'notes'];
 const DEFAULT_LINKS = [
   { label: 'OK2FLY', url: 'https://www.ok2fly.com.au/' },
   { label: 'NAIPS', url: 'https://www.airservicesaustralia.com/naips/' },
@@ -459,6 +460,76 @@ function Battery({ d }) {
   })}</div>;
 }
 
+// ── v8.3: My flight log — your own flying, not under the ReOC or a job. Counts toward aircraft and battery time only. ──
+const todayIso = () => new Date().toLocaleDateString('en-CA');
+const nowHM = () => { const t = new Date(); return String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0'); };
+const toSec = (v) => { const s = String(v || '').trim(); if (!s) return 0; const m = /^(\d+)\s*[:m]\s*(\d{1,2})\s*s?$/.exec(s); if (m) return (+m[1]) * 60 + (+m[2]); const n = parseFloat(s); return isFinite(n) && n > 0 ? Math.round(n * 60) : 0; };
+function MyLog({ p, save }) {
+  const list = (p && p.flights) || [], fleet = (p && p.fleet) || [];
+  const blank = () => ({ date: todayIso(), time: nowHM(), rpa: (list[0] && list[0].rpa) || fleet[0] || '', batteries: [], dur: '', location: (list[0] && list[0].location) || '', notes: '' });
+  const [f, setF] = useState(null), [err, setErr] = useState(''), [all, setAll] = useState(false);
+  const packsFor = (rpa) => { const own = ((p && p.packs) || {})[rpa] || []; return own.length ? own : ((p && p.allPacks) || []); };
+  // the next pack in the list after the one used last on this aircraft (cycle through the packs)
+  const nextPack = (rpa, after) => { const ps = packsFor(rpa); if (!ps.length) return []; const lastUsed = after || ((list.find(x => x.rpa === rpa) || {}).batteries || [])[0]; const i = ps.indexOf(lastUsed); return [ps[(i + 1) % ps.length]]; };
+  const open = () => { const b = blank(); setF({ ...b, batteries: nextPack(b.rpa) }); setErr(''); };
+  const tot = list.reduce((t, x) => t + (x.sec || 0), 0), yr = String(new Date().getFullYear());
+  const totYr = list.filter(x => String(x.date || '').startsWith(yr)).reduce((t, x) => t + (x.sec || 0), 0);
+  const per = {}; list.forEach(x => { const o = per[x.rpa] = per[x.rpa] || { flights: 0, sec: 0 }; o.flights++; o.sec += x.sec || 0; });
+  const add = (again) => {
+    const sec = toSec(f.dur);
+    if (!f.rpa) { setErr('Pick the aircraft.'); return; } if (!sec) { setErr('Enter how long you flew (minutes, or m:ss).'); return; }
+    if (!f.date || f.date > todayIso()) { setErr('Pick the date (not in the future).'); return; }
+    const rec = { id: 'pf-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), date: f.date, time: f.time, rpa: f.rpa, batteries: f.batteries, sec, location: f.location.trim(), notes: f.notes.trim(), pilot: (p && p.pilot) || '', at: new Date().toISOString() };
+    save([rec, ...list]); setErr('');
+    if (again) setF({ ...f, dur: '', notes: '', batteries: nextPack(f.rpa, f.batteries[f.batteries.length - 1]) }); else setF(null);
+  };
+  const del = (x) => { if (window.confirm(`Delete the ${fmtHM(x.sec)} flight on ${x.rpa} (${fmtD(x.date)}) from your personal log?`)) save(list.filter(y => y.id !== x.id)); };
+  const inp = 'w-full px-2 py-1.5 border border-slate-300 rounded-lg text-sm';
+  const shown = all ? list : list.slice(0, 5);
+  return (
+    <div className="space-y-3" data-mylog="1">
+      <div className="grid grid-cols-3 gap-2 text-center">
+        <div className="rounded-lg bg-violet-50 py-2"><div className="text-lg font-bold text-violet-900" data-mylog-total="1">{fmtHM(tot)}</div><div className="text-[11px] text-violet-700">total</div></div>
+        <div className="rounded-lg bg-slate-50 py-2"><div className="text-lg font-bold text-slate-800">{fmtHM(totYr)}</div><div className="text-[11px] text-slate-500">this year</div></div>
+        <div className="rounded-lg bg-slate-50 py-2"><div className="text-lg font-bold text-slate-800" data-mylog-count="1">{list.length}</div><div className="text-[11px] text-slate-500">flights</div></div>
+      </div>
+      {Object.keys(per).length > 0 && <div className="flex flex-wrap gap-1.5">{Object.entries(per).sort((a, b) => b[1].sec - a[1].sec).map(([n, x]) => <span key={n} className="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">{n}: {fmtHM(x.sec)} · {x.flights}</span>)}</div>}
+      {!f ? <button type="button" data-mylog-add="1" onClick={open} className="w-full px-3 py-2 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-sm font-semibold"><i className="fa-solid fa-plus mr-1.5"></i>Log a flight</button> : (
+        <div className="rounded-xl border border-violet-200 bg-violet-50/50 p-3 space-y-2" data-mylog-form="1">
+          <div className="grid grid-cols-2 gap-2">
+            <label className="text-[11px] font-semibold text-slate-600">Date<input type="date" max={todayIso()} value={f.date} onChange={e => setF({ ...f, date: e.target.value })} className={inp} data-mylog-date="1" /></label>
+            <label className="text-[11px] font-semibold text-slate-600">Time<input type="time" value={f.time} onChange={e => setF({ ...f, time: e.target.value })} className={inp} /></label>
+            <label className="text-[11px] font-semibold text-slate-600 col-span-2">Aircraft
+              {fleet.length ? <select value={fleet.includes(f.rpa) ? f.rpa : ''} onChange={e => setF({ ...f, rpa: e.target.value, batteries: nextPack(e.target.value) })} className={inp} data-mylog-rpa="1"><option value="">Pick…</option>{fleet.map(n => <option key={n}>{n}</option>)}</select>
+                : <input value={f.rpa} onChange={e => setF({ ...f, rpa: e.target.value })} placeholder="Aircraft name" className={inp} data-mylog-rpa="1" />}</label>
+          </div>
+          {packsFor(f.rpa).length > 0 && <div><div className="text-[11px] font-semibold text-slate-600 mb-1">Battery</div><div className="flex flex-wrap gap-1">{packsFor(f.rpa).map(b => { const on = f.batteries.includes(b);
+            return <button type="button" key={b} data-mylog-pack={b} onClick={() => setF({ ...f, batteries: on ? f.batteries.filter(x => x !== b) : [...f.batteries, b] })} className={`px-2 py-1 rounded-full border text-xs font-mono ${on ? 'bg-violet-600 border-violet-600 text-white' : 'bg-white border-slate-300 text-slate-700'}`}>{b}</button>; })}</div></div>}
+          <div className="grid grid-cols-2 gap-2">
+            <label className="text-[11px] font-semibold text-slate-600">Flight time<input value={f.dur} onChange={e => setF({ ...f, dur: e.target.value })} placeholder="mins, or 4:30" inputMode="decimal" className={inp} data-mylog-dur="1" /></label>
+            <label className="text-[11px] font-semibold text-slate-600">Where<input value={f.location} onChange={e => setF({ ...f, location: e.target.value })} placeholder="e.g. Wellington Point" className={inp} data-mylog-where="1" /></label>
+          </div>
+          <input value={f.notes} onChange={e => setF({ ...f, notes: e.target.value })} placeholder="Notes (optional): practice, tuning, crash…" className={inp} data-mylog-notes="1" />
+          {err && <p className="text-xs text-rose-700" data-mylog-err="1">{err}</p>}
+          <div className="flex flex-wrap gap-2">
+            <button type="button" data-mylog-save="1" onClick={() => add(false)} className="px-3 py-1.5 rounded-lg bg-violet-600 text-white text-sm font-semibold">Save</button>
+            <button type="button" data-mylog-again="1" onClick={() => add(true)} className="px-3 py-1.5 rounded-lg border border-violet-300 text-violet-800 text-sm">Save + next pack</button>
+            <button type="button" onClick={() => setF(null)} className="px-2 text-sm text-slate-500">Cancel</button>
+          </div>
+        </div>)}
+      {list.length > 0 ? <div className="divide-y divide-slate-100" data-mylog-list="1">{shown.map(x => (
+        <div key={x.id} className="flex items-center gap-2 py-1.5 text-sm" data-mylog-row={x.id}>
+          <span className="text-xs text-slate-500 w-20 shrink-0">{fmtD(x.date)}</span>
+          <span className="flex-1 min-w-0 truncate"><b className="font-semibold text-slate-800">{x.rpa}</b>{x.batteries && x.batteries.length ? <span className="text-slate-500 font-mono text-xs"> · {x.batteries.join(', ')}</span> : ''}{x.location ? <span className="text-slate-500"> · {x.location}</span> : ''}</span>
+          <span className="text-xs font-semibold text-slate-700">{fmtHM(x.sec)}</span>
+          <button type="button" aria-label="Delete" data-mylog-del={x.id} onClick={() => del(x)} className="text-slate-300 hover:text-rose-600 px-1"><i className="fa-solid fa-xmark text-xs"></i></button>
+        </div>))}
+        {list.length > 5 && <button type="button" onClick={() => setAll(!all)} className="text-xs text-violet-700 pt-1.5">{all ? 'Show fewer' : `Show all ${list.length}`}</button>}</div>
+        : !f && <Empty>Your own flying, not under the ReOC or a job: practice, tuning, fun. It counts toward your aircraft and battery time, not company records.</Empty>}
+      {list.length > 0 && <p className="text-[11px] text-slate-400">Personal flights count toward aircraft hours and battery cycles, not ReOC records or crew currency.</p>}
+    </div>);
+}
+
 function Monthly({ d }) {
   const m = d.monthly || []; const max = Math.max(1, ...m.map(x => x.sec));
   if (!m.some(x => x.jobs)) return <Empty>Completed jobs per month will show here.</Empty>;
@@ -547,6 +618,7 @@ export default function Dashboard({ d, a }) {
       case 'links': return <Links cfg={cfg} />;
       case 'battery': return <Battery d={d} />;
       case 'monthly': return <Monthly d={d} />;
+      case 'mylog': return <MyLog p={d.personal} save={(l) => a.savePersonal && a.savePersonal(l)} />;
       case 'notes': return <Notes cfg={cfg} setCfg={setCfg} />;
       case 'myjobs': return <MyJobs c={d.crew} a={a} />;
       case 'myhours': return <MyHours c={d.crew} a={a} />;

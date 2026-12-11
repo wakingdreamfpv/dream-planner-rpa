@@ -1,5 +1,15 @@
 # Planner changelog
 
+## v8.3 — My flight log (personal) on Home
+
+- New **My flight log (personal)** card on Home, for your own flying that isn't under the ReOC or a job (practice, tuning, fun).
+- **Log a flight**: date, time, aircraft, battery pack, flight time (minutes or m:ss), where, notes. The pack after the one you used last is picked for you; **Save + next pack** logs the next battery straight away.
+- Shows your total, this year, number of flights and time per aircraft. Delete a flight with the ×.
+- Personal flights count toward **aircraft hours and battery cycles** (fleet hours, battery health, Logged time), but not pilot hours, company records or crew currency.
+- Your personal log goes to your other devices with your company setup. If the card isn't showing, use Edit dashboard › + My flight log.
+
+**Supabase steps:** nothing to do.
+
 ## v8.2 — Merge duplicate crew, split combined spotters, record a spotter as trained
 
 - **Crew** now spots people who are probably the same person: a typo (Joel Skermen / Joel Skerman), a short name (Rob / Robert Mulally) or a middle name (Samuel David Perez / Samuel Perez). Click **Merge**. You can also merge from a person's Edit (✎): "This is a duplicate of…".
