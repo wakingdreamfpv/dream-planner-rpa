@@ -35,6 +35,7 @@ import { opsAdvPrint } from '../opsmap/print.js';
 import { FlightReplay, videoInfo, matchVideos, offsetFor, pickVideos, rememberVideo, openLinkedVideo, linkKey } from '../video/FlightVideo.jsx';
 import CrewList, { looksLikeInitials } from '../compliance/CrewList.jsx';
 import Maintenance from '../compliance/Maintenance.jsx'; // v7.44
+import { mergePlans, applyChoices, samePlan, planDiffLabels, getBase, putBase, deviceId as liveDeviceId, showValue as liveShow } from '../cloud/liveSync.js'; // v8.4
         // Extract React Hooks
         const { useState, useEffect, useRef, useMemo } = React;
 
@@ -203,7 +204,7 @@ import Maintenance from '../compliance/Maintenance.jsx'; // v7.44
         const keFmtS = (s) => keFloor1(s * 3.6) + ' kph';
 
         // --- APP VERSION (written into every save and backup) ---
-        const APP_VERSION = '8.3';
+        const APP_VERSION = '8.4';
         // Today's date (or a given date) in the device's own time zone, as YYYY-MM-DD.
         // toISOString() is UTC, which gives yesterday's date before 10 am in Queensland.
         const localISODate = (d) => { const x = d ? new Date(d) : new Date(); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
@@ -6688,7 +6689,7 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
             setHeatExclZones(clone(plan.heatExclZones) || []);
             setHeatStrokes(clone(plan.heatStrokes) || []);
             amendmentsRef.current = clone(plan.amendments) || [];
-            setActiveTab('preliminary');
+            if (!opts.keepTab) setActiveTab('preliminary'); // v8.4: a live update keeps you where you are
 
             // Put the map back over the saved layout, then re-project every pin from its GPS
             setTimeout(() => {
@@ -6701,7 +6702,7 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
                 const c0 = !pts.length && plan.overview?.location ? extractBaseCoords(plan.overview.location) : null;
                 // v7.17: a job opened on another tab (crew land on the flight log) has a hidden, zero-size map — fit it when it's shown
                 mapFitRef.current = { pts, c: c0 };
-                if (m.getSize().x > 0) fitMapTo(m, mapFitRef.current);
+                if (m.getSize().x > 0 && !opts.keepTab) fitMapTo(m, mapFitRef.current);
               }
               setTimeout(() => { reprojectMapData(); planLoadingRef.current = false; }, 300);
             }, 150);
@@ -9374,6 +9375,7 @@ View in the Database & Settings tab.`);
             try {
               if (isCrpCloudNow()) { const d = await handleSaveDraftPlan({ quiet: true }); if (!d) { setSendSign(prev => ({ ...prev, busy: false })); return; } }
               const cur = fpStateRef.current, fp = await planFingerprint(cur), win = opWindow(overview);
+              try { const sb0 = wdSb(); if (sb0) await sb0.from('plan_snapshots').upsert({ plan_uid: overview.uid, fingerprint: fp, plan: JSON.parse(JSON.stringify(cur)) }, { onConflict: 'plan_uid,fingerprint', ignoreDuplicates: true }); } catch (e) { /* older database */ }
               const f = (iso) => { if (!iso) return ''; const [y, m, d] = String(iso).split('-'); return d && m && y ? d + '/' + m + '/' + y : iso; };
               const res = (risks || []).filter(r => String(r.hazard || '').trim());
               const summary = [['Job', getOpTitle(overview)], ['Date(s)', [f(win.sd), win.ed && win.ed !== win.sd ? '→ ' + f(win.ed) : ''].filter(Boolean).join(' ') + (overview.startTime ? ' · ' + overview.startTime + (overview.endTime ? '–' + overview.endTime : '') : '')],
@@ -10860,7 +10862,9 @@ View in the Database & Settings tab.`);
           const cloudJobsList = () => {
             const rank = { draft: 1, approved: 2, completed: 3 }, best = {};
             const put = (p, status, when) => { const ov = p.overview || {}; const uid = ov.uid || ('op:' + (p.id || ov.identifier || '')); if (uid === 'op:') return;
-              const cur = best[uid]; if (!cur || rank[status] > rank[cur.status] || (rank[status] === rank[cur.status] && Date.parse(when || 0) > Date.parse(cur.when || 0))) best[uid] = { uid, p, status, when }; };
+              // v8.4: a completed record always wins; otherwise the newest copy is the job (an amended draft is newer than the approved plan it replaces)
+              const cur = best[uid]; if (cur && cur.status === 'completed' && status !== 'completed') return;
+              if (!cur || (status === 'completed' && cur.status !== 'completed') || Date.parse(when || 0) > Date.parse(cur.when || 0) || (Date.parse(when || 0) === Date.parse(cur.when || 0) && rank[status] > rank[cur.status])) best[uid] = { uid, p, status, when }; };
             (db.draftPlans || []).forEach(p => put(p, 'draft', p.savedAt));
             (db.savedPlans || []).forEach(p => put(p, p.status === 'completed' ? 'completed' : 'approved', p.savedAt));
             (db.completedFlights || []).forEach(p => put(p, 'completed', p.completedAt || p.savedAt));
@@ -10876,6 +10880,10 @@ View in the Database & Settings tab.`);
                 if (gone.has(uid)) return; // v7.40: deleted on another device; wait for the CRP's answer
                 const sig = status + '|' + (when || '') + '|' + JSON.stringify(planCrew(p));
                 if (synced[uid] === sig) return;
+                // v8.4: live sync. Wait while this job has changes to review, and don't send a job the account has but this device hasn't matched up yet
+                if (liveBlockedRef.current.has(uid)) return;
+                if (headsLive() && (window.wdJobHeads || {})[uid] && liveRev(uid) == null) return;
+                liveSentRef.current[uid] = p;
                 const ov = p.overview || {};
                 window.dispatchEvent(new CustomEvent('wd-job-saved', { detail: { uid, sig, opId: ov.identifier || p.id || null, title: getOpTitle(ov) || p.title || '', status,
                   startDate: isoDay(ov.operationDate), endDate: isoDay(ov.operationEndDate) || isoDay(ov.operationDate), plan: p, crew: planCrew(p) } }));
@@ -10905,6 +10913,7 @@ View in the Database & Settings tab.`);
             return p; };
           useEffect(() => {
             if (!isCrpCloud || !cloudReady || !dbReady || setupSync === 'waiting' || pullBusyRef.current) return; // v7.39: jobs come down even while a setup question is open
+            if (headsLive()) return; // v8.4: live sync (below) takes over once the account has job revisions
             const t = setTimeout(() => {
               const pendDel = lsJson('wd_job_cancel_pending', {});
               const list = (window.wdCloudJobs || []).filter(j => j && j.plan_uid && j.status !== 'cancelled' && !pendDel[j.plan_uid]); if (!list.length) return; // v7.40: deleted jobs are never downloaded
@@ -10955,6 +10964,165 @@ View in the Database & Settings tab.`);
           // after this device sends a job, remember it as current (so it isn't downloaded straight back)
           useEffect(() => { const h = (e) => { const d = e.detail || {}; if (!d.ok || !d.uid) return; const pl = lsJson('wd_cloud_pulled', {}); pl[d.uid] = new Date().toISOString(); lsJsonSet('wd_cloud_pulled', pl); };
             window.addEventListener('wd-job-synced', h); return () => window.removeEventListener('wd-job-synced', h); }, []);
+          // ── v8.4: live sync ──────────────────────────────────────────────────────────────────────────────────────────
+          // Every job in the account has a revision (job_heads, pushed to every device as it changes). Each device remembers the
+          // revision its copy is based on (wd_job_rev) and that copy itself (IndexedDB), so it can tell what it changed from what
+          // another device changed. A newer revision: taken as is if nothing changed here; merged if both changed different parts;
+          // the CRP picks where the same field changed on both (the Reconcile pop-up, with a summary of the differences).
+          // The open draft saves itself to the account a few seconds after each change while online.
+          const liveDev = useRef(null); if (!liveDev.current) liveDev.current = liveDeviceId();
+          const [liveHeads, setLiveHeads] = useState(() => window.wdJobHeads || null);
+          useEffect(() => { const h = () => setLiveHeads(window.wdJobHeads || null); window.addEventListener('wd-job-heads', h); return () => window.removeEventListener('wd-job-heads', h); }, []);
+          const headsLive = () => { const h = window.wdJobHeads; return !!(h && Object.keys(h).length); };
+          const liveRev = (uid) => { const r = lsJson('wd_job_rev', {})[uid]; return r == null ? null : r; };
+          const setLiveRev = (uid, rev) => { if (rev == null) return; const m = lsJson('wd_job_rev', {}); m[uid] = rev; lsJsonSet('wd_job_rev', m); };
+          const liveBlockedRef = useRef(new Set()), liveSentRef = useRef({}), liveBusyRef = useRef(new Set());
+          const [reconcile, setReconcile] = useState([]);
+          const [liveState, setLiveState] = useState('');
+          const liveDbRef = useRef(db); liveDbRef.current = db;
+          const liveDirtyRef = useRef(false); liveDirtyRef.current = dirty;
+          const liveSnapRef = useRef(null);
+          liveSnapRef.current = () => { const ov = overview; return { ...buildPlanSnapshot(ov), id: ov.identifier, title: getOpTitle(ov), savedAt: new Date().toISOString() }; };
+          // after a save reaches the account: remember its revision and the copy sent
+          useEffect(() => { const h = (e) => { const d = e.detail || {}; if (!d.uid) return;
+              if (d.ok && d.rev != null) { setLiveRev(d.uid, d.rev); const sent = liveSentRef.current[d.uid]; if (sent) putBase(d.uid, sent); if (d.uid === (overview.uid || '')) setLiveState('synced'); }
+              else if (!d.ok && !d.conflict && d.uid === (overview.uid || '')) setLiveState(navigator.onLine === false ? 'offline' : 'error'); };
+            window.addEventListener('wd-job-synced', h); return () => window.removeEventListener('wd-job-synced', h); }); // eslint-disable-line
+          const liveListOf = (dbx, uid) => { const out = []; ['draftPlans', 'savedPlans', 'completedFlights'].forEach(k => (dbx[k] || []).forEach(x => { if (uidOf(x) === uid) out.push([k, x]); })); return out; };
+          const liveBest = (dbx, uid) => { let best = null; liveListOf(dbx, uid).forEach(([k, x]) => { const st = k === 'completedFlights' || x.status === 'completed' ? 'completed' : k === 'savedPlans' ? 'approved' : 'draft';
+            const w = whenOf(x, st); if (!best || (best.st !== 'completed' && (st === 'completed' || w > best.w))) best = { k, x, st, w }; }); return best; };
+          // put a plan in this device's lists as the job's current copy
+          const livePut = (uid, plan, cloudStatus) => {
+            const stamp = { ...plan, savedAt: plan.savedAt && !liveListOf(liveDbRef.current, uid).some(([, x]) => x.savedAt === plan.savedAt) ? plan.savedAt : new Date().toISOString() };
+            setDb(prev => { const next = { ...prev, draftPlans: [...(prev.draftPlans || [])], savedPlans: [...(prev.savedPlans || [])], completedFlights: [...(prev.completedFlights || [])] };
+              const key = cloudStatus === 'completed' ? 'completedFlights' : cloudStatus === 'approved' ? 'savedPlans' : 'draftPlans';
+              const rec = { ...stamp, status: key === 'draftPlans' ? 'draft' : key === 'savedPlans' ? 'approved' : (stamp.status || 'completed') };
+              if (next[key].some(x => uidOf(x) === uid)) next[key] = next[key].map(x => uidOf(x) === uid ? rec : x); else next[key] = [rec, ...next[key]];
+              if (key === 'savedPlans') next.draftPlans = next.draftPlans.filter(x => uidOf(x) !== uid); // a draft that became approved isn't left behind
+              return next; });
+            return stamp;
+          };
+          const liveApplyOpen = (uid, plan, note) => {
+            if ((fpStateRef.current && fpStateRef.current.overview && fpStateRef.current.overview.uid) !== uid) return;
+            handleLoadPlan(plan, { silent: true, keepTab: true });
+            if (note) setJobNote({ kind: 'approved', text: note });
+          };
+          // a newer version from the account (or a refused save): take it, merge it, or ask
+          const liveTake = async (j, forced) => {
+            const uid = j.plan_uid, T = j.plan, r = j.rev; if (!uid || !T || typeof T !== 'object' || !T.overview) return;
+            const who = j.updated_name || ((window.wdJobHeads || {})[uid] || {}).updated_name || '', whoTxt = who ? who + (j.updated_device && j.updated_device !== liveDev.current ? '\'s other device' : '') : 'another device';
+            const dbx = liveDbRef.current, best = liveBest(dbx, uid), isOpen = (fpStateRef.current && fpStateRef.current.overview && fpStateRef.current.overview.uid) === uid;
+            if (!best) { livePut(uid, T, j.status); setLiveRev(uid, r); putBase(uid, T); return 'added'; }
+            if (best.st === 'completed') { setLiveRev(uid, r); return 'kept'; } // a completed record here is never replaced
+            const L = isOpen ? liveSnapRef.current() : best.x;
+            if (samePlan(L, T)) { setLiveRev(uid, r); putBase(uid, T); const syn = lsJson('wd_cloud_synced', {}); syn[uid] = best.st + '|' + (best.w || '') + '|' + JSON.stringify(planCrew(best.x)); lsJsonSet('wd_cloud_synced', syn); return 'same'; }
+            const B = await getBase(uid);
+            const synced = lsJson('wd_cloud_synced', {}), unchangedHere = synced[uid] && synced[uid] === best.st + '|' + (best.w || '') + '|' + JSON.stringify(planCrew(best.x));
+            const changedHere = forced || (isOpen && liveDirtyRef.current) || (B ? !samePlan(best.x, B) : !unchangedHere);
+            const fresh = keepLocalBits(T, best.x);
+            if (!changedHere) {
+              const put = livePut(uid, fresh, j.status); setLiveRev(uid, r); putBase(uid, T);
+              const syn = lsJson('wd_cloud_synced', {}); syn[uid] = (j.status === 'approved' ? 'approved' : 'draft') + '|' + put.savedAt + '|' + JSON.stringify(planCrew(put)); lsJsonSet('wd_cloud_synced', syn);
+              const what = planDiffLabels(L, T);
+              liveApplyOpen(uid, put, `Updated from ${whoTxt}${what.length ? ': ' + what.slice(0, 4).join(', ') + (what.length > 4 ? '…' : '') : ''}.`);
+              return 'took';
+            }
+            const res = mergePlans(B, L, T);
+            if (!res.clashes.length) {
+              const put = livePut(uid, keepLocalBits(res.merged, best.x), j.status === 'approved' && !(res.merged.approval || {}).flightAuthApproved ? 'draft' : j.status); setLiveRev(uid, r); putBase(uid, T);
+              liveApplyOpen(uid, put, `Merged with changes from ${whoTxt}${res.theirs.length ? ' (' + res.theirs.slice(0, 4).join(', ') + ')' : ''}. Your changes are kept.`);
+              return 'merged';
+            }
+            liveBlockedRef.current.add(uid);
+            setReconcile(q => [...q.filter(x => x.uid !== uid), { uid, title: T.title || getOpTitle(T.overview || {}) || best.x.title || 'This job', rev: r, theirs: T, mine: L, res, who: whoTxt, at: j.updated_at, status: j.status, choices: {} }]);
+            setLiveState('review');
+            return 'ask';
+          };
+          const liveTakeRef = useRef(liveTake); liveTakeRef.current = liveTake;
+          // newer revisions in the account → fetch those jobs and take / merge them
+          useEffect(() => {
+            if (!isCrpCloud || !cloudReady || !dbReady || setupSync === 'waiting' || !headsLive()) return;
+            const t = setTimeout(() => {
+              const heads = window.wdJobHeads || {}, pend = lsJson('wd_job_cancel_pending', {}), dbx = liveDbRef.current;
+              const need = Object.values(heads).filter(h => h && h.plan_uid && h.status !== 'cancelled' && !pend[h.plan_uid] && !liveBusyRef.current.has(h.plan_uid) && !liveBlockedRef.current.has(h.plan_uid)
+                && (liveRev(h.plan_uid) == null || Number(h.rev) > Number(liveRev(h.plan_uid))));
+              const quick = need.filter(h => { const b = liveBest(dbx, h.plan_uid); if (b && b.st === 'completed') { setLiveRev(h.plan_uid, h.rev); return false; } return true; });
+              if (!quick.length) return;
+              quick.forEach(h => liveBusyRef.current.add(h.plan_uid));
+              const req = 'live' + Date.now();
+              const done = () => quick.forEach(h => liveBusyRef.current.delete(h.plan_uid));
+              const h2 = async (e) => { const d = e.detail || {}; if (d.req !== req) return; window.removeEventListener('wd-cloud-jobs-fetched', h2);
+                let added = 0;
+                for (const j of (d.jobs || [])) { try { const hd = heads[j.plan_uid] || {}; const r = await liveTakeRef.current({ ...j, updated_name: hd.updated_name, updated_device: hd.updated_device || j.updated_device }); if (r === 'added') added++; } catch (x) { /* next time */ } }
+                done(); if (added) setSetupNote(prev => (prev ? prev + ' ' : '') + `${added} job${added === 1 ? '' : 's'} downloaded from your account.`); };
+              window.addEventListener('wd-cloud-jobs-fetched', h2);
+              setTimeout(() => { window.removeEventListener('wd-cloud-jobs-fetched', h2); done(); }, 60000);
+              window.dispatchEvent(new CustomEvent('wd-fetch-cloud-jobs', { detail: { req, ids: quick.map(h => h.job_id) } }));
+            }, 600);
+            return () => clearTimeout(t);
+          }, [liveHeads, isCrpCloud, cloudReady, dbReady, setupSync]); // eslint-disable-line
+          // a save refused because another device saved first: merge with theirs
+          useEffect(() => { const h = (e) => { const d = e.detail || {}; if (!d.uid || !d.plan) return;
+              liveTakeRef.current({ plan_uid: d.uid, plan: d.plan, rev: d.rev, status: d.status, updated_at: d.updated_at, updated_name: d.updated_name, updated_device: d.updated_device }, true); };
+            window.addEventListener('wd-job-conflict', h); return () => window.removeEventListener('wd-job-conflict', h); }, []);
+          // the open draft saves itself a few seconds after each change (CRP, online, live sync on)
+          const liveTimer = useRef(null);
+          const liveIsOn = isCrpCloud && !!liveHeads && Object.keys(liveHeads).length > 0 && !approval.flightAuthApproved && !!overview.uid;
+          const liveOn = () => isCrpCloudNow() && headsLive() && navigator.onLine !== false && !approval.flightAuthApproved && !!overview.uid && !wdStore.locked && !isFree
+            && tabRole === 'writer' && !liveBlockedRef.current.has(overview.uid) && !reconcile.length && !leaveAsk;
+          const liveSaveRef = useRef(null);
+          liveSaveRef.current = async () => { if (!liveDirtyRef.current || !liveOn()) return; setLiveState('saving'); const d = await handleSaveDraftPlan({ quiet: true, autoDraft: true, noCrewHook: true }); if (!d) setLiveState('error'); };
+          useEffect(() => {
+            if (!dirty || !liveOn()) return;
+            clearTimeout(liveTimer.current); liveTimer.current = setTimeout(() => liveSaveRef.current && liveSaveRef.current(), 3000);
+            return () => clearTimeout(liveTimer.current);
+          }, [dirty, overview, checklist, checklistNotes, jsa, risks, approval, log, oonp, oonpMode, mapData, keData, extraKe, ballistic, opsMap]); // eslint-disable-line
+          useEffect(() => { const off = () => setLiveState('offline'), on = () => { setLiveState(''); window.dispatchEvent(new Event('wd-heads-refresh')); };
+            window.addEventListener('offline', off); window.addEventListener('online', on); return () => { window.removeEventListener('offline', off); window.removeEventListener('online', on); }; }, []);
+          const finishReconcile = (item, choices) => {
+            const final = applyChoices(item.res.merged, item.res.clashes, choices || {});
+            const dbx = liveDbRef.current, best = liveBest(dbx, item.uid);
+            const put = livePut(item.uid, keepLocalBits(final, best && best.x), item.status === 'approved' && !(final.approval || {}).flightAuthApproved ? 'draft' : item.status);
+            setLiveRev(item.uid, item.rev); putBase(item.uid, item.theirs); liveBlockedRef.current.delete(item.uid);
+            setReconcile(q => q.filter(x => x.uid !== item.uid)); setLiveState('');
+            liveApplyOpen(item.uid, put, 'Changes reconciled and saved to your account.');
+          };
+          const ReconcileDialog = () => {
+            const item = reconcile[0]; if (!item) return null;
+            const set = (key, v) => setReconcile(q => q.map(x => x.uid === item.uid ? { ...x, choices: { ...x.choices, [key]: v } } : x));
+            const all = (v) => setReconcile(q => q.map(x => x.uid === item.uid ? { ...x, choices: Object.fromEntries(item.res.clashes.map(c => [c.key, v])) } : x));
+            const left = item.res.clashes.filter(c => !item.choices[c.key]).length;
+            return (
+              <div className="print:hidden fixed inset-0 z-[6100] bg-slate-900/60 flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto" data-reconcile={item.uid} data-allow-locked="1">
+                <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl">
+                  <div className="px-5 py-4 border-b border-slate-200 flex items-start gap-3"><i className="fa-solid fa-code-merge text-violet-600 text-xl mt-0.5"></i>
+                    <div className="flex-1"><h3 className="font-bold text-slate-900">“{item.title}” changed in two places</h3>
+                      <p className="text-sm text-slate-600">It was changed by {item.who}{item.at ? ' (' + new Date(item.at).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) + ')' : ''} and on this device. {item.res.clashes.length === 1 ? 'One thing was' : item.res.clashes.length + ' things were'} changed differently in both: pick which to keep.</p></div>
+                    {reconcile.length > 1 && <span className="text-xs text-slate-500 whitespace-nowrap">1 of {reconcile.length}</span>}</div>
+                  <div className="p-5 space-y-3 max-h-[60vh] overflow-y-auto">
+                    {(item.res.theirs.length > 0 || item.res.mine.length > 0) && <div className="text-xs text-slate-600 bg-slate-50 rounded-lg px-3 py-2 space-y-0.5" data-reconcile-auto="1">
+                      {item.res.theirs.length > 0 && <div><i className="fa-solid fa-arrow-down text-emerald-600 mr-1"></i>Brought in from {item.who}: {item.res.theirs.join(', ')}</div>}
+                      {item.res.mine.length > 0 && <div><i className="fa-solid fa-check text-violet-600 mr-1"></i>Kept from this device: {item.res.mine.join(', ')}</div>}</div>}
+                    {item.res.clashes.map(c => (
+                      <div key={c.key} className="border border-slate-200 rounded-xl p-3" data-reconcile-clash={c.label}>
+                        <div className="text-sm font-semibold text-slate-800 mb-2">{c.label}</div>
+                        <div className="grid sm:grid-cols-2 gap-2">
+                          {[['mine', 'This device', c.mine], ['theirs', item.who, c.theirs]].map(([k, l, v]) => (
+                            <button key={k} type="button" data-reconcile-pick={k} onClick={() => set(c.key, k)}
+                              className={`text-left rounded-lg border px-3 py-2 text-sm ${item.choices[c.key] === k ? 'border-violet-500 bg-violet-50 ring-2 ring-violet-200' : 'border-slate-200 hover:bg-slate-50'}`}>
+                              <div className="text-[11px] font-bold uppercase tracking-wide text-slate-500">{l}</div>
+                              <div className="text-slate-800 break-words">{v === undefined ? '(removed)' : liveShow(v)}</div></button>))}
+                        </div></div>))}
+                  </div>
+                  <div className="px-5 py-3 border-t border-slate-200 flex flex-wrap items-center gap-2">
+                    <button type="button" data-reconcile-all="mine" onClick={() => all('mine')} className="text-xs px-2.5 py-1.5 rounded-md border border-slate-300">Keep all mine</button>
+                    <button type="button" data-reconcile-all="theirs" onClick={() => all('theirs')} className="text-xs px-2.5 py-1.5 rounded-md border border-slate-300">Take all theirs</button>
+                    <span className="flex-1"></span>
+                    <button type="button" data-reconcile-save="1" disabled={left > 0} onClick={() => finishReconcile(item, item.choices)} className="px-4 py-2 rounded-lg bg-violet-600 text-white text-sm font-bold disabled:opacity-40">{left ? `Pick ${left} more` : 'Save these'}</button>
+                  </div>
+                </div>
+              </div>);
+          };
           // ── v7.40: deleting a job reaches the other devices, but they ask first ───────────────────────────────
           // Deleting here marks it "cancelled" in the account (nothing is erased there). Another device that still has it shows
           // "deleted on another device: delete here too / keep it". Keep → it's sent back to the account as it was.
@@ -11199,6 +11367,10 @@ View in the Database & Settings tab.`);
             const h = (e) => { const d = e.detail || {};
               if (d.error || !d.plan) { alert('Couldn\'t open the job: ' + (d.error || 'no plan saved yet')); return; }
               const plan = { ...d.plan, title: d.job.title, status: 'draft' };
+              if (d.quiet) { // v8.4: the job changed in the account while open here: update it in place
+                const prevJ = lsJson(cjKey, null); if (!prevJ || prevJ.id !== d.job.id) return;
+                handleLoadPlan(plan, { silent: true, keepTab: true }); setCloudJob({ ...prevJ, rev: d.job.rev });
+                setJobNote({ kind: 'approved', text: 'The plan was updated by the CRP. You\'re seeing the latest version.' }); return; }
               handleLoadPlan(plan, { silent: true });
               takeCrewBase(d.job.id);
               const base = cloudLogFlights(d.plan.log).map(x => x.key);
@@ -11209,6 +11381,13 @@ View in the Database & Settings tab.`);
             };
             window.addEventListener('wd-load-cloud-job', h); return () => window.removeEventListener('wd-load-cloud-job', h);
           }); // eslint-disable-line
+          // v8.4: crew: when the open company job changes in the account (and nothing is being edited here), show the new version
+          useEffect(() => {
+            if (!isCrewRole || !cloudJob || !cloudJob.id || dirty || !liveHeads) return;
+            const h = liveHeads[cloudJob.uid]; if (!h || cloudJob.rev == null || !(Number(h.rev) > Number(cloudJob.rev))) return;
+            const t = setTimeout(() => window.dispatchEvent(new CustomEvent('wd-open-cloud-job', { detail: { id: cloudJob.id, quiet: true } })), 800);
+            return () => clearTimeout(t);
+          }, [liveHeads, cloudJob && cloudJob.id, cloudJob && cloudJob.rev, dirty]); // eslint-disable-line
           // v7.22: a pilot or observer can't change a company plan directly. When they save a company job, each change to the
           // plan (not the flight log, which they send as before) becomes a suggestion for the CRP, who is emailed and accepts or
           // declines it in Comments. Their copy then goes back to the CRP's version until a suggestion is accepted.
@@ -11429,6 +11608,25 @@ View in the Database & Settings tab.`);
           // v7.85: signatures made from an emailed link are added when the job is open, if the plan is still the version sent.
           // A signature that's already on the plan (same time) is left alone; once a saved copy has it, it's marked as added.
           const [emailSigs, setEmailSigs] = useState([]);
+          const [oldSig, setOldSig] = useState(null); // v8.4: someone signed an earlier version: what changed, and send the new one
+          const OldSigDialog = () => {
+            if (!oldSig) return null; const r = oldSig.r, first = String(r.name || '').split(' ')[0] || 'them';
+            const done = () => { try { const sb = wdSb(); sb && sb.rpc('sign_request_applied', { p_id: r.id }); } catch (e) {} setOldSig(null); };
+            return (
+              <div className="print:hidden fixed inset-0 z-[6050] bg-slate-900/60 flex items-center justify-center p-3" data-oldsig={r.id} data-allow-locked="1" onMouseDown={e => { if (e.target === e.currentTarget) setOldSig(null); }}>
+                <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-5 space-y-3 text-sm text-slate-700">
+                  <h3 className="font-bold text-slate-900"><i className="fa-solid fa-signature text-amber-600 mr-2"></i>{r.name} signed an earlier version</h3>
+                  <p>{r.name} signed this plan by email{r.signed_at ? ' on ' + new Date(r.signed_at).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : ''} (version {fpShort(r.fingerprint)}). The plan has changed since, so their signature isn't on this version.</p>
+                  {oldSig.what && oldSig.what.length ? <div data-oldsig-changes="1"><div className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-1">Changed since they signed</div>
+                    <ul className="list-disc pl-5 space-y-0.5">{oldSig.what.map((w, i) => <li key={i}>{w}</li>)}</ul></div>
+                    : <p className="text-xs text-slate-500">The planner can't show exactly what changed for this one (it was sent before v8.4).</p>}
+                  <div className="flex flex-wrap justify-end gap-2 pt-1">
+                    <button type="button" data-oldsig-dismiss="1" onClick={done} className="px-3 py-2 rounded-lg border border-slate-300 text-sm">Dismiss</button>
+                    <button type="button" data-oldsig-resend="1" onClick={() => { done(); setActiveTab('approval'); setTimeout(() => openSendSign(r.role === 'rpic' ? 'rp' : r.role), 300); }} className="px-4 py-2 rounded-lg bg-violet-600 text-white text-sm font-bold">Email {first} the new version to sign</button>
+                  </div>
+                </div>
+              </div>);
+          };
           const emailSigTried = useRef(new Set());
           useEffect(() => {
             if (!IS_HOSTED || !signedIn || !overview.uid || !dbReady) { setEmailSigs([]); return; }
@@ -11450,8 +11648,14 @@ View in the Database & Settings tab.`);
               emailSigTried.current.add(r.id);
               (async () => {
                 const cur = fpStateRef.current; if (!cur || !cur.overview || cur.overview.uid !== r.plan_uid) return;
-                if (!(await fpMatches(r.fingerprint, cur))) { mark(r);
-                  setTimeout(() => alert(`${r.name} signed an earlier version of this plan by email (version ${fpShort(r.fingerprint)}). The plan has changed since, so their signature wasn't added.\n\nEmail it to them again (Authorisation › Email for signing).`), 300); return; }
+                if (!(await fpMatches(r.fingerprint, cur))) {
+                  // v8.4: this device may just be behind: wait until it has the account's latest version before saying it changed
+                  const hd = (window.wdJobHeads || {})[r.plan_uid];
+                  if (hd && liveRev(r.plan_uid) != null && Number(hd.rev) > Number(liveRev(r.plan_uid))) { emailSigTried.current.delete(r.id); return; }
+                  let what = [];
+                  try { const { data: sn } = await sb.from('plan_snapshots').select('plan').eq('plan_uid', r.plan_uid).eq('fingerprint', r.fingerprint).maybeSingle();
+                    if (sn && sn.plan) what = planChanges(sn.plan, cur); } catch (x) { /* older database */ }
+                  setOldSig({ r, what }); return; }
                 const sig = { ...(r.signature || {}), method: 'email', at: r.signed_at, fingerprint: r.fingerprint }, day = localISODate(new Date(r.signed_at));
                 if (r.role === 'rpic') setApproval(prev => ({ ...prev, rpSigned: true, rpName: prev.rpName || r.name, rpDate: day, rpRemote: null, rpSignedBy: null, rpSig: sig }));
                 else setApproval(prev => ({ ...prev, crpSigned: true, crpName: r.name || prev.crpName, crpDate: day, crpSignedBy: null, crpSig: sig }));
@@ -11459,7 +11663,7 @@ View in the Database & Settings tab.`);
                 setJobNote({ kind: 'approved', text: `${r.name} signed as ${r.role === 'rpic' ? 'RPIC' : 'CRP'} from the emailed link. Their signature is on the plan: save the job to keep it.` });
               })();
             });
-          }, [emailSigs, db.draftPlans, db.savedPlans]); // eslint-disable-line
+          }, [emailSigs, db.draftPlans, db.savedPlans, liveHeads]); // eslint-disable-line
           useEffect(() => {
             if (!pendingSig || !dbReady || sigTried.current.has(pendingSig.id)) return;
             sigTried.current.add(pendingSig.id);
@@ -12613,6 +12817,8 @@ View in the Database & Settings tab.`);
                 </div>
               )}
               {AutoDraftAsk()}
+              {ReconcileDialog()}
+              {OldSigDialog()}
               {jobNote && <div data-job-note={jobNote.kind} className={`print:hidden border-b text-sm px-4 py-2 flex items-center justify-center gap-3 ${jobNote.kind === 'approved' ? 'bg-emerald-50 border-emerald-300 text-emerald-900' : jobNote.kind === 'discarded' ? 'bg-slate-100 border-slate-300 text-slate-800' : 'bg-sky-50 border-sky-200 text-sky-900'}`}>
                 <span><i className={`fa-solid ${jobNote.kind === 'approved' ? 'fa-circle-check' : jobNote.kind === 'discarded' ? 'fa-trash-can' : 'fa-floppy-disk'} mr-1.5`}></i>{jobNote.text}</span>
                 <button type="button" data-allow-locked="1" onClick={() => setJobNote(null)} aria-label="Close" className="opacity-70 hover:opacity-100"><i className="fa-solid fa-xmark"></i></button></div>}
@@ -12646,6 +12852,8 @@ View in the Database & Settings tab.`);
                     <button onClick={handleResetForm} className="shrink-0 flex items-center gap-2 bg-slate-800 hover:bg-slate-700 px-3 sm:px-4 py-2 rounded-lg text-sm font-medium transition-colors border border-slate-700 text-slate-300 hover:text-white">
                       <i className="fa-solid fa-rotate-left"></i> <span className="hidden sm:inline">New Operation</span><span className="sm:hidden">New</span>
                     </button>
+                    {liveIsOn && <span data-live-sync={liveState || (dirty ? 'pending' : 'synced')} title="Live sync: this job saves to your account by itself and stays the same on every device" className={`hidden sm:inline-flex self-center items-center text-xs font-semibold px-2 py-1 rounded-full whitespace-nowrap ${liveState === 'offline' || liveState === 'error' ? 'bg-slate-600 text-white' : liveState === 'review' ? 'bg-amber-400 text-amber-950' : 'bg-emerald-600/90 text-white'}`}>
+                      <i className={`fa-solid ${liveState === 'offline' ? 'fa-plane-slash' : liveState === 'review' ? 'fa-code-merge' : liveState === 'saving' || dirty ? 'fa-rotate' : 'fa-cloud'} mr-1`}></i>{liveState === 'offline' ? 'Offline: saved here' : liveState === 'error' ? 'Not synced' : liveState === 'review' ? 'Changes to review' : liveState === 'saving' || dirty ? 'Syncing…' : 'Live · synced'}</span>}
                     <span data-save-state={dirty ? 'dirty' : 'clean'} className={`${(dirty || lastSavedAt) ? 'hidden sm:inline-flex' : 'hidden'} self-center items-center text-xs font-semibold px-2 py-1 rounded-full whitespace-nowrap ${dirty ? 'bg-amber-400 text-amber-950' : 'bg-white/10 text-slate-300'}`} title={dirty ? 'Changes since the last save are kept in an autosaved working copy until you Save Draft' : ''}>
                       {dirty ? <><i className="fa-solid fa-circle text-[7px] mr-1 align-middle"></i>Unsaved changes</> : lastSavedAt ? <><i className="fa-solid fa-check mr-1"></i>Saved {new Date(lastSavedAt).toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit' })}</> : null}
                     </span>

@@ -66,7 +66,8 @@ with sync_playwright() as p:
     # an old-version signature is not added
     pg.evaluate("()=>{window.__T.sign_requests=[{id:'sr10',plan_uid:'uid-sign',role:'crp',name:'Other CRP',email:'x@example.com',fingerprint:'sha256:old',signed_at:new Date().toISOString(),signature:{method:'email'},applied_at:null}]; window.dispatchEvent(new Event('focus'))}")
     pg.wait_for_timeout(2500)
-    R.check('a signature for an older version is not added (and you are told)', pg.evaluate("()=>window.__wdFpState().approval.crpName") == 'Michael Rubio' and any('earlier version' in d for d in dl))
+    R.check('a signature for an older version is not added (and you are told)', pg.evaluate("()=>window.__wdFpState().approval.crpName") == 'Michael Rubio' and pg.locator('[data-oldsig]').count() == 1 and 'earlier version' in pg.inner_text('[data-oldsig]'))  # v8.4: a pop-up now, not an alert
+    pg.click('[data-oldsig-dismiss]'); pg.wait_for_timeout(300)
     R.check('no page errors (CRP)', not errs, errs[:3])
     pg.context.close()
     # ── 4. the sign page from the email (no login) ──

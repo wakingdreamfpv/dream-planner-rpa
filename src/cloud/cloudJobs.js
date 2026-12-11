@@ -68,8 +68,18 @@ export function useCloudJobs(sb, me) {
         await loadPeople();
         const row = { plan_uid: d.uid, op_id: d.opId || null, title: d.title || '', status: d.status || 'draft', start_date: d.startDate || null, end_date: d.endDate || d.startDate || null,
           plan: slimPlan(d.plan), updated_by: me.id, updated_at: new Date().toISOString() };
-        const { data: job, error } = await sb.from('jobs').upsert(row, { onConflict: 'plan_uid' }).select('id').single();
-        if (error || !job) throw error || new Error('no job');
+        // v8.4: saved on top of the revision this device last had; another device's newer save comes back as a conflict to merge
+        let job = null, rev = null;
+        try {
+          let base = null, dev = null; try { const rv = JSON.parse(localStorage.getItem('wd_job_rev') || '{}'); base = rv[d.uid] == null ? null : rv[d.uid]; dev = localStorage.getItem('wd_device_id'); } catch (x) {}
+          const { data: r, error: re } = await sb.rpc('save_job', { p_row: row, p_base_rev: base, p_device: dev });
+          if (!re && r && r.conflict) { const err = new Error('conflict'); err.conflict = r; throw err; }
+          if (!re && r && r.ok && r.id) { job = { id: r.id }; rev = r.rev; }
+        } catch (e) { if (e && e.conflict) throw e; /* older database: save as before */ }
+        if (!job) {
+          const { data: j2, error } = await sb.from('jobs').upsert(row, { onConflict: 'plan_uid' }).select('id').single();
+          if (error || !j2) throw error || new Error('no job'); job = j2;
+        }
         // who is on the job: the planner sends names (and emails when it knows them)
         const want = new Map();
         (d.crew || []).forEach(c => { const p = findPerson(c.name, c.email); if (!p) return; const cur = want.get(p.id); const rank = { rpic: 3, pilot: 2, observer: 1 };
@@ -79,12 +89,14 @@ export function useCloudJobs(sb, me) {
         for (const g of gone) await sb.from('job_crew').delete().eq('job_id', job.id).eq('person_id', g.person_id);
         if (want.size) await sb.from('job_crew').upsert([...want].map(([person_id, job_role]) => ({ job_id: job.id, person_id, job_role })), { onConflict: 'job_id,person_id' });
         const unmatched = (d.crew || []).filter(c => !findPerson(c.name, c.email)).map(c => c.name);
-        return { jobId: job.id, crew: want.size, unmatched };
+        return { jobId: job.id, crew: want.size, unmatched, rev };
     };
     const onSaved = async (e) => {
       const d = e.detail || {}; if (!d.uid) return;
       try { const r = await syncJob(d); emit('wd-job-synced', { uid: d.uid, ok: true, ...r }); }
-      catch (err) { emit('wd-job-synced', { uid: d.uid, ok: false, error: String((err && err.message) || err) }); }
+      catch (err) {
+        if (err && err.conflict) { emit('wd-job-conflict', { uid: d.uid, ...err.conflict }); emit('wd-job-synced', { uid: d.uid, ok: false, conflict: true }); return; }
+        emit('wd-job-synced', { uid: d.uid, ok: false, error: String((err && err.message) || err) }); }
     };
     // v7.16: ask the RPIC to log in and sign: save the job to the cloud now, then email them
     const onAskSign = async (e) => {
@@ -123,10 +135,10 @@ export function useCloudJobs(sb, me) {
     const onFetch = async (e) => {
       const d = e.detail || {};
       try {
-        const q = sb.from('jobs').select('id,plan_uid,op_id,title,status,plan');
+        const q = sb.from('jobs').select('*');
         const { data, error } = await (d.id ? q.eq('id', d.id) : q.eq('plan_uid', d.uid)).single();
         if (error || !data) throw error || new Error('Job not found in the cloud');
-        emit('wd-cloud-job-fetched', { req: d.req, job: { id: data.id, uid: data.plan_uid, opId: data.op_id, title: data.title, status: data.status }, plan: data.plan });
+        emit('wd-cloud-job-fetched', { req: d.req, job: { id: data.id, uid: data.plan_uid, opId: data.op_id, title: data.title, status: data.status, rev: data.rev }, plan: data.plan });
       } catch (err) { emit('wd-cloud-job-fetched', { req: d.req, error: String((err && err.message) || err) }); }
     };
     window.addEventListener('wd-fetch-cloud-job', onFetch);
@@ -135,7 +147,7 @@ export function useCloudJobs(sb, me) {
       const d = e.detail || {}, ids = d.ids || [], out = [];
       try {
         for (let i = 0; i < ids.length; i += 10) {
-          const { data, error } = await sb.from('jobs').select('id,plan_uid,op_id,title,status,updated_at,plan').in('id', ids.slice(i, i + 10));
+          const { data, error } = await sb.from('jobs').select('*').in('id', ids.slice(i, i + 10)); // v8.4: with rev
           if (error) throw error; out.push(...(data || []));
         }
         emit('wd-cloud-jobs-fetched', { req: d.req, jobs: out });
@@ -222,6 +234,30 @@ export function useCloudJobs(sb, me) {
       window.removeEventListener('wd-crp-settings-save', onSaveSettings); window.removeEventListener('wd-crp-settings-load', loadSettings); document.removeEventListener('visibilitychange', onVis); };
   }, [sb, isCrp, me && me.id]); // eslint-disable-line
 
+  // ── v8.4: job heads (revision of every job this login can see), live via Supabase Realtime, polled as a back-up ──
+  useEffect(() => {
+    if (!(isCrp || isCrew)) { publish('wdJobHeads', null, 'wd-job-heads'); return; }
+    let dead = false, heads = null, ch = null;
+    const pub = () => publish('wdJobHeads', heads ? { ...heads } : null, 'wd-job-heads');
+    const load = async () => {
+      try { const { data, error } = await sb.from('job_heads').select('*'); if (dead) return;
+        if (error) { heads = null; pub(); return; }
+        const m = {}; (data || []).forEach(h => { if (h && h.plan_uid) m[h.plan_uid] = h; }); heads = m; pub();
+      } catch (e) { /* offline: keep what we have */ }
+    };
+    load();
+    try {
+      if (typeof sb.channel === 'function') {
+        ch = sb.channel('wd-job-heads').on('postgres_changes', { event: '*', schema: 'public', table: 'job_heads' }, (p) => {
+          const h = p && p.new; if (!h || !h.plan_uid) return; heads = { ...(heads || {}), [h.plan_uid]: h }; pub(); }).subscribe();
+      }
+    } catch (e) { ch = null; }
+    const iv = setInterval(load, 20000);
+    const onFocus = () => load(); window.addEventListener('focus', onFocus); window.addEventListener('online', onFocus); window.addEventListener('wd-heads-refresh', onFocus);
+    return () => { dead = true; clearInterval(iv); window.removeEventListener('focus', onFocus); window.removeEventListener('online', onFocus); window.removeEventListener('wd-heads-refresh', onFocus);
+      try { if (ch && sb.removeChannel) sb.removeChannel(ch); } catch (e) {} };
+  }, [sb, isCrp, isCrew, me && me.id]); // eslint-disable-line
+
   // ── Crew ─────────────────────────────────────────────────────────────────────────────────────
   useEffect(() => {
     if (!isCrew) { publish('wdCrew', null, 'wd-crew'); return; }
@@ -258,9 +294,9 @@ export function useCloudJobs(sb, me) {
     };
     const onOpen = async (e) => {
       const id = e.detail && e.detail.id; if (!id) return;
-      const { data, error } = await sb.from('jobs').select('id,plan_uid,op_id,title,status,plan').eq('id', id).single();
-      if (error || !data) { emit('wd-load-cloud-job', { error: (error && error.message) || 'Job not found' }); return; }
-      emit('wd-load-cloud-job', { job: { id: data.id, uid: data.plan_uid, opId: data.op_id, title: data.title, status: data.status }, plan: data.plan });
+      const { data, error } = await sb.from('jobs').select('*').eq('id', id).single();
+      if (error || !data) { emit('wd-load-cloud-job', { error: (error && error.message) || 'Job not found', quiet: !!(e.detail && e.detail.quiet) }); return; }
+      emit('wd-load-cloud-job', { job: { id: data.id, uid: data.plan_uid, opId: data.op_id, title: data.title, status: data.status, rev: data.rev }, plan: data.plan, quiet: !!(e.detail && e.detail.quiet) });
     };
     const onPush = async (e) => {
       const d = e.detail || {};

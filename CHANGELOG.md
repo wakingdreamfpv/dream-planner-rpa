@@ -1,5 +1,16 @@
 # Planner changelog
 
+## v8.4 — Live sync: every device on the same version
+
+- **Draft plans save themselves** to your account a few seconds after each change while you're online. A green **Live · synced** chip in the top bar shows it. Offline, it says **Offline: saved here** and catches up when you're back online. Approved plans stay locked as before (use Amend to change them).
+- **Changes reach your other devices by themselves** within seconds. If nothing was changed on that device, the plan just updates where you are, with a note saying who changed what.
+- **Changed in two places?** Changes to different parts merge by themselves, and you keep both. If the *same* field was changed on both, a **Reconcile** pop-up shows each difference side by side ("This device" and the other person's) so you can pick. Nothing is saved over until you choose.
+- **An amended plan now syncs properly.** Before, a device could keep sending the old approved copy instead of the newer amended draft. That's how a plan ended up different on two devices, and how Dmitry's signature landed on an older version.
+- **"Signed an earlier version"** is now a proper pop-up. It lists what changed since they signed and has one button: **Email them the new version to sign**. (Plans sent for signing from v8.4 on keep a copy, so the changes can be listed.) It also waits until your device has the latest version before saying the plan changed.
+- Crew who have a company job open see the CRP's changes appear by themselves.
+
+**Supabase steps:** SQL Editor › New query › paste `supabase/migrations/0020_live_sync.sql` (first line says v8.4) › Run. If it warns about "destructive operations", that's the `drop trigger if exists` lines: it's safe, click Run. Then Database › Publications › supabase_realtime: check **job_heads** is ticked (the SQL ticks it if it can). Live sync switches on once that's done; until then everything works as before.
+
 ## v8.3 — My flight log (personal) on Home
 
 - New **My flight log (personal)** card on Home, for your own flying that isn't under the ReOC or a job (practice, tuning, fun).
