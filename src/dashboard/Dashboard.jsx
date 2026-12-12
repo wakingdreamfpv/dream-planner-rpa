@@ -6,7 +6,7 @@ import { daylight } from './sun.js';
 const LS_KEY = 'wd_dash_v1';
 export const WIDGETS = {
   actions:    { title: 'Quick actions',            icon: 'fa-bolt',                size: 'l', free: true },
-  nextjob:    { title: 'Next job',                 icon: 'fa-plane-departure',     size: 'm', free: true },
+  nextjob:    { title: 'Current jobs',             icon: 'fa-plane-departure',     size: 'm', free: true },
   weather:    { title: 'Local weather',            icon: 'fa-cloud-sun',           size: 'm', free: true },
   gonogo:     { title: 'Go / no-go',               icon: 'fa-traffic-light',       size: 's', free: true },
   daylight:   { title: 'Daylight & twilight',      icon: 'fa-sun',                 size: 's', free: true },
@@ -17,7 +17,7 @@ export const WIDGETS = {
   completed:  { title: 'Recently completed jobs',  icon: 'fa-circle-check',        size: 'm' },
   pilots:     { title: 'Pilot flight hours',       icon: 'fa-user-astronaut',      size: 'm' },
   fleet:      { title: 'RPA fleet hours',          icon: 'fa-helicopter',          size: 'm' },
-  todo:       { title: 'Compliance to-do',         icon: 'fa-clipboard-check',     size: 'l' },
+  todo:       { title: 'Compliance to-do',         icon: 'fa-clipboard-check',     size: 'm' },
   compliance: { title: 'Upcoming compliance',      icon: 'fa-calendar-check',      size: 'm' },
   setup:      { title: 'Setup completion',         icon: 'fa-list-check',          size: 's' },
   links:      { title: 'Quick links',              icon: 'fa-link',                size: 's', free: true },
@@ -40,7 +40,9 @@ export const AREAS = [
   { id: 'records', label: 'Job records', sub: 'Completed jobs and flight totals' },
   { id: 'planning', label: 'Flight planning', sub: 'Draft plans for the CRP to review' },
 ];
-const ORDER = ['myjobs', 'myhours', 'access', 'shfleet', 'shbatt', 'shrecords', 'actions', 'mylog', 'todo', 'nextjob', 'weather', 'gonogo', 'daylight', 'sunpath', 'kp', 'awaiting', 'drafts', 'completed', 'compliance', 'pilots', 'fleet', 'setup', 'links', 'battery', 'monthly', 'notes'];
+const ORDER = ['myjobs', 'myhours', 'access', 'shfleet', 'shbatt', 'shrecords', 'actions', 'nextjob', 'awaiting', 'weather', 'gonogo', 'daylight', 'sunpath', 'kp', 'mylog', 'todo', 'compliance', 'drafts', 'completed', 'pilots', 'fleet', 'setup', 'links', 'battery', 'monthly', 'notes'];
+// v8.5: things only the CRP can sign off go in a banner at the top, not in a card
+const PRIORITY = ['induction', 'obs-signed', 'rpic-signed', 'crew-log-complete'];
 const DEFAULT_LINKS = [
   { label: 'OK2FLY', url: 'https://www.ok2fly.com.au/' },
   { label: 'NAIPS', url: 'https://www.airservicesaustralia.com/naips/' },
@@ -52,9 +54,11 @@ const DEFAULTS = {
   order: ORDER, hidden: Object.fromEntries(Object.entries(WIDGETS).filter(([, w]) => w.off).map(([k]) => [k, true])), size: {},
   loc: { mode: 'job', lat: null, lng: null, label: '' },
   limits: { wind: 30, gust: 38, rain: 40, vis: 5000, height: '120' },
-  draftsN: 5, completedN: 5, compDays: 60, links: DEFAULT_LINKS, notes: '',
+  draftsN: 5, completedN: 5, compDays: 60, links: DEFAULT_LINKS, notes: '', v: 2,
 };
 const load = () => { try { const s = JSON.parse(localStorage.getItem(LS_KEY) || 'null'); if (!s) return DEFAULTS;
+  // v8.5: new home layout once (Current jobs up top, compliance lower down); hidden cards stay hidden
+  if ((s.v || 1) < 2) { s.order = ORDER; s.size = { ...(s.size || {}) }; delete s.size.todo; delete s.size.awaiting; s.v = 2; try { localStorage.setItem(LS_KEY, JSON.stringify(s)); } catch (e) {} }
   const order = (s.order || []).filter(k => WIDGETS[k]);
   ORDER.forEach((k, i) => { if (order.includes(k)) return; const prev = ORDER.slice(0, i).reverse().find(x => order.includes(x)); order.splice(prev ? order.indexOf(prev) + 1 : 0, 0, k); });
   return { ...DEFAULTS, ...s, order, limits: { ...DEFAULTS.limits, ...(s.limits || {}) }, loc: { ...DEFAULTS.loc, ...(s.loc || {}) } }; } catch (e) { return DEFAULTS; } };
@@ -133,28 +137,38 @@ function Actions({ d, a }) {
   );
 }
 
-function NextJob({ d, a }) {
-  const j = d.nextJob;
-  if (!j) return <Empty>No upcoming job. <button type="button" className="text-violet-700 font-semibold" onClick={a.newJob}>Plan one</button></Empty>;
+// v8.5: Current jobs: what's coming up (soonest first), then the plans you worked on most recently, to jump back in
+function JobRow({ j, a, up }) {
   const days = j.date ? Math.round((new Date(j.date + 'T00:00') - new Date(new Date().toDateString())) / 86400000) : null;
   return (
-    <div className="flex items-start gap-3">
-      <div className="shrink-0 w-14 text-center rounded-xl bg-violet-50 border border-violet-100 py-1.5">
-        <div className="text-xl font-extrabold text-violet-800 leading-none">{days == null ? '—' : days <= 0 ? 'Today' : days}</div>
-        <div className="text-[10px] uppercase tracking-wider text-violet-600 mt-0.5">{days == null ? 'no date' : days <= 0 ? '' : days === 1 ? 'day' : 'days'}</div>
-      </div>
+    <div className="flex items-center gap-3 py-2" data-current-job={up ? 'upcoming' : 'recent'}>
+      {up ? <div className="shrink-0 w-12 text-center rounded-lg bg-violet-50 border border-violet-100 py-1">
+        <div className="text-base font-extrabold text-violet-800 leading-none">{days == null ? '—' : days <= 0 ? 'Today' : days}</div>
+        <div className="text-[9px] uppercase tracking-wider text-violet-600">{days == null || days <= 0 ? '' : days === 1 ? 'day' : 'days'}</div></div>
+        : <i className="fa-solid fa-clock-rotate-left text-slate-300 w-12 text-center shrink-0"></i>}
       <div className="min-w-0 flex-1">
-        <div className="font-semibold text-slate-800 truncate">{j.name}</div>
-        <div className="text-xs text-slate-500">{[fmtD(j.date), j.client, j.id].filter(Boolean).join(' · ')}</div>
-        <div className="flex flex-wrap gap-1.5 mt-1.5">
-          <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${j.approved ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900'}`}>{j.approved ? 'Approved' : 'Draft'}</span>
-          {j.missing > 0 && <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">{j.missing} mandatory item{j.missing === 1 ? '' : 's'} left</span>}
-          {j.approved && !j.rpSigned && j.rpName && <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-800">RPIC to sign</span>}
-        </div>
+        <div className="text-sm font-semibold text-slate-800 truncate">{j.name}</div>
+        <div className="text-xs text-slate-500 truncate">{(up ? [fmtD(j.date), j.client, j.id] : [j.date ? fmtD(j.date) : '', j.client, j.savedAt ? 'edited ' + ago(Date.parse(j.savedAt)) : '']).filter(Boolean).join(' · ')}</div>
+        {(j.missing > 0 || (j.approved && !j.rpSigned && j.rpName)) && <div className="flex flex-wrap gap-1 mt-0.5">
+          {j.missing > 0 && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-700">{j.missing} mandatory left</span>}
+          {j.approved && !j.rpSigned && j.rpName && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-sky-100 text-sky-800">RPIC to sign</span>}</div>}
       </div>
-      <Btn kind="primary" onClick={() => a.openJob(j)}>Open</Btn>
-    </div>
-  );
+      <span className={`shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full ${j.approved ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900'}`}>{j.approved ? 'Approved' : 'Draft'}</span>
+      <Btn kind={up ? 'primary' : 'ghost'} onClick={() => a.openJob(j)}>Open</Btn>
+    </div>);
+}
+function NextJob({ d, a }) {
+  const up = (d.upcoming || (d.nextJob ? [d.nextJob] : [])).slice(0, 3);
+  const seen = new Set(up.map(j => j.key || j.id));
+  const recent = (d.drafts || []).filter(j => !seen.has(j.key || j.id) && !up.some(u => u.id && u.id === j.id)).slice(0, 4);
+  if (!up.length && !recent.length) return <Empty>No jobs yet. <button type="button" className="text-violet-700 font-semibold" onClick={a.newJob}>Plan one</button></Empty>;
+  return (
+    <div data-current-jobs="1">
+      {up.length > 0 && <><div className="text-[10px] uppercase tracking-wider font-bold text-slate-500">Upcoming</div>
+        <div className="divide-y divide-slate-100">{up.map(j => <JobRow key={'u' + (j.key || j.id)} j={j} a={a} up />)}</div></>}
+      {recent.length > 0 && <><div className={`text-[10px] uppercase tracking-wider font-bold text-slate-500 ${up.length ? 'mt-2' : ''}`}>Recently worked on</div>
+        <div className="divide-y divide-slate-100">{recent.map(j => <JobRow key={'r' + (j.key || j.id)} j={j} a={a} />)}</div></>}
+    </div>);
 }
 
 function LocationPicker({ cfg, setCfg, d }) {
@@ -299,12 +313,14 @@ function Kp() {
 }
 
 function Awaiting({ d, a }) {
-  const items = d.awaiting || [];
-  if (!items.length) return <Empty><i className="fa-solid fa-check text-emerald-500 mr-1"></i>Nothing waiting on you.</Empty>;
+  const [all, setAll] = useState(false);
+  const every = (d.awaiting || []).filter(it => d.crewMode || !PRIORITY.includes(it.kind));
+  const items = all ? every : every.slice(0, 4);
+  if (!every.length) return <Empty><i className="fa-solid fa-check text-emerald-500 mr-1"></i>Nothing else waiting on you.</Empty>;
   return <div className="divide-y divide-slate-100">{items.map((it, i) => (
     <div key={i} className="flex items-center gap-3 py-2" data-await={it.kind || ''}><i className={`fa-solid ${it.icon || 'fa-circle-exclamation'} ${it.color || 'text-amber-500'}`}></i><div className="flex-1 min-w-0"><div className="text-sm text-slate-800 truncate">{it.label}</div>{it.sub && <div className="text-xs text-slate-500 truncate">{it.sub}</div>}</div>
       {it.act2 && <Btn onClick={it.act2} data-await-act2="1">{it.cta2 || 'No'}</Btn>}{it.act && <Btn onClick={it.act} kind={it.act2 ? 'primary' : 'ghost'} data-await-act="1">{it.cta || 'Open'}</Btn>}</div>
-  ))}</div>;
+  ))}{every.length > 4 && <button type="button" data-await-more="1" onClick={() => setAll(v => !v)} className="w-full text-left text-xs text-violet-700 font-semibold pt-2">{all ? 'Show fewer' : `Show all ${every.length}`}</button>}</div>;
 }
 
 // ── v7.4 crew home widgets ──────────────────────────────────────────────────
@@ -395,8 +411,12 @@ function Hours({ rows, kind, a }) {
 const TODO_GROUPS = [['Company', 'fa-building'], ['Aircraft', 'fa-helicopter'], ['Crew', 'fa-users'], ['Jobs', 'fa-clipboard-list']];
 function Todo({ d, a }) {
   const [showIgnored, setShowIgnored] = useState(false);
+  const [more, setMore] = useState(false);
   const all = d.todo || [], open = all.filter(t => !t.ignored), ignored = all.filter(t => t.ignored);
-  const list = showIgnored ? ignored : open;
+  const full = showIgnored ? ignored : open;
+  // v8.5: the 5 most pressing first (urgent ones on top); the rest behind "Show all"
+  const keep = new Set([...full].sort((x, y) => (x.sev === 'red' ? 0 : 1) - (y.sev === 'red' ? 0 : 1)).slice(0, more ? full.length : 5).map(t => t.id));
+  const list = full.filter(t => keep.has(t.id));
   const red = open.filter(t => t.sev === 'red').length;
   return <div data-todo="1">
     <div className="flex items-center gap-2 mb-1 text-xs">
@@ -415,6 +435,7 @@ function Todo({ d, a }) {
             {a.todoIgnore && <button type="button" data-todo-ignore={t.id} onClick={() => a.todoIgnore(t.id, !t.ignored)} className="text-[11px] text-slate-400 hover:text-slate-700 underline">{t.ignored ? 'Restore' : 'Ignore'}</button>}
           </div>))}</div>
       </div>; })}
+    {full.length > 5 && <button type="button" data-todo-more="1" onClick={() => setMore(v => !v)} className="mt-2 text-xs text-violet-700 font-semibold">{more ? 'Show fewer' : `Show all ${full.length}`}</button>}
   </div>;
 }
 
@@ -593,8 +614,23 @@ export default function Dashboard({ d, a }) {
   const manual = cfg.loc.lat != null ? cfg.loc : null;
   const loc = cfg.loc.mode === 'job' ? (d.jobLoc || manual) : (manual || d.jobLoc);
   const wx = useWeather(loc ? +loc.lat : null, loc ? +loc.lng : null);
-  const move = (k, dir) => { const o = [...cfg.order], i = o.indexOf(k), j = i + dir; if (j < 0 || j >= o.length) return; [o[i], o[j]] = [o[j], o[i]]; setCfg({ order: o }); };
-  const dropOn = (target) => { if (!drag || drag === target) return; const o = cfg.order.filter(k => k !== drag); o.splice(o.indexOf(target), 0, drag); setCfg({ order: o }); setDrag(null); };
+  const move = (k, dir) => { const vis = shown, i = vis.indexOf(k), nb = vis[i + dir]; if (!nb) return; const o = [...cfg.order], a1 = o.indexOf(k), b1 = o.indexOf(nb); [o[a1], o[b1]] = [o[b1], o[a1]]; setCfg({ order: o }); };
+  const [over, setOver] = useState(null);
+  const dropOn = (target, from) => { const k = from || drag; if (!k || k === target) return; const o = cfg.order.filter(x => x !== k), ti = o.indexOf(target);
+    const fromI = cfg.order.indexOf(k), toI = cfg.order.indexOf(target); o.splice(fromI < toI ? ti + 1 : ti, 0, k); setCfg({ order: o }); };
+  // v8.5: drag by the card's title bar with the mouse, trackpad or a finger (the browser's own drag-and-drop didn't work in Safari)
+  const startDrag = (k, e) => {
+    if (!edit || e.button > 0 || (e.target.closest && e.target.closest('button'))) return;
+    e.preventDefault(); setDrag(k); setOver(null); let tgt = null;
+    let sc = e.currentTarget; while (sc && sc !== document.body) { const st = getComputedStyle(sc); if (/(auto|scroll)/.test(st.overflowY) && sc.scrollHeight > sc.clientHeight) break; sc = sc.parentElement; }
+    if (!sc || sc === document.body) sc = window;
+    const mv = (ev) => { const el = document.elementFromPoint(ev.clientX, ev.clientY); const w = el && el.closest && el.closest('[data-widget]'); tgt = w ? w.getAttribute('data-widget') : null; setOver(tgt && tgt !== k ? tgt : null);
+      if (ev.clientY < 80) sc.scrollBy(0, -24); else if (ev.clientY > window.innerHeight - 80) sc.scrollBy(0, 24); };
+    const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
+      if (tgt && tgt !== k) dropOn(tgt, k); setDrag(null); setOver(null); };
+    window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+  };
+  const toTop = (k) => { setCfg({ order: [k, ...cfg.order.filter(x => x !== k)] }); };
   const span = (k) => { const s = cfg.size[k] || WIDGETS[k].size; return s === 'l' ? 'md:col-span-2 xl:col-span-12' : s === 'm' ? 'xl:col-span-6' : 'xl:col-span-4'; };
   const body = (k) => {
     switch (k) {
@@ -652,10 +688,18 @@ export default function Dashboard({ d, a }) {
             </div>))}</div>
         </div>
       )}
+      {!d.crewMode && (() => { const pri = (d.awaiting || []).filter(it => PRIORITY.includes(it.kind)); if (!pri.length) return null;
+        return <div className="rounded-xl border-2 border-amber-400 bg-amber-50 p-3 sm:p-4 shadow-sm" data-crp-priority="1">
+          <div className="flex items-center gap-2 mb-1"><i className="fa-solid fa-bell text-amber-600 animate-pulse"></i><h3 className="font-bold text-amber-950 text-sm sm:text-base flex-1">Needs your sign-off · {pri.length}</h3></div>
+          <div className="divide-y divide-amber-200">{pri.map((it, i) => (
+            <div key={i} className="flex items-center gap-3 py-2" data-priority={it.kind} data-await={it.kind}><i className={`fa-solid ${it.icon || 'fa-circle-exclamation'} ${it.color || 'text-amber-600'} w-5 text-center`}></i>
+              <div className="flex-1 min-w-0"><div className="text-sm font-semibold text-slate-900 truncate">{it.label}</div>{it.sub && <div className="text-xs text-slate-600 truncate">{it.sub}</div>}</div>
+              {it.act && <Btn kind="primary" onClick={it.act} data-priority-go="1" data-await-act="1">{it.cta || 'Review'}</Btn>}</div>))}</div>
+        </div>; })()}
       {edit && (
         <div className="rounded-xl border border-dashed border-violet-300 bg-violet-50/60 p-3 text-sm" data-dash-tray="1">
           <div className="text-violet-900 font-semibold mb-1.5">Customise</div>
-          <p className="text-xs text-violet-800 mb-2">Drag cards (or use the arrows) to reorder, pick S / M / L for width, hide what you don't use. Saved on this device.</p>
+          <p className="text-xs text-violet-800 mb-2">Drag a card by its title bar (or use the arrows) to reorder, pick S / M / L for width, hide what you don't use. Saved on this device.</p>
           {hidden.length > 0 ? <div className="flex flex-wrap gap-1.5">{hidden.map(k => <button type="button" key={k} data-dash-add={k} onClick={() => setCfg({ hidden: { ...cfg.hidden, [k]: false } })} className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-violet-200 text-xs text-violet-800 hover:bg-violet-100"><i className="fa-solid fa-plus"></i>{WIDGETS[k].title}</button>)}</div>
             : <div className="text-xs text-violet-700">All widgets are on the dashboard.</div>}
           <button type="button" onClick={() => { try { localStorage.removeItem(LS_KEY); } catch (e) {} setCfgState(DEFAULTS); }} className="mt-2 text-xs text-slate-500 underline">Reset layout</button>
@@ -665,14 +709,14 @@ export default function Dashboard({ d, a }) {
         {shown.map((k, idx) => {
           const W = WIDGETS[k];
           return (
-            <section key={k} data-widget={k} className={`${span(k)} bg-white rounded-xl border ${drag === k ? 'border-violet-400 opacity-60' : 'border-slate-200'} shadow-sm overflow-hidden flex flex-col`}
-              draggable={edit} onDragStart={() => setDrag(k)} onDragEnd={() => setDrag(null)} onDragOver={e => { if (edit) e.preventDefault(); }} onDrop={() => dropOn(k)}>
-              <header className="flex items-center gap-2 px-4 py-2.5 border-b border-slate-100">
+            <section key={k} data-widget={k} className={`${span(k)} bg-white rounded-xl border ${drag === k ? 'border-violet-400 opacity-50' : over === k ? 'border-violet-500 ring-2 ring-violet-300' : 'border-slate-200'} shadow-sm overflow-hidden flex flex-col`}>
+              <header data-dash-handle={edit ? k : undefined} onPointerDown={e => startDrag(k, e)} style={edit ? { touchAction: 'none', cursor: drag === k ? 'grabbing' : 'grab' } : undefined} className={`flex items-center gap-2 px-4 py-2.5 border-b border-slate-100 ${edit ? 'select-none bg-violet-50/50' : ''}`}>
                 {edit && <i className="fa-solid fa-grip-vertical text-slate-300 cursor-grab"></i>}
                 <i className={`fa-solid ${W.icon} text-violet-600 text-sm`}></i>
                 <h3 className="font-semibold text-slate-800 text-sm flex-1 min-w-0 truncate">{W.title}</h3>
                 {!edit && hasSettings(k) && <button type="button" data-dash-gear={k} aria-label="Widget settings" onClick={() => setGear(gear === k ? null : k)} className={`w-7 h-7 rounded-full ${gear === k ? 'bg-violet-100 text-violet-700' : 'text-slate-400 hover:text-slate-700'}`}><i className="fa-solid fa-gear text-xs"></i></button>}
                 {edit && <div className="flex items-center gap-0.5">
+                  <button type="button" aria-label="Move to top" data-dash-top={k} disabled={idx === 0} onClick={() => toTop(k)} className="w-7 h-7 rounded text-slate-500 hover:bg-slate-100 disabled:opacity-30"><i className="fa-solid fa-angles-up text-xs"></i></button>
                   <button type="button" aria-label="Move up" disabled={idx === 0} onClick={() => move(k, -1)} className="w-7 h-7 rounded text-slate-500 hover:bg-slate-100 disabled:opacity-30"><i className="fa-solid fa-arrow-up text-xs"></i></button>
                   <button type="button" aria-label="Move down" disabled={idx === shown.length - 1} onClick={() => move(k, 1)} className="w-7 h-7 rounded text-slate-500 hover:bg-slate-100 disabled:opacity-30"><i className="fa-solid fa-arrow-down text-xs"></i></button>
                   {['s', 'm', 'l'].map(sz => <button type="button" key={sz} data-dash-size={k + ':' + sz} onClick={() => setCfg({ size: { ...cfg.size, [k]: sz } })} className={`w-6 h-6 rounded text-[10px] font-bold uppercase ${(cfg.size[k] || W.size) === sz ? 'bg-violet-600 text-white' : 'text-slate-500 hover:bg-slate-100'}`}>{sz}</button>)}

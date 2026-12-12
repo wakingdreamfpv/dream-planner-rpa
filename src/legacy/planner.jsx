@@ -204,7 +204,7 @@ import { mergePlans, applyChoices, samePlan, planDiffLabels, getBase, putBase, d
         const keFmtS = (s) => keFloor1(s * 3.6) + ' kph';
 
         // --- APP VERSION (written into every save and backup) ---
-        const APP_VERSION = '8.4';
+        const APP_VERSION = '8.5';
         // Today's date (or a given date) in the device's own time zone, as YYYY-MM-DD.
         // toISOString() is UTC, which gives yesterday's date before 10 am in Queensland.
         const localISODate = (d) => { const x = d ? new Date(d) : new Date(); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
@@ -11789,7 +11789,7 @@ View in the Database & Settings tab.`);
             // awaiting action
             const aw = [];
             if (isCrpCloud) aw.push(...cloudAwaiting());
-            if (awaitingInd > 0) aw.push({ icon: 'fa-id-card', color: 'text-violet-600', label: `${awaitingInd} pilot induction${awaitingInd === 1 ? '' : 's'} to review`, sub: 'Check, sign and certify', cta: 'Review', act: () => window.dispatchEvent(new Event('wd-open-account')) });
+            if (awaitingInd > 0) aw.push({ kind: 'induction', icon: 'fa-id-card', color: 'text-violet-600', label: `${awaitingInd} induction${awaitingInd === 1 ? '' : 's'} or spotter sign-off${awaitingInd === 1 ? '' : 's'} to review`, sub: 'Pilot inductions and EVLOS spotter training: check and certify', cta: 'Review', act: () => window.dispatchEvent(new Event('wd-open-crew')) });
             if (curStarted && curMissing > 0) aw.push({ icon: 'fa-asterisk', color: 'text-rose-500', label: `${curMissing} mandatory item${curMissing === 1 ? '' : 's'} left on “${cur.name}”`, cta: 'Fix', act: () => setActiveTab('preliminary') });
             drafts.forEach(x => { const u = x.plan ? uidOf(x.plan) : (x.cloudJob && x.cloudJob.plan_uid); x.otherReoc = !!otherReocOf(u); });
             drafts.forEach(x => { if (x.approved && x.rpName && !x.rpSigned) aw.push({ icon: 'fa-signature', color: 'text-sky-600', label: `RPIC signature pending: ${x.name}`, sub: x.rpName, act: () => openDashJob(x) }); });
@@ -11843,7 +11843,7 @@ View in the Database & Settings tab.`);
               company: isFree ? ((overview.operatorProfile || {}).name || '') : isCrewRole ? (((crewCloud || {}).company || {}).name || '') : ((db.companyProfile || {}).name || ''),
               current: { started: curStarted, name: String(overview.operationName || '').trim() },
               jobLoc: jl ? { ...jl, label: (String(overview.operationName || '').trim() || 'Current job') + ' site' } : null,
-              nextJob: upcoming[0] || null, drafts, completed, todo, pilots, fleet: fleetRows, compliance: comp, awaiting: aw, batteries, monthly,
+              nextJob: upcoming[0] || null, upcoming, drafts, completed, todo, pilots, fleet: fleetRows, compliance: comp, awaiting: aw, batteries, monthly,
               personal: { flights: db.personalFlights || [], fleet: Object.keys(db.fleet || {}).filter(k => k && !(db.fleet[k] || {}).sample && !(db.fleet[k] || {}).suggested),
                 packs: db.rpaBatteries || {}, allPacks: [...new Set([...(db.batteries || []), ...Object.values(db.rpaBatteries || {}).flat()])], pilot: auth.name || (db.companyProfile || {}).crpName || '' },
               setup: { items: setupItems, done: setupItems.filter(i => i.done).length, total: setupItems.length },

@@ -1,5 +1,15 @@
 # Planner changelog
 
+## v8.5 — Home page: dragging fixed, Current jobs, sign-offs up top
+
+- **Edit dashboard: dragging works now.** Drag a card by its title bar with the mouse, trackpad or a finger. The card you're over lights up, and the page scrolls when you drag near the top or bottom. There's also a **Move to top** button (⇈) beside the arrows, and the arrows now skip hidden cards.
+- **Current jobs** (was Next job): upcoming jobs first, soonest first, then the drafts and approved plans you edited most recently, for a quick way back in.
+- **Needs your sign-off** banner at the top of Home (CRP): pilot inductions and EVLOS spotter training to certify, observer sign-ons to countersign, RPIC signatures and completed crew logs. It's hard to miss, and its buttons go straight to the review.
+- **Compliance cards are smaller:** Compliance to-do is half width and shows the 5 most pressing items (urgent first), and Awaiting action shows 4. "Show all" opens the rest. Both sit lower down the page, after Current jobs.
+- Home switches to the new layout once. Cards you'd hidden stay hidden. "Reset layout" in Edit dashboard gives the default.
+
+**Supabase steps:** nothing to do.
+
 ## v8.4 — Live sync: every device on the same version
 
 - **Draft plans save themselves** to your account a few seconds after each change while you're online. A green **Live · synced** chip in the top bar shows it. Offline, it says **Offline: saved here** and catches up when you're back online. Approved plans stay locked as before (use Amend to change them).
