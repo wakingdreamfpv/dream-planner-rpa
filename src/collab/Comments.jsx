@@ -237,7 +237,8 @@ export function SharePanel({ jobId, jobTitle, views, makeSnapshot, onClose }) {
       const url = linkUrl(data.token); let qr = '';
       try { const q = qrcode(0, 'L'); q.addData(url, 'Byte'); q.make(); qr = q.createSvgTag({ cellSize: 3, margin: 2, scalable: true }); } catch (e) { qr = ''; }
       setMade({ url, qr, label: f.label, email: f.email, audience: f.audience });
-      if (f.email) { try { await sb.functions.invoke('notify', { body: { event: 'plan_link', email: f.email, link: url, title: jobTitle, audience: f.audience, name: f.label } }); } catch (e) { /* the link still works */ } }
+      if (f.email) { try { await sb.functions.invoke('notify', { body: { event: 'plan_link', email: f.email, link: url, title: jobTitle, audience: f.audience, name: f.label } });
+        window.dispatchEvent(new CustomEvent('wd-job-event', { detail: { job_id: jobId, kind: 'email', text: `Emailed a ${f.audience === 'client' ? 'client' : 'live'} link to the plan to ${f.label ? f.label + ' (' + f.email + ')' : f.email}` } })); } catch (e) { /* the link still works */ } }
       load();
     } catch (e) { setErr('Not shared: ' + ((e && e.message) || e)); }
     setBusy(false);

@@ -1,5 +1,18 @@
 # Planner changelog
 
+## v8.6 — Job history
+
+- New **Job history** panel at the bottom of each job page (Preliminary, JSA & Risk, Authorisation, Flight Log). Click it to open.
+- **Changes:** each save lists what changed (e.g. "Changed Operation details › location, JSA › airspace class"). One line per person per 30 minutes, so live auto-saves don't flood it.
+- **Emails sent:** asking crew to fill in the post-flight log (who and your note), asking the RPIC to sign, plans emailed for signing (with when they opened the link and signed), job packs (automatic and "send now", with who they went to), and plan links shared by email.
+- **Signatures & approval:** CRP and RPIC signatures (in the planner or by email), crew sign-ons to the job, approval, amendments (with the reason) and signatures removed.
+- **Crew log:** flights logged by crew, post-flight answers, and "log complete".
+- Filters: Everything / Emails sent / Signatures & approval / Changes. Newest first.
+- It's kept in the plan (so it goes with the job to your other devices) and in your account (so things done by crew or on another device show too). Entries can't be edited or deleted.
+- Only things from v8.6 on are recorded, except what the account already knew (emails for signing, job packs, crew sign-ons and logs), which shows for older jobs too.
+
+**Supabase steps:** SQL Editor › New query › paste `supabase/migrations/0021_job_events.sql` (first line says v8.6) › Run. No edge functions.
+
 ## v8.5 — Home page: dragging fixed, Current jobs, sign-offs up top
 
 - **Edit dashboard: dragging works now.** Drag a card by its title bar with the mouse, trackpad or a finger. The card you're over lights up, and the page scrolls when you drag near the top or bottom. There's also a **Move to top** button (⇈) beside the arrows, and the arrows now skip hidden cards.

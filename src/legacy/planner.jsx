@@ -204,7 +204,7 @@ import { mergePlans, applyChoices, samePlan, planDiffLabels, getBase, putBase, d
         const keFmtS = (s) => keFloor1(s * 3.6) + ' kph';
 
         // --- APP VERSION (written into every save and backup) ---
-        const APP_VERSION = '8.5';
+        const APP_VERSION = '8.6';
         // Today's date (or a given date) in the device's own time zone, as YYYY-MM-DD.
         // toISOString() is UTC, which gives yesterday's date before 10 am in Queensland.
         const localISODate = (d) => { const x = d ? new Date(d) : new Date(); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
@@ -2058,7 +2058,8 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
             setBusy('Sending…'); setMsg('');
             if (!row) { setBusy('Making the PDF…'); await onMake(); }
             try { const r = await wdSb().functions.invoke('job-pack', { body: { event: 'now', job_id: jobId } }); const d = (r && r.data) || {};
-              setMsg(d.ok === false || r.error ? 'Not sent: ' + (d.error || (r.error && r.error.message) || 'unknown error') : `Sent to ${d.sent || 0} ${d.sent === 1 ? 'person' : 'people'}.`); }
+              setMsg(d.ok === false || r.error ? 'Not sent: ' + (d.error || (r.error && r.error.message) || 'unknown error') : `Sent to ${d.sent || 0} ${d.sent === 1 ? 'person' : 'people'}.`);
+              if (!(d.ok === false || r.error) && d.sent) window.dispatchEvent(new CustomEvent('wd-job-event', { detail: { job_id: jobId, kind: 'email', text: `Job pack (PDF + summary) emailed now to ${d.sent} ${d.sent === 1 ? 'person' : 'people'}` } })); }
             catch (e) { setMsg('Not sent: ' + ((e && e.message) || e)); }
             setBusy(''); load(); };
           return (
@@ -4747,6 +4748,8 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
           const [activeTab, setActiveTab] = useState(() => (typeof window !== 'undefined' && window.__WD_START_TAB) || 'home'); // v7.0: opens on the Home dashboard
           const planLoadingRef = React.useRef(false); // true while a saved plan is being restored
           const amendmentsRef = React.useRef([]);      // amendment history of the plan in the form
+          const historyRef = React.useRef([]);         // v8.6: job history (changes, emails, signatures) of the plan in the form
+          const [historyTick, setHistoryTick] = useState(0);
           const generatePDFRef = React.useRef(null);
           React.useEffect(() => {
             const onKey = (e) => {
@@ -6601,6 +6604,105 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
 
 
 
+          // ── v8.6: job history ────────────────────────────────────────────────────────────────────────────────────
+          // Kept in the plan (plan.history, so it travels with the job and syncs) and, for jobs in the account, in job_events
+          // (so emails and signatures made on any device, or by crew, are listed too). Edits are grouped: one line per person
+          // per 30 minutes, listing what changed.
+          const histWho = () => String((auth && auth.state === 'in' && auth.name) || ((db.companyProfile || {}).crpName) || 'This device').trim();
+          const histId = () => 'h' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+          const histPrevCopy = (p) => { const u = (p.overview || {}).uid; let best = null;
+            ['draftPlans', 'savedPlans'].forEach(k => (db[k] || []).forEach(x => { if (((x.overview || {}).uid && (x.overview || {}).uid === u) || (!u && x.id === p.id)) { if (!best || Date.parse(x.savedAt || 0) > Date.parse(best.savedAt || 0)) best = x; } })); return best; };
+          const historyOnSave = (p) => {
+            const h = [...(historyRef.current || [])], who = histWho(), now = new Date().toISOString(), prev = histPrevCopy(p);
+            if (!prev) { if (!h.some(e => e.kind === 'created')) h.push({ id: histId(), at: now, kind: 'created', who, text: 'Job created' }); }
+            else {
+              const strip = (x) => { const o = { ...x }; delete o.history; delete o.appVersion; return o; };
+              const labels = planDiffLabels(strip(prev), strip(p)).filter(l => !/^(Job history|amendments|history)/i.test(l));
+              if (labels.length) {
+                let li = -1; for (let i = h.length - 1; i >= 0; i--) if (h[i].kind === 'edit') { li = i; break; }
+                const last = li >= 0 ? h[li] : null;
+                if (last && last.who === who && Date.now() - Date.parse(last.at) < 30 * 60000) {
+                  const all = [...new Set([...(last.sections || []), ...labels])]; h[li] = { ...last, at: now, sections: all, text: 'Changed ' + all.slice(0, 10).join(', ') + (all.length > 10 ? ` and ${all.length - 10} more` : '') };
+                } else h.push({ id: histId(), at: now, kind: 'edit', who, sections: labels, text: 'Changed ' + labels.slice(0, 10).join(', ') + (labels.length > 10 ? ` and ${labels.length - 10} more` : '') });
+              }
+            }
+            const out = h.slice(-400); historyRef.current = out; setHistoryTick(t => t + 1); return out;
+          };
+          // an event (email, signature, approval…): added to the open plan, to its saved copy, and to the account
+          const logJobEvent = (ev) => {
+            const uid = ev.uid || (ev.job_id ? ((window.wdCloudJobs || []).find(j => j.id === ev.job_id) || {}).plan_uid : null) || overview.uid;
+            if (!uid) return; const e = { id: ev.id || histId(), at: ev.at || new Date().toISOString(), kind: ev.kind || 'other', who: ev.who || histWho(), text: String(ev.text || '').slice(0, 400) };
+            if (uid === overview.uid) { historyRef.current = [...(historyRef.current || []), e].slice(-400); setHistoryTick(t => t + 1); }
+            setDb(prev => { const next = { ...prev }; let hit = false;
+              ['draftPlans', 'savedPlans', 'completedFlights'].forEach(k => { if (!(prev[k] || []).some(x => (x.overview || {}).uid === uid)) return; hit = true;
+                next[k] = prev[k].map(x => (x.overview || {}).uid === uid && !(x.history || []).some(y => y.id === e.id) ? { ...x, history: [...(x.history || []), e].slice(-400) } : x); });
+              return hit ? next : prev; });
+            const jid = ev.job_id || ((window.wdCloudJobs || []).find(j => j.plan_uid === uid) || {}).id || (cloudJob && cloudJob.uid === uid ? cloudJob.id : null);
+            const sb = wdSb(); if (sb && jid && signedIn) { try { sb.from('job_events').insert({ id: e.id, job_id: jid, kind: e.kind, text: e.text, who: e.who, at: e.at }).then(() => {}, () => {}); } catch (x) { /* older database */ } }
+          };
+          const logJobEventRef = useRef(logJobEvent); logJobEventRef.current = logJobEvent;
+          useEffect(() => { const h = (e) => logJobEventRef.current(e.detail || {}); window.addEventListener('wd-job-event', h); return () => window.removeEventListener('wd-job-event', h); }, []);
+          // the Job history panel at the bottom of the job pages: changes, emails / notifications, signatures
+          const [histOpen, setHistOpen] = useState(false), [histFilter, setHistFilter] = useState('all'), [histCloud, setHistCloud] = useState({ uid: null, items: [], loading: false });
+          const histJobId = () => (window.wdCloudJobs || []).find(j => j.plan_uid === overview.uid) ? (window.wdCloudJobs || []).find(j => j.plan_uid === overview.uid).id : (cloudJob && cloudJob.uid === overview.uid ? cloudJob.id : null);
+          const loadHistCloud = async () => {
+            const jid = histJobId(), sb = wdSb(); if (!jid || !sb || !signedIn) { setHistCloud({ uid: overview.uid, items: [], loading: false }); return; }
+            setHistCloud(h => ({ ...h, uid: overview.uid, loading: true })); const items = [];
+            const q = async (fn) => { try { const r = await fn(); return (r && !r.error && r.data) || []; } catch (e) { return []; } };
+            const [ev, sr, jp, js, jf] = await Promise.all([
+              q(() => sb.from('job_events').select('*').eq('job_id', jid)),
+              q(() => sb.from('sign_requests').select('id,role,name,email,created_at,emailed_at,opened_at,signed_at,revoked').eq('job_id', jid)),
+              q(() => sb.from('job_packs').select('*').eq('job_id', jid)),
+              q(() => sb.from('job_signatures').select('id,name,role,kind,via,signed_at').eq('job_id', jid)),
+              q(() => sb.from('job_flights').select('id,created_at,flight,person_id,people(full_name)').eq('job_id', jid))]);
+            ev.forEach(e => items.push({ id: e.id, at: e.at, kind: e.kind, who: e.who, text: e.text }));
+            const RL = { crp: 'CRP', rpic: 'RPIC', observer: 'EVLOS observer' };
+            sr.forEach(r => { const who = `${r.name || r.email} (${RL[r.role] || r.role})`;
+              if (r.emailed_at) items.push({ id: 'sr-e-' + r.id, at: r.emailed_at, kind: 'email', who: '', text: `Emailed the plan (PDF + one-click sign link) to ${who}${r.email ? ' · ' + r.email : ''}` });
+              if (r.opened_at) items.push({ id: 'sr-o-' + r.id, at: r.opened_at, kind: 'email', who: r.name || '', text: `${r.name || 'They'} opened the signing link` });
+              if (r.signed_at) items.push({ id: 'sr-s-' + r.id, at: r.signed_at, kind: 'signature', who: r.name || '', text: `${who} signed by email` }); });
+            jp.forEach(p => { if (p.sent_at) items.push({ id: 'jp-' + (p.sent_key || '') + p.sent_at, at: p.sent_at, kind: 'email', who: '', text: `Job pack (PDF + summary) emailed to ${Array.isArray(p.sent_to) ? p.sent_to.length + ' crew' + (p.sent_to.length ? ': ' + p.sent_to.map(x => (x && (x.name || x.email)) || x).join(', ') : '') : 'the crew'}` }); });
+            js.forEach(x => items.push({ id: 'js-' + x.id, at: x.signed_at, kind: 'signature', who: x.name, text: `${x.name} signed ${x.kind === 'brief' ? 'on to the job (briefed, fit for duty)' : 'the post-flight declaration'} as ${RL[x.role] || x.role}${x.via && x.via !== 'login' ? ' · ' + x.via : ''}` }));
+            const byP = {}; jf.forEach(f => { const k = (f.flight || {}).kind, who = (f.people && f.people.full_name) || 'Crew';
+              if (k === 'log_complete') items.push({ id: 'jf-' + f.id, at: f.created_at, kind: 'log', who, text: `${who} marked their flight log complete` });
+              else if (k === 'rpic_signature') items.push({ id: 'jf-' + f.id, at: f.created_at, kind: 'signature', who, text: `${who} signed as RPIC (own login)` });
+              else if (k === 'post_flight') items.push({ id: 'jf-' + f.id, at: f.created_at, kind: 'log', who, text: `${who} filled in the post-flight questions` });
+              else if (!k) { const d = (f.created_at || '').slice(0, 10), key = who + d; if (!byP[key]) { byP[key] = { id: 'jf-' + f.id, at: f.created_at, kind: 'log', who, n: 0 }; items.push(byP[key]); } byP[key].n++; byP[key].text = `${who} logged ${byP[key].n} flight${byP[key].n === 1 ? '' : 's'}`; } });
+            setHistCloud({ uid: overview.uid, items, loading: false });
+          };
+          const JobHistoryPanel = () => {
+            if (!overview.uid) return null;
+            const local = historyRef.current || [], cloud = histCloud.uid === overview.uid ? histCloud.items : [];
+            const seen = new Set(), all = [...cloud, ...local].filter(e => e && e.at && !seen.has(e.id) && seen.add(e.id)).sort((x, y) => Date.parse(y.at) - Date.parse(x.at));
+            const cat = (e) => e.kind === 'email' ? 'email' : e.kind === 'signature' ? 'sign' : e.kind === 'edit' || e.kind === 'created' ? 'edit' : 'other';
+            const ICON = { email: ['fa-envelope', 'text-sky-600'], signature: ['fa-signature', 'text-emerald-600'], approval: ['fa-circle-check', 'text-emerald-600'], amendment: ['fa-pen-to-square', 'text-amber-600'], edit: ['fa-pen', 'text-slate-400'], created: ['fa-plus', 'text-violet-500'], log: ['fa-clipboard-list', 'text-violet-600'], other: ['fa-circle-info', 'text-slate-400'] };
+            const shown = all.filter(e => histFilter === 'all' || cat(e) === histFilter || (histFilter === 'sign' && (e.kind === 'approval' || e.kind === 'amendment')));
+            const n = { email: all.filter(e => cat(e) === 'email').length, sign: all.filter(e => cat(e) === 'sign' || e.kind === 'approval' || e.kind === 'amendment').length, edit: all.filter(e => cat(e) === 'edit').length };
+            const fmt = (t) => new Date(t).toLocaleString('en-AU', { day: 'numeric', month: 'short', year: '2-digit', hour: 'numeric', minute: '2-digit' });
+            return (
+              <div className="print:hidden mt-6 bg-white rounded-xl border border-slate-200 shadow-sm" data-job-history="1">
+                <button type="button" data-allow-locked="1" data-job-history-toggle="1" onClick={() => setHistOpen(v => !v)} className="w-full flex items-center gap-3 px-4 py-3 text-left">
+                  <i className="fa-solid fa-clock-rotate-left text-violet-600"></i>
+                  <span className="font-bold text-slate-800 flex-1">Job history <span className="font-normal text-slate-500 text-sm">· changes, emails sent, signatures</span></span>
+                  {histOpen ? null : <span className="text-xs text-slate-500">{local.length ? local.length + ' entr' + (local.length === 1 ? 'y' : 'ies') + ' here' : ''}</span>}
+                  <i className={`fa-solid fa-chevron-${histOpen ? 'up' : 'down'} text-slate-400`}></i></button>
+                {histOpen && <div className="px-4 pb-4">
+                  <div className="flex flex-wrap items-center gap-1.5 mb-2">
+                    {[['all', 'Everything'], ['email', `Emails sent · ${n.email}`], ['sign', `Signatures & approval · ${n.sign}`], ['edit', `Changes · ${n.edit}`]].map(([k, l]) =>
+                      <button type="button" key={k} data-allow-locked="1" data-job-history-filter={k} onClick={() => setHistFilter(k)} className={`text-xs px-2.5 py-1 rounded-full border ${histFilter === k ? 'bg-violet-600 border-violet-600 text-white' : 'border-slate-300 text-slate-600'}`}>{l}</button>)}
+                    {histCloud.loading && <span className="text-xs text-slate-400 ml-1">Loading from your account…</span>}
+                    <button type="button" data-allow-locked="1" onClick={loadHistCloud} className="ml-auto text-xs text-violet-700 underline">Refresh</button>
+                  </div>
+                  {shown.length ? <ol className="divide-y divide-slate-100" data-job-history-list="1">{shown.map(e => { const ic = ICON[e.kind] || ICON.other; return (
+                    <li key={e.id} className="flex gap-3 py-2 text-sm" data-job-history-item={e.kind}>
+                      <i className={`fa-solid ${ic[0]} ${ic[1]} w-4 text-center mt-0.5`}></i>
+                      <div className="flex-1 min-w-0"><div className="text-slate-800 break-words">{e.text}</div>
+                        <div className="text-[11px] text-slate-500">{fmt(e.at)}{e.who ? ' · ' + e.who : ''}</div></div></li>); })}</ol>
+                    : <p className="text-sm text-slate-500 py-2">{all.length ? 'Nothing of this kind yet.' : 'Nothing recorded yet. Saves, emails to crew and signatures are listed here from v8.6 on.'}</p>}
+                  {!histJobId() && <p className="text-[11px] text-slate-400 mt-2">Emails and crew signatures show once the job is in your account.</p>}
+                </div>}
+              </div>);
+          };
           const handleSaveApprovedPlan = async (opts) => {
             opts = (opts && !opts.nativeEvent && !opts.target) ? opts : {};
             if (!approval.flightAuthApproved && !opts.keepList) { // v7.69 keepList: re-saving a job that's already in Saved approved plans
@@ -6614,6 +6716,7 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
               savedAt: new Date().toISOString(), status: 'approved',
               ...buildPlanSnapshot(ov),
             };
+            plan.history = historyOnSave(plan);
             const newDb = { ...db,
               savedPlans: [plan, ...(isFree ? [] : (db.savedPlans || []).filter(p => !sameJob(p, plan)))],
               draftPlans: isFree ? [] : (db.draftPlans || []).filter(p => !sameJob(p, plan)) };
@@ -6689,6 +6792,7 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
             setHeatExclZones(clone(plan.heatExclZones) || []);
             setHeatStrokes(clone(plan.heatStrokes) || []);
             amendmentsRef.current = clone(plan.amendments) || [];
+            historyRef.current = clone(plan.history) || []; setHistoryTick(t => t + 1);
             if (!opts.keepTab) setActiveTab('preliminary'); // v8.4: a live update keeps you where you are
 
             // Put the map back over the saved layout, then re-project every pin from its GPS
@@ -6830,6 +6934,21 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
           const isPrelimChecked = (id) => prelimAns(id) === 'yes';
           const [jsa, setJsa] = useState(getInitialJsa());
           const [approval, setApproval] = useState(getInitialApproval());
+          // v8.6 job history (these need overview / approval, declared above)
+          useEffect(() => { if (histOpen) loadHistCloud(); }, [histOpen, overview.uid]); // eslint-disable-line
+          // signatures, approval and amendments are noticed as they happen (not when a plan is opened)
+          const apWatch = useRef({ uid: null, ap: null });
+          useEffect(() => {
+            const prev = apWatch.current, uid = overview.uid || null; apWatch.current = { uid, ap: approval };
+            if (!uid || prev.uid !== uid || !prev.ap || Date.now() < (quietUntilRef.current || 0)) return;
+            const a = approval || {}, b = prev.ap || {};
+            if (a.crpSigned && !b.crpSigned) logJobEventRef.current({ kind: 'signature', text: `CRP signed${a.crpName ? ': ' + a.crpName : ''}` });
+            if (a.rpSigned && !b.rpSigned) logJobEventRef.current({ kind: 'signature', text: `RPIC signed${a.rpName ? ': ' + a.rpName : ''}${a.rpRemote ? ' (by email / their own login)' : ''}` });
+            if (a.flightAuthApproved && !b.flightAuthApproved) logJobEventRef.current({ kind: 'approval', text: 'Flight authorised (plan approved)' });
+            if (!a.flightAuthApproved && b.flightAuthApproved) logJobEventRef.current({ kind: 'amendment', text: 'Approval withdrawn: plan amended' + (((a.amendLog || []).slice(-1)[0] || {}).reason ? ' (' + (a.amendLog || []).slice(-1)[0].reason + ')' : '') });
+            if (b.crpSigned && !a.crpSigned && a.flightAuthApproved === b.flightAuthApproved) logJobEventRef.current({ kind: 'signature', text: 'CRP signature removed' });
+            if (b.rpSigned && !a.rpSigned && a.flightAuthApproved === b.flightAuthApproved) logJobEventRef.current({ kind: 'signature', text: 'RPIC signature removed' });
+          }, [approval]); // eslint-disable-line
           const [log, setLog] = useState(getInitialLog());
 
           const [newClientDetails, setNewClientDetails] = useState({ email: '', phone: '' });
@@ -8428,6 +8547,7 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
               heatExclZones:   safeClone(heatExclZones),
               heatStrokes:     safeClone(heatStrokes),
               amendments:      safeClone(amendmentsRef.current || []),
+              history:         safeClone(historyRef.current || []),
             };
           };
 
@@ -8689,6 +8809,7 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
               savedAt: new Date().toISOString(), status: 'draft',
               ...buildPlanSnapshot(ov),
             };
+            draft.history = historyOnSave(draft);
             if (opts.approvalPatch) draft.approval = { ...(draft.approval || {}), ...opts.approvalPatch };
             const newDb = isFree
               ? { ...db, draftPlans: [draft], savedPlans: (db.savedPlans || []).filter(p => p.id === draft.id) } // v6.8: free keeps one job
@@ -10368,7 +10489,7 @@ View in the Database & Settings tab.`);
                   setLog(getInitialLog());
                   setRisks([{ id: Date.now(), hazard: '', existingControls: '', initL: '3', initC: 'C', additionalControls: '', resL: '1', resC: 'D' }]);
                   clearMap();
-                  setHeatStrokes([]); setHeatExclZones([]); amendmentsRef.current = [];
+                  setHeatStrokes([]); setHeatExclZones([]); amendmentsRef.current = []; historyRef.current = []; setHistoryTick(t => t + 1);
                   // v6.0: these used to carry over from the previous job (OONP set-up, KE/ballistic, attachments)
                   setOonp(getInitialOonp()); setOonpMode(false); setSiteAttachments([]); setOpsMap(null); setOpsViewImages({});
                   setBallistic({ enabled: false, height: 5.0, speed: 5.0 });
@@ -16821,6 +16942,7 @@ View in the Database & Settings tab.`);
                       </div>{/* end print:hidden screen log wrapper */}
                     </div>
                   </div>
+                  {['preliminary', 'jsa', 'approval', 'log'].includes(activeTab) && JobHistoryPanel()}
                   {activeTab === 'compliance' && isCrewRole && !isFree && (
                     <div data-crew-compliance="1" className="print:hidden bg-white rounded-xl shadow-sm border border-slate-200 p-6 text-sm text-slate-700 space-y-2">
                       <h2 className="text-lg font-semibold text-slate-800"><i className="fa-solid fa-calendar-check text-teal-600 mr-2"></i>Compliance calendar</h2>

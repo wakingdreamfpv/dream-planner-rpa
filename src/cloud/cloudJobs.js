@@ -109,6 +109,7 @@ export function useCloudJobs(sb, me) {
         if (data && data.reason) { emit('wd-rpic-request-result', { ok: false, reason: data.reason, name: data.name || d.name, email: data.email }); return; }
         if (error || (data && data.error)) throw new Error((data && data.error) || error.message);
         emit('wd-rpic-request-result', { ok: true, sent: (data && data.sent) || 0, name: data && data.name, email: data && data.email, message: data && data.message });
+        if (data && data.sent) emit('wd-job-event', { uid: d.uid, job_id: r.jobId, kind: 'email', text: `Emailed ${(data && data.name) || d.name || 'the RPIC'}${data && data.email ? ' (' + data.email + ')' : ''} to log in and sign as RPIC` });
         refreshInbox();
       } catch (err) { emit('wd-rpic-request-result', { ok: false, error: String((err && err.message) || err) }); }
     };
@@ -171,6 +172,7 @@ export function useCloudJobs(sb, me) {
         const { data, error: fe } = await sb.functions.invoke('notify', { body: { event: 'log_request', job_id: job.id, emails: d.emails || [], note: d.note || '' } });
         if (fe || (data && data.error)) throw new Error((data && data.error) || fe.message);
         emit('wd-request-log-result', { ok: true, sent: (data && data.sent) || 0, skipped: (data && data.skipped) || [], message: data && data.message });
+        if (data && data.sent) emit('wd-job-event', { uid: d.uid, job_id: job.id, kind: 'email', text: `Asked ${data.sent} crew to fill in the post-flight log${(d.emails || []).length ? ': ' + d.emails.join(', ') : ''}${d.note ? ' · note: ' + d.note : ''}` });
       } catch (err) { emit('wd-request-log-result', { ok: false, error: String((err && err.message) || err) }); }
     };
     window.addEventListener('wd-request-log', onRequestLog);

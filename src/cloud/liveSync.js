@@ -21,7 +21,7 @@ export const comparable = (p) => {
 export const samePlan = (a, b) => eq(comparable(a), comparable(b));
 
 const SECTION = { overview: 'Operation details', jsa: 'JSA', risks: 'Risk register', oonp: 'OONP section', oonpMode: 'OONP on/off', oonpSections: 'OONP sections',
-  mapData: 'Site map', approval: 'Authorisation', keData: 'Kinetic energy', extraKe: 'Extra KE charts', ballistic: 'Ballistic / splash area', opsMap: 'Advanced ops map',
+  mapData: 'Site map', approval: 'Authorisation', keData: 'Kinetic energy', extraKe: 'Extra KE charts', ballistic: 'Ballistic / splash area', opsMap: 'Advanced ops map', history: 'Job history',
   checklist: 'Preliminary checklist', checklistNotes: 'Preliminary checklist notes', log: 'Flight log', heatExclZones: 'Heatmap exclusions', amendments: 'Amendments', opsViewImages: 'Ops map pictures' };
 const words = (k) => String(k).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ').toLowerCase();
 const itemName = (it, i) => (it && (it.hazard || it.label || it.name || it.title || it.description)) ? String(it.hazard || it.label || it.name || it.title || it.description).slice(0, 40) : 'item ' + (i + 1);
@@ -103,8 +103,14 @@ function removeAt(o, path) { const par = walk(o, path), k = path[path.length - 1
   if (Array.isArray(par)) { const i = par.findIndex(x => x && String(x.id) === String(k)); if (i >= 0) par.splice(i, 1); } else delete par[k]; }
 
 // Plain summary of what differs between two versions (section › field), for notes and the old-signature pop-up
+// blank values ('' / null / [] / {}) count as nothing, so a field the form fills in empty isn't "a change"
+const prune = (v) => {
+  if (Array.isArray(v)) { const o = v.map(prune).filter(x => x !== undefined); return o.length ? o : undefined; }
+  if (isObj(v)) { const o = {}; Object.keys(v).forEach(k => { const x = prune(v[k]); if (x !== undefined) o[k] = x; }); return Object.keys(o).length ? o : undefined; }
+  return v === '' || v === null || v === undefined ? undefined : v;
+};
 export function planDiffLabels(a, b) {
-  const r = mergePlans(null, a || {}, b || {});
+  const r = mergePlans(null, prune(a) || {}, prune(b) || {});
   const tops = []; r.clashes.forEach(c => { const l = pathLabel(c.path.slice(0, 2)); if (!tops.includes(l)) tops.push(l); });
   return tops;
 }
