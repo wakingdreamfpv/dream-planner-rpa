@@ -49,6 +49,21 @@ function rpaKey(rpa){return rpa.replace(/[^a-z0-9]/gi,'_');}
 function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
 function ra(rpa){return rpa.replace(/'/g,"\\'");}
 
+// v8.7: heights in feet or metres. The log always keeps feet (maxFt / minFt); only what's typed and shown changes.
+const FT_PER_M=3.28084;
+let htUnit='ft'; try{if(localStorage.getItem('wd_height_unit')==='m')htUnit='m';}catch(e){}
+function ftToShown(v){const r=String(v==null?'':v).trim();return htUnit==='ft'||r===''||isNaN(Number(r))?r:String(Math.round(Number(r)/FT_PER_M*10)/10);}
+function shownToFt(v){const r=String(v==null?'':v).trim();return htUnit==='ft'||r===''||isNaN(Number(r))?r:String(Math.round(Number(r)*FT_PER_M*10)/10);}
+function setHtUnit(u){htUnit=u;try{localStorage.setItem('wd_height_unit',u);}catch(e){}Object.keys(state.rpaLogs).forEach(renderFlights);}
+function unitToggleHtml(){
+  const b=(u,t)=>'<button type="button" data-height-unit-btn="'+u+'" aria-pressed="'+(htUnit===u)+'" onclick="setHtUnit(\''+u+'\')" style="padding:6px 14px;border:none;cursor:pointer;font-size:12px;font-weight:700;background:'+(htUnit===u?'#2563eb':'#fff')+';color:'+(htUnit===u?'#fff':'#64748b')+'">'+t+'</button>';
+  return '<div role="group" aria-label="Height units" style="display:inline-flex;border:1px solid #cbd5e1;border-radius:8px;overflow:hidden;margin-bottom:8px">'+b('ft','Feet')+b('m','Metres')+'</div>';
+}
+// the unit that isn't selected, in grey under the box
+function otherTxt(ft){const r=String(ft==null?'':ft).trim();if(r===''||isNaN(Number(r)))return '&nbsp;';return htUnit==='ft'?String(Math.round(Number(r)/FT_PER_M*10)/10)+' m':r+' ft';}
+function otherHtml(id,ft){return '<div id="'+id+'" data-height-other="1" style="font-size:11px;color:#94a3b8;text-align:center;margin-top:2px;white-space:nowrap">'+otherTxt(ft)+'</div>';}
+function peakTxt(peakFt){return ftToShown(peakFt)+htUnit;}
+
 function renderFlights(rpa){
   const key=rpaKey(rpa),container=document.getElementById('flights-'+key);
   if(!container)return;
@@ -62,18 +77,17 @@ function renderFlights(rpa){
       const maxV=parseFloat(seg.maxFt)||0,hasMax=seg.maxFt!=='',over=hasMax&&maxV>400;
       const badgeId='bd-'+key+'-'+fl.id+'-'+seg.id;
       const badge=hasMax?(over?'<span class="badge-over">&#9888; &gt;400ft</span>':'<span class="badge-ok">&#10003; &#8804;400ft</span>'):'<span style="color:#cbd5e1">&#8212;</span>';
-      const minCell=seg.useRange?'<input type="number" class="seg-ht-input" value="'+esc(seg.minFt)+'" placeholder="&#8212;" min="0" step="10" oninput="updateSeg(\''+ra(rpa)+'\','+fl.id+','+seg.id+',\'minFt\',this.value)" style="background:#eff6ff;border-color:#93c5fd;color:#1d4ed8">'
+      const minCell=seg.useRange?'<input type="number" class="seg-ht-input" value="'+esc(ftToShown(seg.minFt))+'" placeholder="&#8212;" min="0" step="'+(htUnit==='m'?5:10)+'" oninput="updateSeg(\''+ra(rpa)+'\','+fl.id+','+seg.id+',\'minFt\',shownToFt(this.value))" style="background:#eff6ff;border-color:#93c5fd;color:#1d4ed8">'+otherHtml('on-'+key+'-'+fl.id+'-'+seg.id,seg.minFt)
         :'<span style="color:#cbd5e1;display:block;text-align:center">&#8212;</span>';
       const removeBtn=segs.length>1?'<button class="remove-seg-btn" onclick="removeSeg(\''+ra(rpa)+'\','+fl.id+','+seg.id+')">&#215;</button>':'';
       return '<tr><td><input class="seg-name-input" type="text" value="'+esc(seg.name)+'" oninput="updateSeg(\''+ra(rpa)+'\','+fl.id+','+seg.id+',\'name\',this.value)"></td>'
-        +'<td style="text-align:center"><input type="number" id="mx-'+key+'-'+fl.id+'-'+seg.id+'" class="seg-ht-input'+(over?' over':'')+'" value="'+esc(seg.maxFt)+'" placeholder="&#8212;" min="0" step="10" oninput="updateSeg(\''+ra(rpa)+'\','+fl.id+','+seg.id+',\'maxFt\',this.value)"></td>'
+        +'<td style="text-align:center"><input type="number" id="mx-'+key+'-'+fl.id+'-'+seg.id+'" class="seg-ht-input'+(over?' over':'')+'" value="'+esc(ftToShown(seg.maxFt))+'" placeholder="&#8212;" min="0" step="'+(htUnit==='m'?5:10)+'" oninput="updateSeg(\''+ra(rpa)+'\','+fl.id+','+seg.id+',\'maxFt\',shownToFt(this.value))">'+otherHtml('ox-'+key+'-'+fl.id+'-'+seg.id,seg.maxFt)+'</td>'
         +'<td style="text-align:center"><button class="seg-range-btn '+(seg.useRange?'on':'off')+'" onclick="updateSeg(\''+ra(rpa)+'\','+fl.id+','+seg.id+',\'useRange\','+((!seg.useRange))+')"><div class="seg-range-knob"></div></button></td>'
         +'<td style="text-align:center">'+minCell+'</td><td style="text-align:center" id="'+badgeId+'">'+badge+'</td><td>'+removeBtn+'</td></tr>';
     }).join('');
     const peakBar='<div id="pk-'+key+'-'+fl.id+'">'+peakBarHtml(peakFt)+'</div>';
-    const _unusedPeak=peakFt>0?'<div class="peak-bar '+(over400?'over':'ok')+'">'+(over400?'&#9888;':'&#10003;')+' Peak: '+peakFt+'ft AGL ('+(peakFt/3.281).toFixed(0)+'m) &#8212; '+(over400?'Exceeds 400ft AGL':'Within 400ft AGL')+'</div>':'';
-    const heightsPanel=showH?'<div class="heights-panel"><table class="heights-table"><thead><tr><th style="text-align:left">Segment</th><th>Max (ft)</th><th>Range</th><th>Min (ft)</th><th>&#8804;400ft</th><th></th></tr></thead><tbody>'+segsHtml+'</tbody></table><div style="margin-top:8px;display:flex;gap:12px"><button class="add-seg-btn" onclick="addSeg(\''+ra(rpa)+'\','+fl.id+')">+ Add segment</button><button class="add-seg-btn" style="color:#94a3b8" onclick="resetSegs(\''+ra(rpa)+'\','+fl.id+')">Reset defaults</button></div>'+peakBar+'</div>':'';
-    const heightLabel=showH?'&#9660; Height Profile'+(peakFt>0?' &middot; Peak '+peakFt+'ft':''):'&#9654; Height Profile'+(peakFt>0?' &middot; Peak '+peakFt+'ft'+(over400?' &#9888;':' &#10003;'):' &#8212; tap to enter');
+    const heightsPanel=showH?'<div class="heights-panel">'+unitToggleHtml()+'<table class="heights-table"><thead><tr><th style="text-align:left">Segment</th><th>Max ('+htUnit+')</th><th>Range</th><th>Min ('+htUnit+')</th><th>&#8804;400ft</th><th></th></tr></thead><tbody>'+segsHtml+'</tbody></table><div style="margin-top:8px;display:flex;gap:12px"><button class="add-seg-btn" onclick="addSeg(\''+ra(rpa)+'\','+fl.id+')">+ Add segment</button><button class="add-seg-btn" style="color:#94a3b8" onclick="resetSegs(\''+ra(rpa)+'\','+fl.id+')">Reset defaults</button></div>'+peakBar+'</div>':'';
+    const heightLabel=showH?'&#9660; Height Profile'+(peakFt>0?' &middot; Peak '+peakTxt(peakFt):''):'&#9654; Height Profile'+(peakFt>0?' &middot; Peak '+peakTxt(peakFt)+(over400?' &#9888;':' &#10003;'):' &#8212; tap to enter');
     const removeFlightBtn=flights.length>1?'<button onclick="removeFlight(\''+ra(rpa)+'\','+fl.id+')" style="color:#94a3b8;background:none;border:none;cursor:pointer;font-size:16px;line-height:1">&#215;</button>':'';
     return '<div class="flight-row">'
       +'<div class="flight-row-header"><span style="color:#94a3b8;font-weight:800">Flight '+(idx+1)+'</span>'
@@ -90,7 +104,7 @@ function renderFlights(rpa){
 
 function peakBarHtml(peakFt){
   const over400=peakFt>400;
-  return peakFt>0?'<div class="peak-bar '+(over400?'over':'ok')+'">'+(over400?'&#9888;':'&#10003;')+' Peak: '+peakFt+'ft AGL ('+(peakFt/3.281).toFixed(0)+'m) &#8212; '+(over400?'Exceeds 400ft AGL':'Within 400ft AGL')+'</div>':'';
+  return peakFt>0?'<div class="peak-bar '+(over400?'over':'ok')+'">'+(over400?'&#9888;':'&#10003;')+' Peak: '+(htUnit==='m'?peakTxt(peakFt)+' AGL ('+Math.round(peakFt)+'ft)':peakFt+'ft AGL ('+(peakFt/3.281).toFixed(0)+'m)')+' &#8212; '+(over400?'Exceeds 400ft AGL':'Within 400ft AGL')+'</div>':'';
 }
 // Typing only updates the bits that depend on the value — the inputs themselves are never rebuilt,
 // so focus and scroll position stay put.
@@ -103,10 +117,12 @@ function refreshFlightMeta(rpa,f){
     if(bd)bd.innerHTML=hasMax?(over?'<span class="badge-over">&#9888; &gt;400ft</span>':'<span class="badge-ok">&#10003; &#8804;400ft</span>'):'<span style="color:#cbd5e1">&#8212;</span>';
     const mx=document.getElementById('mx-'+key+'-'+f.id+'-'+seg.id);
     if(mx)mx.classList.toggle('over',over);
+    const ox=document.getElementById('ox-'+key+'-'+f.id+'-'+seg.id);if(ox)ox.innerHTML=otherTxt(seg.maxFt);
+    const on=document.getElementById('on-'+key+'-'+f.id+'-'+seg.id);if(on)on.innerHTML=otherTxt(seg.minFt);
   });
   const pk=document.getElementById('pk-'+key+'-'+f.id);if(pk)pk.innerHTML=peakBarHtml(peakFt);
   const ht=document.getElementById('ht-'+key+'-'+f.id);
-  if(ht)ht.innerHTML='&#128208; '+(f.showHeights?'&#9660; Height Profile'+(peakFt>0?' &middot; Peak '+peakFt+'ft':''):'&#9654; Height Profile'+(peakFt>0?' &middot; Peak '+peakFt+'ft'+(over400?' &#9888;':' &#10003;'):' &#8212; tap to enter'));
+  if(ht)ht.innerHTML='&#128208; '+(f.showHeights?'&#9660; Height Profile'+(peakFt>0?' &middot; Peak '+peakTxt(peakFt):''):'&#9654; Height Profile'+(peakFt>0?' &middot; Peak '+peakTxt(peakFt)+(over400?' &#9888;':' &#10003;'):' &#8212; tap to enter'));
   updateStatus();
 }
 
