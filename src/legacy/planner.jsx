@@ -204,7 +204,7 @@ import { mergePlans, applyChoices, samePlan, planDiffLabels, getBase, putBase, d
         const keFmtS = (s) => keFloor1(s * 3.6) + ' kph';
 
         // --- APP VERSION (written into every save and backup) ---
-        const APP_VERSION = '8.6';
+        const APP_VERSION = '8.7';
         // Today's date (or a given date) in the device's own time zone, as YYYY-MM-DD.
         // toISOString() is UTC, which gives yesterday's date before 10 am in Queensland.
         const localISODate = (d) => { const x = d ? new Date(d) : new Date(); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
@@ -635,6 +635,11 @@ import { mergePlans, applyChoices, samePlan, planDiffLabels, getBase, putBase, d
   .add-seg-btn:hover { text-decoration: underline; }
   .remove-seg-btn { background: none; border: none; cursor: pointer; color: #cbd5e1; font-size: 14px; padding: 0 4px; }
   .remove-seg-btn:hover { color: #f87171; }
+/* v8.7: room for the number on a phone */
+input.seg-ht-input{width:58px;padding:8px 2px;text-align:center;-moz-appearance:textfield;appearance:textfield}
+input.seg-ht-input::-webkit-inner-spin-button,input.seg-ht-input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.heights-table input.seg-name-input{padding:6px 2px;font-size:12px}
+.heights-table td{padding-left:2px;padding-right:2px}
 </style>
 </head>
 <body>
@@ -4160,7 +4165,55 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
           return { out, warn };
         }
 
+        // v8.7: type and read segment heights in feet or metres. Only the display changes: flights keep maxFt / minFt in feet
+        // (the MOS §10.05 logger keeps metres). The choice is remembered on this device; until one is made each logger keeps its own default.
+        const FT_PER_M = 3.28084;
+        const HT_UNIT_KEY = 'wd_height_unit';
+        const readHtUnit = () => { try { const u = localStorage.getItem(HT_UNIT_KEY); return u === 'ft' || u === 'm' ? u : ''; } catch (e) { return ''; } };
+        function useHeightUnit(dflt) {
+          const [u, setU] = React.useState(() => readHtUnit() || dflt);
+          React.useEffect(() => {
+            const on = (e) => setU(e.detail);
+            window.addEventListener('wd-height-unit', on);
+            return () => window.removeEventListener('wd-height-unit', on);
+          }, []);
+          const pick = (next) => {
+            try { localStorage.setItem(HT_UNIT_KEY, next); } catch (e) {}
+            window.dispatchEvent(new CustomEvent('wd-height-unit', { detail: next }));
+          };
+          return [u, pick];
+        }
+        // '' stays ''; same unit passes through untouched
+        const convHeight = (v, from, to, dp = 1) => {
+          const raw = String(v == null ? '' : v).trim();
+          if (from === to || raw === '' || isNaN(Number(raw))) return raw;
+          const x = from === 'ft' ? Number(raw) / FT_PER_M : Number(raw) * FT_PER_M, k = Math.pow(10, dp);
+          return String(Math.round(x * k) / k);
+        };
+        function HeightUnitToggle({ unit, onPick }) {
+          return (
+            <div className="inline-flex rounded-md border border-slate-300 overflow-hidden" role="group" aria-label="Height units" data-height-unit={unit}>
+              {[['ft', 'Feet'], ['m', 'Metres']].map(([u, label]) => (
+                <button key={u} type="button" aria-pressed={unit === u} data-height-unit-btn={u} onClick={() => onPick(u)}
+                  className={`px-2 py-0.5 text-[10px] font-bold ${unit === u ? 'bg-blue-600 text-white' : 'bg-white text-slate-500 hover:text-blue-700'}`}>{label}</button>
+              ))}
+            </div>
+          );
+        }
+        // Shows the stored height in the chosen unit. While typing, the box keeps exactly what was typed.
+        function HeightInput({ value, base, unit, onValue, ...rest }) {
+          const [draft, setDraft] = React.useState(null); // { text, unit, stored }
+          const live = draft && draft.unit === unit && draft.stored === String(value == null ? '' : value);
+          const other = unit === 'ft' ? 'm' : 'ft', oRaw = convHeight(value, base, other), otherV = oRaw === '' || isNaN(Number(oRaw)) ? '' : String(Math.round(Number(oRaw) * 10) / 10);
+          const box = <input type="number" min="0" placeholder="—" {...rest} value={live ? draft.text : convHeight(value, base, unit)}
+            onChange={(e) => { const stored = convHeight(e.target.value, unit, base, base === 'm' ? 2 : 1); setDraft({ text: e.target.value, unit, stored }); onValue(stored); }}
+            onBlur={() => setDraft(null)} />;
+          // the unit that isn't selected, in grey
+          return <span className="inline-flex items-center gap-1.5">{box}<span data-height-other={other} className="w-12 text-left text-[11px] font-mono text-slate-400 whitespace-nowrap">{otherV === '' ? '' : otherV + ' ' + other}</span></span>;
+        }
+
         function FlightEntryLogger({ rpa, flights: initFlights, rpaBattOpts, allBatts, onChange, fleetKg, limitCtx, rpaCells }) {
+          const [htUnit, setHtUnit] = useHeightUnit('ft');
           const mkFlight = () => ({ id: Date.now()+Math.random(), label:'', duration:'', batteries:'', showHeights:false, segments:DEFAULT_FLIGHT_SEGS() });
           const [flights, setFlights] = React.useState(() =>
             initFlights && initFlights.length > 0
@@ -4445,7 +4498,7 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
                         <input type="text" value={fl.label} onChange={e=>updFlight(fl.id,'label',e.target.value)}
                           placeholder="Label e.g. Morning run, Battery A"
                           className="flex-1 min-w-0 text-xs bg-transparent border-0 border-b border-slate-300 focus:outline-none focus:border-blue-400 text-slate-600 pb-0.5"/>
-                        {peakFt>0 && <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full flex-shrink-0 ${over400?'bg-red-100 text-red-700':'bg-emerald-100 text-emerald-700'}`}>{over400?'⚠':' ✓'} Peak {peakFt}ft</span>}
+                        {peakFt>0 && <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full flex-shrink-0 ${over400?'bg-red-100 text-red-700':'bg-emerald-100 text-emerald-700'}`}>{over400?'⚠':' ✓'} Peak {convHeight(peakFt,'ft',htUnit)}{htUnit}</span>}
                         <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded flex-shrink-0 ${fl.telemetry?'bg-cyan-600 text-white':'bg-slate-200 text-slate-500'}`} title={fl.telemetry?'Logged from radio telemetry':'Entered manually'}>{fl.telemetry?'AUTO':'MANUAL'}</span>
                       </div>
                       <div className="flex items-center gap-2 flex-shrink-0">
@@ -4535,7 +4588,8 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
                         {peakFt>0 && <span className="text-[10px] text-slate-400 font-normal">· {(fl.segments||[]).length} segments</span>}
                       </button>
                       {fl.showHeights && (
-                        <div className="flex items-center gap-3">
+                        <div className="flex items-center gap-3 flex-wrap justify-end">
+                          <HeightUnitToggle unit={htUnit} onPick={setHtUnit} />
                           <button onClick={()=>addSeg(fl.id)} className="text-[10px] text-blue-600 hover:text-blue-800 font-semibold flex items-center gap-1">
                             <i className="fa-solid fa-plus text-[9px]"></i> Add Segment
                           </button>
@@ -4550,9 +4604,9 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
                           <thead>
                             <tr className="border-b border-slate-200">
                               <th className="text-left text-[10px] font-bold text-slate-400 pb-2 uppercase tracking-wider">Segment</th>
-                              <th className="text-center text-[10px] font-bold text-slate-400 pb-2 uppercase tracking-wider w-28">Max Height (ft)</th>
+                              <th className="text-center text-[10px] font-bold text-slate-400 pb-2 uppercase tracking-wider w-40">Max Height ({htUnit})</th>
                               <th className="text-center text-[10px] font-bold text-slate-400 pb-2 uppercase tracking-wider w-10">Range</th>
-                              <th className="text-center text-[10px] font-bold text-slate-400 pb-2 uppercase tracking-wider w-28">Min Height (ft)</th>
+                              <th className="text-center text-[10px] font-bold text-slate-400 pb-2 uppercase tracking-wider w-40">Min Height ({htUnit})</th>
                               <th className="text-center text-[10px] font-bold text-slate-400 pb-2 uppercase tracking-wider w-16">≤400ft</th>
                               <th className="pb-2 w-6"></th>
                             </tr>
@@ -4569,8 +4623,8 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
                                       className="w-full bg-transparent border-0 border-b border-slate-200 focus:outline-none focus:border-blue-400 text-xs font-medium text-slate-700 pb-0.5"/>
                                   </td>
                                   <td className="py-2 px-2 text-center">
-                                    <input type="number" value={seg.maxFt} onChange={e=>updSeg(fl.id,seg.id,'maxFt',e.target.value)}
-                                      placeholder="—" min="0" step="10"
+                                    <HeightInput value={seg.maxFt} base="ft" unit={htUnit} onValue={v=>updSeg(fl.id,seg.id,'maxFt',v)}
+                                      step={htUnit==='m'?5:10}
                                       className={`w-20 text-center font-bold font-mono border rounded py-1 text-xs focus:outline-none focus:ring-1 focus:ring-blue-400 ${over?'border-red-300 bg-red-50 text-red-700':'border-slate-200 bg-white text-slate-700'}`}/>
                                   </td>
                                   <td className="py-2 text-center">
@@ -4581,8 +4635,8 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
                                   </td>
                                   <td className="py-2 px-2 text-center">
                                     {seg.useRange ? (
-                                      <input type="number" value={seg.minFt} onChange={e=>updSeg(fl.id,seg.id,'minFt',e.target.value)}
-                                        placeholder="—" min="0" step="10"
+                                      <HeightInput value={seg.minFt} base="ft" unit={htUnit} onValue={v=>updSeg(fl.id,seg.id,'minFt',v)}
+                                        step={htUnit==='m'?5:10}
                                         className="w-20 text-center font-mono border border-blue-200 bg-blue-50 rounded py-1 text-xs focus:outline-none focus:ring-1 focus:ring-blue-400 text-blue-700"/>
                                     ) : <span className="text-slate-300 text-xs">—</span>}
                                   </td>
@@ -4603,7 +4657,7 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
                         {peakFt>0 && (
                           <div className={`mt-2 flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold ${over400?'bg-red-50 border border-red-200 text-red-700':'bg-emerald-50 border border-emerald-200 text-emerald-700'}`}>
                             <i className={`fa-solid ${over400?'fa-triangle-exclamation':'fa-check-circle'}`}></i>
-                            Peak: {peakFt}ft AGL ({(peakFt/3.281).toFixed(0)}m) — {over400?'⚠ Exceeds 400ft AGL':'Within 400ft AGL limit'}
+                            Peak: {htUnit==='m' ? `${convHeight(peakFt,'ft','m')}m AGL (${Math.round(peakFt)}ft)` : `${peakFt}ft AGL (${(peakFt/3.281).toFixed(0)}m)`} — {over400?'⚠ Exceeds 400ft AGL':'Within 400ft AGL limit'}
                           </div>
                         )}
                         <div className="hidden print:block mt-2 text-[8pt]">
@@ -4681,6 +4735,7 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
         function SegmentLogger({ rpa, rpaLog, onChange }) {
           const [segs, setSegs] = React.useState(() => rpaLog.segments && rpaLog.segments.length ? rpaLog.segments : DEFAULT_SEGS());
           const [step, setStep] = React.useState(rpaLog.heightStep || 10);
+          const [htUnit, setHtUnit] = useHeightUnit('m');
           const [dirty, setDirty] = React.useState(false);
 
           React.useEffect(() => {
@@ -4691,31 +4746,32 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
           }, [dirty]);
 
           const updSeg = (id, field, val) => { setSegs(prev => prev.map(s => s.id === id ? { ...s, [field]: val } : s)); setDirty(true); };
-          const stepH = (id, dir) => { setSegs(prev => prev.map(s => { if (s.id !== id) return s; const next = Math.max(0, (Number(s.height) || 0) + dir * step); return { ...s, height: String(next) }; })); setDirty(true); };
+          const stepH = (id, dir) => { setSegs(prev => prev.map(s => { if (s.id !== id) return s; const next = Math.max(0, (Number(convHeight(s.height, 'm', htUnit)) || 0) + dir * step); return { ...s, height: convHeight(next, htUnit, 'm', 2) }; })); setDirty(true); };
           const addRow = () => { setSegs(prev => [...prev, { id: Date.now(), name: 'New Segment', height: '' }]); setDirty(true); };
           const removeRow = (id) => { setSegs(prev => prev.length <= 1 ? prev : prev.filter(s => s.id !== id)); setDirty(true); };
-          const peak = Math.max(0, ...segs.map(s => Number(s.height) || 0));
+          const peak = Math.max(0, ...segs.map(s => Number(s.height) || 0)), peakOver = peak * FT_PER_M > 400.05;
 
           return (
             <div className="p-4 border-b border-slate-200 bg-slate-50">
               <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
                 <span className="text-xs font-bold text-slate-600 uppercase tracking-wider">MOS §10.05 — Flight Segments &amp; Heights</span>
                 <div className="flex items-center gap-3 text-xs">
-                  <label className="flex items-center gap-1.5 text-slate-500">Step: <select value={step} onChange={e => { setStep(Number(e.target.value)); setDirty(true); }} className="border border-slate-200 rounded px-2 py-0.5 bg-white font-mono text-xs focus:ring-blue-400 focus:border-blue-400">{SEG_STEPS.map(v => <option key={v} value={v}>{v}m</option>)}</select></label>
+                  <HeightUnitToggle unit={htUnit} onPick={setHtUnit} />
+                  <label className="flex items-center gap-1.5 text-slate-500">Step: <select value={step} onChange={e => { setStep(Number(e.target.value)); setDirty(true); }} className="border border-slate-200 rounded px-2 py-0.5 bg-white font-mono text-xs focus:ring-blue-400 focus:border-blue-400">{SEG_STEPS.map(v => <option key={v} value={v}>{v}{htUnit}</option>)}</select></label>
                   <button onClick={addRow} className="flex items-center gap-1 text-blue-600 hover:text-blue-800 font-semibold"><i className="fa-solid fa-plus text-[10px]"></i> Add Row</button>
                 </div>
               </div>
-              <table className="w-full text-sm border-collapse">
+              <table data-mos-segs="1" className="w-full text-sm border-collapse">
                 <thead><tr className="border-b-2 border-slate-200">
                   <th className="text-left text-xs font-bold text-slate-400 pb-2 w-6">#</th>
                   <th className="text-left text-xs font-bold text-slate-400 pb-2">Segment</th>
-                  <th className="text-center text-xs font-bold text-slate-400 pb-2 w-40">Max Height (m AGL)</th>
+                  <th className="text-center text-xs font-bold text-slate-400 pb-2 w-48">Max Height ({htUnit} AGL)</th>
                   <th className="text-center text-xs font-bold text-slate-400 pb-2 w-20">≤ 400ft?</th>
                   <th className="pb-2 w-6"></th>
                 </tr></thead>
                 <tbody>
                   {segs.map((seg, i) => {
-                    const h = Number(seg.height); const has = seg.height !== '' && !isNaN(h); const over = has && h > 120;
+                    const h = Number(seg.height); const has = seg.height !== '' && !isNaN(h); const over = has && h * FT_PER_M > 400.05;
                     return (
                       <tr key={seg.id} className="border-b border-slate-100 last:border-0">
                         <td className="py-2 pr-2 text-xs text-slate-400 font-mono align-middle">{i + 1}</td>
@@ -4723,7 +4779,7 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
                         <td className="py-2 px-2 align-middle">
                           <div className="flex items-center justify-center gap-1.5">
                             <button onClick={() => stepH(seg.id, -1)} className="w-7 h-7 rounded border border-slate-200 bg-white hover:bg-red-50 hover:text-red-600 text-slate-500 font-bold text-base flex items-center justify-center">−</button>
-                            <input type="number" value={seg.height} onChange={e => updSeg(seg.id, 'height', e.target.value)} placeholder="—" min="0" className={`w-16 text-center font-bold font-mono border rounded py-1 focus:outline-none focus:ring-1 focus:ring-blue-400 text-sm ${over ? 'border-red-300 bg-red-50 text-red-700' : 'border-slate-200 bg-white text-slate-700'}`} />
+                            <HeightInput value={seg.height} base="m" unit={htUnit} onValue={v => updSeg(seg.id, 'height', v)} className={`w-16 text-center font-bold font-mono border rounded py-1 focus:outline-none focus:ring-1 focus:ring-blue-400 text-sm ${over ? 'border-red-300 bg-red-50 text-red-700' : 'border-slate-200 bg-white text-slate-700'}`} />
                             <button onClick={() => stepH(seg.id, 1)} className="w-7 h-7 rounded border border-slate-200 bg-white hover:bg-emerald-50 hover:text-emerald-600 text-slate-500 font-bold text-base flex items-center justify-center">+</button>
                           </div>
                         </td>
@@ -4737,7 +4793,7 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
               {peak > 0 && (
                 <div className="mt-3 pt-3 border-t border-slate-200 flex items-center gap-2">
                   <span className="text-xs text-slate-500">Peak:</span>
-                  <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${peak > 120 ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'}`}>{peak}m AGL — {Math.round(peak * 3.281)}ft {peak > 120 ? '⚠ Exceeds 400ft' : '✓ Within limit'}</span>
+                  <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${peakOver ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'}`}>{htUnit === 'ft' ? `${convHeight(peak, 'm', 'ft')}ft AGL — ${convHeight(peak, 'm', 'm')}m` : `${peak}m AGL — ${Math.round(peak * FT_PER_M)}ft`} {peakOver ? '⚠ Exceeds 400ft' : '✓ Within limit'}</span>
                 </div>
               )}
             </div>
@@ -16571,15 +16627,15 @@ View in the Database & Settings tab.`);
                                     return peak > 0 ? (
                                       <div className="print-cell" style={{gridColumn:'span 2'}}>
                                         <div className="print-cell-label">Peak Height</div>
-                                        <div className="print-cell-value" style={{color: peak > 120 ? '#dc2626' : '#15803d', fontWeight: 700}}>
-                                          {peak}m AGL ({Math.round(peak * 3.281)}ft) {peak > 120 ? '⚠ EXCEEDS 400ft' : '✓ Within limits'}
+                                        <div className="print-cell-value" style={{color: peak * FT_PER_M > 400.05 ? '#dc2626' : '#15803d', fontWeight: 700}}>
+                                          {peak}m AGL ({Math.round(peak * FT_PER_M)}ft) {peak * FT_PER_M > 400.05 ? '⚠ EXCEEDS 400ft' : '✓ Within limits'}
                                         </div>
                                       </div>
                                     ) : null;
                                   })()}
                                 </div>
 
-                                {segments.length > 0 && currentLog.fpvEnabled && (
+                                {segments.length > 0 && rpaLog.fpvEnabled && (
                                   <table style={{width:'100%', borderCollapse:'collapse', marginBottom:'8pt', fontSize:'7.5pt'}}>
                                     <thead>
                                       <tr style={{background:'#1e3a5f', color:'white'}}>
@@ -16594,7 +16650,7 @@ View in the Database & Settings tab.`);
                                       {segments.map((seg, i) => {
                                         const h = parseFloat(seg.height);
                                         const hasVal = !isNaN(h) && seg.height !== '';
-                                        const over = hasVal && h > 120;
+                                        const over = hasVal && h * FT_PER_M > 400.05;
                                         return (
                                           <tr key={seg.id} style={{background: i % 2 === 0 ? 'white' : '#f8fafc'}}>
                                             <td style={{padding:'3pt 5pt', border:'1px solid #cbd5e1', textAlign:'center', color:'#64748b'}}>{i + 1}</td>
@@ -16603,7 +16659,7 @@ View in the Database & Settings tab.`);
                                               {hasVal ? `${h}m` : '—'}
                                             </td>
                                             <td style={{padding:'3pt 5pt', border:'1px solid #cbd5e1', textAlign:'center', fontFamily:'monospace', color:'#475569'}}>
-                                              {hasVal ? `${Math.round(h * 3.281)}ft` : '—'}
+                                              {hasVal ? `${Math.round(h * FT_PER_M)}ft` : '—'}
                                             </td>
                                             <td style={{padding:'3pt 5pt', border:'1px solid #cbd5e1', textAlign:'center'}}>
                                               {!hasVal ? '—' : over

@@ -1,5 +1,21 @@
 # Planner changelog
 
+## v8.7 — Flight heights in feet or metres
+
+- The manual height segments on the Flight Log have a **Feet / Metres** switch. Type in whichever you like. The other unit shows **in grey** beside each height.
+- It's in all three places heights are typed: each flight's **Flight Height Profile**, the **MOS §10.05 Segment Logger**, and the **crew form** sent to a phone.
+- Your choice is remembered on that device. Switching never changes a saved height, and the record and PDF still show feet as before.
+- **Fixed: typing a height in the MOS §10.05 Segment Logger crashed the page** ("App failed to load"). This was an old bug.
+- The MOS logger's "≤ 400ft?" check now uses 400 ft exactly. It used to flag anything over 120 m, which is 394 ft.
+- Phone crew form: the height boxes are wide enough to read the number.
+
+**Supabase steps:** nothing to do.
+
+### Technical notes (v8.7, for Claude Code)
+- `useHeightUnit` / `convHeight` / `HeightUnitToggle` / `HeightInput` in planner.jsx; `htUnit`, `ftToShown`, `shownToFt` in `src/crew/crewFormScript.js`. Device choice in localStorage `wd_height_unit`. Storage is unchanged: flights `maxFt` / `minFt` in feet (one decimal when typed in metres), MOS logger `height` in metres.
+- Crash: the print table used `currentLog`, which never existed; it's `rpaLog`.
+- Test: `tests/e2e/t_v87_height_units.py`.
+
 ## v8.6 — Job history
 
 - New **Job history** panel at the bottom of each job page (Preliminary, JSA & Risk, Authorisation, Flight Log). Click it to open.
