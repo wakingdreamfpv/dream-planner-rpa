@@ -2,6 +2,7 @@
 // the full planner on their own device until the paid launch on 10 January 2027. Their data lives only on that device
 // (its own space, 'beta'), nothing is shared and there's no account. Their details go to the CRP's Enquiries list.
 // When the beta ends they go back to the free planner, and can always download everything they made as a backup file.
+import { BackClose } from '../nav/backNav.js'; // v8.8
 import React, { useState } from 'react';
 import { getSupabase } from '../cloud/client.js';
 import { alertMike } from './Enquiries.jsx';
@@ -65,7 +66,7 @@ export const downloadBetaRecords = async () => {
 };
 
 const Shell = ({ title, kicker, onClose, children, testid }) => (
-  <div className="fixed inset-0 z-[4900] bg-slate-900/60 flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto print:hidden" data-testid={testid} onClick={(e) => { if (e.target === e.currentTarget && onClose) onClose(); }}>
+  <div className="fixed inset-0 z-[4900] bg-slate-900/60 flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto print:hidden" data-testid={testid} onClick={(e) => { if (e.target === e.currentTarget && onClose) onClose(); }}>{onClose && <BackClose onBack={onClose} />}
     <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden my-2 sm:my-6">
       <div className="px-5 py-4 text-white relative" style={{ background: 'linear-gradient(135deg,#1a0533 0%,#2d0a5e 60%,#4c1d95 100%)' }}>
         {onClose && <button type="button" onClick={onClose} data-beta-close="1" aria-label="Close" className="absolute z-10 top-2 right-2 w-11 h-11 flex items-center justify-center rounded-full text-white/80 hover:text-white hover:bg-white/10 text-xl"><i className="fa-solid fa-xmark"></i></button>}

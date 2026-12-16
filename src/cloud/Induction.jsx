@@ -1,5 +1,6 @@
 // Chunk 3 — pilot induction. Part 1: the pilot, on their own login. Part 2: the CRP reviews and certifies.
 // The database checks everything that matters (submit_induction / certify_induction); these screens guide people.
+import { BackClose } from '../nav/backNav.js'; // v8.8
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import SignaturePad, { SignatureView } from './SignaturePad.jsx';
 import { TLDR, APPROVALS, DECLARATION_TITLE, DECLARATION_ITEMS, CONFIDENTIALITY, CRP_CHECKS, CRP_CERTIFY } from './inductionText.js';
@@ -102,7 +103,7 @@ export function PilotInduction({ sb, me }) {
 function FullScreen({ title, onClose, children, testid }) {
   useEffect(() => { const k = (e) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [onClose]);
   return (
-    <div className="fixed inset-0 z-[5000] bg-slate-900/60 overflow-y-auto overscroll-contain print:hidden" data-testid={testid}>
+    <div className="fixed inset-0 z-[5000] bg-slate-900/60 overflow-y-auto overscroll-contain print:hidden" data-testid={testid}><BackClose onBack={onClose} />
       <div className="bg-white max-w-3xl mx-auto sm:my-6 sm:rounded-2xl shadow-2xl min-h-full sm:min-h-0">
         <div className="sticky top-0 z-10 bg-white/95 backdrop-blur flex items-center gap-3 px-4 sm:px-5 py-2 border-b border-slate-200 sm:rounded-t-2xl" style={{ paddingTop: 'max(0.5rem, env(safe-area-inset-top))' }}>
           <h2 className="font-bold text-slate-800 flex-1 min-w-0 truncate">{title}</h2>

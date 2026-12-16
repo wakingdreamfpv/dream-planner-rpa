@@ -1,6 +1,7 @@
 // v7.30: "Get it for your company". People using the free planner leave their details (EnquiryDialog); the CRP sees
 // them in Database & Settings › Enquiries (EnquiriesList). Stored in public.enquiries (migration 0013): visitors can only
 // add one through submit_enquiry(); only CRP accounts can read them or mark them contacted / closed. Nothing is deleted.
+import { BackClose } from '../nav/backNav.js'; // v8.8
 import React, { useEffect, useState } from 'react';
 import { getSupabase } from '../cloud/client.js';
 
@@ -49,7 +50,7 @@ export function EnquiryDialog({ open, source, onClose }) {
   };
   const inp = 'w-full px-3 py-2.5 border border-slate-300 rounded-lg text-base';
   return (
-    <div className="fixed inset-0 z-[4900] bg-slate-900/60 flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto print:hidden" data-testid="enquiry" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
+    <div className="fixed inset-0 z-[4900] bg-slate-900/60 flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto print:hidden" data-testid="enquiry" onClick={(e) => { if (e.target === e.currentTarget) close(); }}><BackClose onBack={close} />
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden my-2 sm:my-6">
         <div className="px-5 py-4 text-white relative" style={{ background: 'linear-gradient(135deg,#1a0533 0%,#2d0a5e 60%,#4c1d95 100%)' }}>
           <button type="button" onClick={close} data-enquiry-close="1" aria-label="Close" className="absolute z-10 top-2 right-2 w-11 h-11 flex items-center justify-center rounded-full text-white/80 hover:text-white hover:bg-white/10 text-xl"><i className="fa-solid fa-xmark"></i></button>

@@ -2,6 +2,7 @@
 // play it in sync with the telemetry (OSD readouts, GPS map, altitude/speed chart), and export one flight as a video
 // with the telemetry burned in. The video is never copied into the plan: we keep its name, size, start time and
 // sync offset, and (in Chrome / Edge) a file handle so it can be reopened from the same place on this computer.
+import { BackClose } from '../nav/backNav.js'; // v8.8
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 // ── Start time of a video ───────────────────────────────────────────────────────────────────────
@@ -264,7 +265,7 @@ export function FlightReplay({ file, video, flight, kg, title, sub, company, onC
   };
   const btn = 'px-2.5 py-1 rounded text-xs font-semibold';
   return (
-    <div className="fixed inset-0 z-[5200] bg-slate-950/95 overflow-y-auto text-white print:hidden" data-replay="1">
+    <div className="fixed inset-0 z-[5200] bg-slate-950/95 overflow-y-auto text-white print:hidden" data-replay="1"><BackClose onBack={onClose} />
       <div className="max-w-7xl mx-auto p-3 sm:p-5 space-y-3">
         <div className="flex items-center gap-3 flex-wrap">
           <div className="flex-1 min-w-0"><div className="text-xs uppercase tracking-widest text-violet-300 font-bold">Flight replay</div><div className="font-bold text-lg truncate">{title}</div><div className="text-xs text-slate-400 truncate">{sub} · {video.name}</div></div>
@@ -309,7 +310,7 @@ export function FlightReplay({ file, video, flight, kg, title, sub, company, onC
         )}
       </div>
       {exp && (
-        <div className="fixed inset-0 z-[5300] bg-black/70 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[5300] bg-black/70 flex items-center justify-center p-4"><BackClose onBack={() => { if (window.confirm('Stop exporting this video?')) cancelRef.current = true; }} />
           <div className="bg-slate-900 rounded-2xl p-6 w-full max-w-md space-y-3" data-replay-exporting="1">
             <div className="font-bold">Exporting the flight video…</div>
             <p className="text-sm text-slate-400">It records in real time ({mmss(vdur)}), so keep this tab open and in front until it finishes.</p>

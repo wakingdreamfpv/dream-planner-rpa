@@ -1,6 +1,7 @@
 // Chunk 4 (v7.7): EVLOS Class 1 observer sign-off.
 // Three ways in: a one-time QR / link on the observer's own phone (no login), on the CRP's device (works offline,
 // synced later), or a logged-in observer on the job (after reviewing the full plan). The CRP countersigns.
+import { BackClose } from '../nav/backNav.js'; // v8.8
 import { markerStyle as opsMarkerStyle, MARKER_ICONS as OPS_MARKER_ICONS, kindStyle as opsKindStyle, zoneTag as opsZoneTag, zoneBuffer as opsZoneBuffer } from '../opsmap/geo.js';
 import React, { useEffect, useMemo, useState } from 'react';
 import qrcode from 'qrcode-generator';
@@ -189,7 +190,7 @@ export function CrpPart({ crpName, onSubmit, busy, error }) {
 function Sheet({ title, sub, onClose, children, testid, z = 'z-[5100]' }) {
   useEffect(() => { const k = (e) => { if (e.key === 'Escape' && onClose) onClose(); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [onClose]);
   return (
-    <div className={`fixed inset-0 ${z} bg-slate-900/70 flex items-stretch sm:items-center justify-center sm:p-4 print:hidden`} data-testid={testid}>
+    <div className={`fixed inset-0 ${z} bg-slate-900/70 flex items-stretch sm:items-center justify-center sm:p-4 print:hidden`} data-testid={testid}>{onClose && <BackClose onBack={onClose} />}
       <div className="bg-white w-full sm:max-w-xl sm:rounded-2xl shadow-2xl flex flex-col max-h-[100dvh] sm:max-h-[94dvh]">
         <div className="px-5 py-3 border-b border-slate-200 flex items-center gap-3"><i className="fa-solid fa-binoculars text-violet-600"></i>
           <div className="flex-1 min-w-0"><div className="font-bold text-slate-800 truncate">{title}</div>{sub && <div className="text-xs text-slate-500 truncate">{sub}</div>}</div>

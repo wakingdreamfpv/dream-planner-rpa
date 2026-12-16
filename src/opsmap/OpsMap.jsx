@@ -2,6 +2,7 @@
 // buffers, clear-of-people areas, exclusion zones), flight paths with heights, points of interest with notes, and a
 // PDF / image floor plan laid over the satellite map (or used on its own indoors). Zone limits come from the drone's
 // kinetic energy at 15 J or 34 J and are saved per drone so they're ready next job.
+import { BackClose } from '../nav/backNav.js'; // v8.8
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   KINDS, POINT_KINDS, kindStyle, zoneKindLabel, pointKindLabel, markerStyle, MARKER_ICONS, CUSTOM_STYLES, SWATCHES, emptyOpsMap, makeProj, refOf, zoneTag, zoneBuffer, zoneArea, checkOps,
@@ -821,7 +822,7 @@ export default function OpsMap({ value, onChange, onClose, center, googleKey = '
 
   // ── start screen ──
   if (!doc) return (
-    <div className="fixed inset-0 z-[4800] bg-slate-900/70 flex items-center justify-center p-4" data-opsmap="start">
+    <div className="fixed inset-0 z-[4800] bg-slate-900/70 flex items-center justify-center p-4" data-opsmap="start"><BackClose onBack={onClose} />
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-xl p-6 space-y-4">
         <div className="flex items-start gap-3"><h3 className="text-lg font-bold flex-1">Advanced ops map</h3><button type="button" onClick={onClose} aria-label="Close" className="text-slate-500 text-xl px-2"><i className="fa-solid fa-xmark"></i></button></div>
         <p className="text-sm text-slate-600">Draw exclusion, over-people, near-people and clear zones with their own height and speed limits, plan flight paths with heights, mark take-off, emergency landing and cautions, and lay a venue PDF over the map.</p>
@@ -848,7 +849,7 @@ export default function OpsMap({ value, onChange, onClose, center, googleKey = '
   const zoneToolActive = (kind) => tool === 'zone' && zoneKind === kind;
 
   return (
-    <div className="fixed inset-0 z-[4800] bg-slate-100 flex flex-col" data-opsmap="editor" data-ops-mode={doc.mode}>
+    <div className="fixed inset-0 z-[4800] bg-slate-100 flex flex-col" data-opsmap="editor" data-ops-mode={doc.mode}><BackClose onBack={onClose} />
       <style>{`.wd-ops-tag{background:#fff;border:1px solid #0f172a33;border-radius:6px;font:600 11px/1.25 Inter,system-ui,sans-serif;color:#0f172a;padding:2px 6px;box-shadow:none;text-align:center}.wd-ops-tag:before{display:none}.wd-ops-plan .leaflet-container{background:#f8fafc;background-image:linear-gradient(#e2e8f0 1px,transparent 1px),linear-gradient(90deg,#e2e8f0 1px,transparent 1px);background-size:24px 24px}
       @media print{body *{visibility:hidden!important}[data-opsmap="editor"],[data-opsmap="editor"] *{visibility:visible!important}[data-opsmap="editor"]{position:absolute!important;inset:0!important}[data-ops-noprint]{display:none!important}}`}</style>
       <header className="flex flex-wrap items-center gap-2 px-3 py-2 text-white" style={{ background: '#1e0b45' }} data-ops-noprint="1">

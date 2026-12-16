@@ -1,5 +1,24 @@
 # Planner changelog
 
+## v8.8 — The browser's Back and Forward buttons work in the planner
+
+- **Back** now returns to the tab you were on before, instead of leaving the planner. **Forward** goes ahead again. The swipe-back gesture on a phone does the same.
+- It works for the main tabs, and for the tabs inside Crew, the crew Register and the Compliance Calendar. You land where you had scrolled to.
+- If a pop-up or full-screen panel is open (risk register, ops map, sign dialog, account, share link and so on), **Back closes it** and you stay on the same page. Where a panel asks "are you sure", it still asks. Otherwise it's the same as pressing Close.
+- **Back is not an undo.** It never removes what you typed in the plan, never saves or changes a job, and never swaps which job is open.
+- From the first screen, Back leaves the planner as before.
+- Links from emails still open the right place. Back from there doesn't go through the link again.
+- Works in the offline file too.
+
+**Supabase steps:** nothing to do.
+
+### Technical notes (v8.8, for Claude Code)
+- New `src/nav/backNav.js`: the only place that adds history entries. It compares the app (main tab, sub-tabs, number of open pop-ups) with `history.state.wdNav` and adds or drops entries. The address never changes.
+- `usePlace` (main tab, in planner.jsx), `useSubTab` (CrewList, Registers, ComplianceCalendar), and `<BackClose onBack={…} />` inside every pop-up. **Give any new pop-up a `<BackClose>`** with the same action as its Close button. "Changed in two places" has none on purpose: it needs an answer.
+- One entry per click or key press: automatic tab moves after it replace the entry, so email links add no extra step.
+- Clearing a `#link` must use `history.replaceState(history.state, …)`, not `null`. Sign-in details (`#access_token`) are also cleaned out of the entry before.
+- Test: `tests/e2e/t_v88_browser_back.py`.
+
 ## v8.7 — Flight heights in feet or metres
 
 - The manual height segments on the Flight Log have a **Feet / Metres** switch. Type in whichever you like. The other unit shows **in grey** beside each height.

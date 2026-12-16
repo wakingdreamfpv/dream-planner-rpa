@@ -1,4 +1,5 @@
 // v7.5.7: the CRP's view of one crew member — details, induction, certifications, logged time, access and the jobs they're on
+import { BackClose } from '../nav/backNav.js'; // v8.8
 import React, { useEffect, useState, useCallback } from 'react';
 import { StatusPill } from './Induction.jsx';
 
@@ -36,7 +37,7 @@ export default function CrewProfile({ sb, profile, onClose, onReview, login, onE
   const row = (k, v) => v ? <div className="flex gap-3 py-1 text-sm"><span className="w-32 shrink-0 text-slate-500">{k}</span><span className="text-slate-800 font-medium min-w-0 break-words">{v}</span></div> : null;
   const head = 'text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5';
   return (
-    <div className="fixed inset-0 z-[4900] bg-slate-900/60 flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto" data-testid="crew-profile" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className="fixed inset-0 z-[4900] bg-slate-900/60 flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto" data-testid="crew-profile" onClick={e => { if (e.target === e.currentTarget) onClose(); }}><BackClose onBack={onClose} />
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl my-2 overflow-hidden">
         <div className="px-5 py-4 text-white flex items-center gap-3" style={{ background: 'linear-gradient(135deg,#1a0533 0%,#2d0a5e 60%,#4c1d95 100%)' }}>
           <div className="flex-1 min-w-0">
