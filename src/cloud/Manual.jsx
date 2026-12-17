@@ -1,6 +1,7 @@
 // Protected Operations Manual (Chunk 6 core, v7.8): read-only viewer with a watermark, no download or print buttons,
 // and a page-by-page read log. Signed-in crew read it through a short-lived signed link (storage rules);
 // people with an observer link read it through the manual-link function.
+import { BackClose } from '../nav/backNav.js'; // v8.8
 import React, { useEffect, useRef, useState } from 'react';
 import { getSupabase } from './client.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
@@ -75,7 +76,7 @@ export function ManualViewer({ token, viewer, onClose }) {
   useEffect(() => { if (!pages) return; const el = box.current; track(); const iv = setInterval(track, 1000); el && el.addEventListener('scroll', track, { passive: true });
     return () => { clearInterval(iv); el && el.removeEventListener('scroll', track); }; }, [pages]); // eslint-disable-line
   return (
-    <div className="fixed inset-0 z-[5600] bg-slate-900/90 flex flex-col print:hidden select-none" data-testid="manual-viewer" onContextMenu={e => e.preventDefault()} style={{ WebkitUserSelect: 'none', WebkitTouchCallout: 'none' }}>
+    <div className="fixed inset-0 z-[5600] bg-slate-900/90 flex flex-col print:hidden select-none" data-testid="manual-viewer" onContextMenu={e => e.preventDefault()} style={{ WebkitUserSelect: 'none', WebkitTouchCallout: 'none' }}><BackClose onBack={onClose} />
       <div className="flex items-center gap-2 px-3 py-2 bg-slate-950 text-white">
         <i className="fa-solid fa-book text-violet-300"></i>
         <div className="flex-1 min-w-0 text-sm font-semibold truncate">Operations Manual{st.version ? ' · version ' + st.version : ''} <span className="text-xs font-normal text-slate-400">· read-only · confidential</span></div>

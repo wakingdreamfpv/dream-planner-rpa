@@ -5,6 +5,7 @@
 // (invite, review induction, countersign, send training link…), plus Edit and Reset password. "Waiting for you" at the
 // top, "Add a team member" walks through pilot or EVLOS spotter. Logins (role, reset, sign-in link, switch off) live in
 // each person's profile; the registers are the Register tab. The account panel no longer repeats the crew.
+import { BackClose, useSubTab } from '../nav/backNav.js'; // v8.8
 import React, { useEffect, useMemo, useState } from 'react';
 import CrewProfile from '../cloud/CrewProfile.jsx';
 import { CrpReview } from '../cloud/Induction.jsx';
@@ -116,6 +117,7 @@ const TONE = { ok: 'text-emerald-700', soon: 'text-amber-700', bad: 'text-rose-7
 export default function CrewList({ pilots = [], observers = [], assessors = [], cloud = null, currency = null, onSave, onRegisters, onObserverRegister,
   sb = null, me = null, crpName = '', register = null, spotterRegister = null, aliases = {} }) {
   const [flt, setFlt] = useState('all'), [q, setQ] = useState(''), [edit, setEdit] = useState(null), [msg, setMsg] = useState('');
+  useSubTab('crew', 'database', flt, setFlt); // v8.8
   const [ind, setInd] = useState({}), [obsRecs, setObsRecs] = useState([]), [reload, setReload] = useState(0), [patched, setPatched] = useState({});
   const [profile, setProfile] = useState(null), [review, setReview] = useState(null), [obsReview, setObsReview] = useState(null), [qr, setQr] = useState(null), [add, setAdd] = useState(null), [tidy, setTidy] = useState(false);
   const crew = useMemo(() => mergeCrew({ pilots, observers, assessors, records: (currency && currency.people) || [], logins: (cloud && cloud.people) || [], invites: (cloud && cloud.invites) || [] }),
@@ -377,7 +379,7 @@ export default function CrewList({ pilots = [], observers = [], assessors = [], 
           <div className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">EVLOS spotter training &amp; sign-offs</div>{spotterRegister}</div>}
       </>}
 
-      {trainedAsk && <div className="fixed inset-0 z-[4950] bg-slate-900/60 flex items-center justify-center p-3 print:hidden" data-crew-trained-ask="1" onMouseDown={e => { if (e.target === e.currentTarget) setTrainedAsk(null); }}>
+      {trainedAsk && <div className="fixed inset-0 z-[4950] bg-slate-900/60 flex items-center justify-center p-3 print:hidden" data-crew-trained-ask="1" onMouseDown={e => { if (e.target === e.currentTarget) setTrainedAsk(null); }}><BackClose onBack={() => setTrainedAsk(null)} />
         <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-5 space-y-3 text-sm text-slate-700">
           <h3 className="font-bold text-slate-900"><i className="fa-solid fa-certificate text-emerald-600 mr-2"></i>Record {trainedAsk.p.name} as trained</h3>
           <p>For a spotter you've already trained and certified yourself. It's recorded as an EVLOS spotter sign-off by you, current for 12 months from the date.</p>
@@ -386,7 +388,7 @@ export default function CrewList({ pilots = [], observers = [], assessors = [], 
           <div className="flex justify-end gap-2"><button type="button" onClick={() => setTrainedAsk(null)} className="px-3 py-2 rounded-lg border border-slate-300 text-sm">Cancel</button>
             <button type="button" data-crew-trained-go="1" disabled={trainedAsk.busy} onClick={recordTrained} className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-bold">{trainedAsk.busy ? 'Recording…' : 'Record sign-off'}</button></div>
         </div></div>}
-      {mergeAsk && <div className="fixed inset-0 z-[4950] bg-slate-900/60 flex items-center justify-center p-3 print:hidden" data-crew-merge="1" onMouseDown={e => { if (e.target === e.currentTarget) setMergeAsk(null); }}>
+      {mergeAsk && <div className="fixed inset-0 z-[4950] bg-slate-900/60 flex items-center justify-center p-3 print:hidden" data-crew-merge="1" onMouseDown={e => { if (e.target === e.currentTarget) setMergeAsk(null); }}><BackClose onBack={() => setMergeAsk(null)} />
         <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-5 space-y-3 text-sm text-slate-700">
           <h3 className="font-bold text-slate-900"><i className="fa-solid fa-clone text-sky-600 mr-2"></i>Merge {mergeAsk.drop.name} into {mergeAsk.keep.name}?</h3>
           <ul className="list-disc pl-5 space-y-1">
@@ -471,7 +473,7 @@ function AddMember({ state, setState, onDone, cloud, crew, canTrain, formOf }) {
   ];
   const sendLabel = f.pilot && f.observer ? 'Add and send both' : f.pilot ? 'Add and send the induction invite' : 'Add and send the training link';
   return (
-    <div className="fixed inset-0 z-[4950] bg-slate-900/60 flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto print:hidden" data-add-member="1" onMouseDown={e => { if (e.target === e.currentTarget) setState(null); }}>
+    <div className="fixed inset-0 z-[4950] bg-slate-900/60 flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto print:hidden" data-add-member="1" onMouseDown={e => { if (e.target === e.currentTarget) setState(null); }}><BackClose onBack={() => setState(null)} />
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg">
         <div className="px-5 py-4 border-b border-slate-200 flex items-center gap-2"><i className="fa-solid fa-user-plus text-violet-600"></i>
           <h3 className="font-bold text-slate-800 flex-1">{person ? 'Send ' + person.name + ' their induction' : 'Add a team member'}</h3>

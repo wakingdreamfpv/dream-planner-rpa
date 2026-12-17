@@ -2,6 +2,7 @@
 //   CommentsPanel  — inside the planner (CRP and crew with a login)
 //   SharePanel     — the CRP makes / revokes live links (client or crew), each showing one PDF view
 //   PlanLinkApp    — the page behind a live link (no login): the plan view plus comments on each section
+import { BackClose } from '../nav/backNav.js'; // v8.8
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { getSupabase } from '../cloud/client.js';
 import qrcode from 'qrcode-generator';
@@ -185,7 +186,7 @@ export function CommentsPanel({ jobId, jobTitle, me, isCrp, startSection, risks,
     load();
   };
   return (
-    <div className="fixed inset-0 z-[5050] bg-slate-900/40 flex justify-end print:hidden" data-testid="comments-panel" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className="fixed inset-0 z-[5050] bg-slate-900/40 flex justify-end print:hidden" data-testid="comments-panel" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}><BackClose onBack={onClose} />
       <div className="bg-slate-50 w-full max-w-md h-full flex flex-col shadow-2xl">
         <div className="px-4 py-3 text-white flex items-center gap-2" style={{ background: 'linear-gradient(135deg,#1a0533 0%,#2d0a5e 60%,#4c1d95 100%)' }}>
           <div className="flex-1 min-w-0"><div className="text-[11px] uppercase tracking-widest opacity-75">Comments &amp; suggested edits</div><div className="font-bold truncate">{jobTitle}</div></div>
@@ -246,7 +247,7 @@ export function SharePanel({ jobId, jobTitle, views, makeSnapshot, onClose }) {
   const revoke = async (l) => { if (!window.confirm(`Stop the link for ${l.label || 'this person'}? It stops working straight away.`)) return; await sb.from('plan_links').update({ revoked: true }).eq('id', l.id); load(); };
   const sel = 'px-2 py-1.5 border border-slate-300 rounded-md text-sm bg-white w-full';
   return (
-    <div className="fixed inset-0 z-[5050] bg-slate-900/50 flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto print:hidden" data-testid="share-panel" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className="fixed inset-0 z-[5050] bg-slate-900/50 flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto print:hidden" data-testid="share-panel" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}><BackClose onBack={onClose} />
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg my-2 overflow-hidden">
         <div className="px-5 py-3 text-white flex items-center gap-3" style={{ background: 'linear-gradient(135deg,#1a0533 0%,#2d0a5e 60%,#4c1d95 100%)' }}>
           <h3 className="text-lg font-bold flex-1"><i className="fa-solid fa-link mr-2"></i>Share a live link</h3>

@@ -1,5 +1,6 @@
 // v7.85: email signing. The CRP or a pilot emails the plan (PDF attached) to the CRP, the RPIC or an observer; they open
 // the link (no login) and press one button to sign. Also the page for that link (#sign=<token>).
+import { BackClose } from '../nav/backNav.js'; // v8.8
 import React, { useEffect, useState } from 'react';
 import { getSupabase } from './client.js';
 import { htmlToPdfBlob } from './pdfFile.js';
@@ -51,7 +52,7 @@ export function SendForSigningDialog({ rows: initRows, changes, onSend, onClose,
   const chosen = rows.filter(r => r.on);
   const bad = chosen.filter(r => !(r.role === 'crp' && !r.email) && !/^\S+@\S+\.\S+$/.test(String(r.email || '').trim()));
   return (
-    <div className="fixed inset-0 z-[5200] bg-slate-900/60 flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto print:hidden" data-sendsign="1">
+    <div className="fixed inset-0 z-[5200] bg-slate-900/60 flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto print:hidden" data-sendsign="1"><BackClose onBack={onClose} />
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg">
         <div className="px-5 py-4 border-b border-slate-200 flex items-center gap-2">
           <i className="fa-solid fa-envelope-circle-check text-violet-600 text-lg"></i>

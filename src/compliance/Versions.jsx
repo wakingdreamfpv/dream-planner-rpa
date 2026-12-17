@@ -1,6 +1,7 @@
 // v7.21 (Chunk 5): locked copies. Every locked sign-off and every approved job plan has a copy kept by the database
 // with a SHA-256 fingerprint. This panel lists the versions, opens the signed copy, verifies the fingerprints, and lets
 // the CRP correct a sign-off (a new version with a reason; the original is kept).
+import { BackClose } from '../nav/backNav.js'; // v8.8
 import React, { useCallback, useEffect, useState } from 'react';
 import { signoffCopyHtml } from './auditPack.js';
 
@@ -119,7 +120,7 @@ export function CorrectSignoff({ sb, rec, onClose, onDone }) {
   };
   const inp = 'w-full px-2 py-1.5 border border-slate-300 rounded-md text-sm bg-white';
   return (
-    <div className="fixed inset-0 z-[6000] bg-slate-900/50 flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto" data-testid="correct-signoff" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className="fixed inset-0 z-[6000] bg-slate-900/50 flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto" data-testid="correct-signoff" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}><BackClose onBack={onClose} />
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-xl my-2 overflow-hidden">
         <div className="px-5 py-3 text-white flex items-center gap-3" style={{ background: 'linear-gradient(135deg,#1a0533 0%,#2d0a5e 60%,#4c1d95 100%)' }}>
           <h3 className="text-lg font-bold flex-1"><i className="fa-solid fa-pen mr-2"></i>Correct a locked record</h3>

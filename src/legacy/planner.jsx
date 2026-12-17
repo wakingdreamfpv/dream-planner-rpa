@@ -1,6 +1,7 @@
 /* Waking Dream FPV — Dream Planner RPA. Original single-file app, moved into Vite unchanged (Chunk 0).
    React, ReactDOM and Leaflet (L) are globals set up in src/globals.js / index.html. */
 
+import { setAddress, BackClose, usePlace, useSubTab } from '../nav/backNav.js'; // v8.8
 import Dashboard, { Access as CrewAccess, Shared as CrewShared } from '../dashboard/Dashboard.jsx';
 import crewFormScript from '../crew/crewFormScript.js?raw';
 import qrcode from 'qrcode-generator';
@@ -204,7 +205,7 @@ import { mergePlans, applyChoices, samePlan, planDiffLabels, getBase, putBase, d
         const keFmtS = (s) => keFloor1(s * 3.6) + ' kph';
 
         // --- APP VERSION (written into every save and backup) ---
-        const APP_VERSION = '8.7';
+        const APP_VERSION = '8.8';
         // Today's date (or a given date) in the device's own time zone, as YYYY-MM-DD.
         // toISOString() is UTC, which gives yesterday's date before 10 am in Queensland.
         const localISODate = (d) => { const x = d ? new Date(d) : new Date(); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
@@ -1425,7 +1426,7 @@ input.seg-ht-input::-webkit-inner-spin-button,input.seg-ht-input::-webkit-outer-
             const [email, setEmail] = useState('');
             const [phone, setPhone] = useState('');
             return (
-                <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/40 print:hidden" onClick={onCancel}>
+                <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/40 print:hidden" onClick={onCancel}><BackClose onBack={onCancel} />
                     <div className="bg-white rounded-xl shadow-2xl p-6 w-full max-w-sm mx-4" onClick={e => e.stopPropagation()}>
                         <h3 className="font-bold text-slate-800 mb-1 flex items-center gap-2"><i className="fa-solid fa-building text-blue-500"></i> Add Client</h3>
                         <p className="text-sm text-slate-500 mb-4">Save <strong>{name}</strong> to the client database with optional contact details.</p>
@@ -1453,7 +1454,7 @@ input.seg-ht-input::-webkit-inner-spin-button,input.seg-ht-input::-webkit-outer-
             const [arn, setArn] = useState('');
             const [phone, setPhone] = useState('');
             return (
-                <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/40 print:hidden" onClick={onCancel}>
+                <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/40 print:hidden" onClick={onCancel}><BackClose onBack={onCancel} />
                     <div className="bg-white rounded-xl shadow-2xl p-6 w-full max-w-sm mx-4" onClick={e => e.stopPropagation()}>
                         <h3 className="font-bold text-slate-800 mb-1 flex items-center gap-2"><i className="fa-solid fa-user-pilot text-blue-500"></i> Add Pilot / Personnel</h3>
                         <p className="text-sm text-slate-500 mb-4">Save <strong>{name}</strong> to the personnel database.</p>
@@ -1478,7 +1479,7 @@ input.seg-ht-input::-webkit-inner-spin-button,input.seg-ht-input::-webkit-outer-
 
         // Validation / navigation warning modal
         const ValidationModal = ({ warnings, onProceed, onCancel }) => (
-          <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/50 print:hidden" onClick={onCancel}>
+          <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/50 print:hidden" onClick={onCancel}><BackClose onBack={onCancel} />
             <div className="bg-white rounded-xl shadow-2xl w-full max-w-md mx-4 overflow-hidden" onClick={e => e.stopPropagation()}>
               <div className="bg-amber-500 px-5 py-4 flex items-center gap-3">
                 <i className="fa-solid fa-triangle-exclamation text-amber-900 text-xl flex-shrink-0"></i>
@@ -2379,7 +2380,7 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
 
           if (!visible) return null;
           return (
-            <div className="fixed inset-0 z-[400] flex items-center justify-center bg-black/50 print:hidden" onClick={onClose}>
+            <div className="fixed inset-0 z-[400] flex items-center justify-center bg-black/50 print:hidden" onClick={onClose}><BackClose onBack={onClose} />
               <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg mx-4 max-h-[90dvh] overflow-y-auto" onClick={e => e.stopPropagation()}>
                 {/* Header */}
                 <div className="bg-amber-50 border-b border-amber-200 px-6 py-4 flex items-center justify-between rounded-t-2xl">
@@ -2481,7 +2482,7 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
         const SaveTemplateModal = ({ onSave, onCancel }) => {
             const [name, setName] = useState('');
             return (
-                <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/40 print:hidden" onClick={onCancel}>
+                <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/40 print:hidden" onClick={onCancel}><BackClose onBack={onCancel} />
                     <div className="bg-white rounded-xl shadow-2xl p-6 w-full max-w-sm mx-4" onClick={e => e.stopPropagation()}>
                         <h3 className="font-bold text-slate-800 mb-1 flex items-center gap-2"><i className="fa-solid fa-floppy-disk text-blue-500"></i> Save Risk Template</h3>
                         <p className="text-sm text-slate-500 mb-4">Give this template a name to reuse it on future operations.</p>
@@ -3262,7 +3263,7 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
           );
           const ft = (m) => Math.round(m * 3.28084);
           return (
-            <div className="fixed inset-0 z-[4500] bg-slate-900/70 flex items-center justify-center p-2 sm:p-4 print:hidden" data-testid="tlm-detail" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+            <div className="fixed inset-0 z-[4500] bg-slate-900/70 flex items-center justify-center p-2 sm:p-4 print:hidden" data-testid="tlm-detail" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}><BackClose onBack={onClose} />
               <div className="bg-slate-50 rounded-xl shadow-2xl w-full max-w-6xl max-h-[96dvh] flex flex-col overflow-hidden">
                 <div className="px-5 py-3 bg-white border-b border-slate-200 flex items-center gap-3">
                   <i className="fa-solid fa-satellite-dish text-cyan-600"></i>
@@ -3768,6 +3769,7 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
           const log = comp.log || [];
           const expiries = comp.expiries || COMPLIANCE_DEFAULT_EXPIRIES;
           const [view, setView] = useState('due');
+          useSubTab('compliance', 'compliance', view, setView); // v8.8
           const [openTask, setOpenTask] = useState(null);
           const [doneBy, setDoneBy] = useState(comp.lastBy || '');
           const [notes, setNotes] = useState({});
@@ -4435,7 +4437,7 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
                 const order = flights.map((f, i) => ({ f, i, t: (f.telemetry && f.telemetry.startMs) || 0 })).sort((a, b) => (a.t && b.t) ? a.t - b.t : a.i - b.i);
                 const apply = () => { commit(flights.map(f => plan.out[f.id] ? { ...f, batteries: plan.out[f.id] } : f)); setAutoBatt(null); };
                 return (
-                  <div className="fixed inset-0 z-[300] bg-black/50 flex items-start sm:items-center justify-center p-3 overflow-y-auto print:hidden" data-auto-batt-modal="1" onMouseDown={e => { if (e.target === e.currentTarget) setAutoBatt(null); }}>
+                  <div className="fixed inset-0 z-[300] bg-black/50 flex items-start sm:items-center justify-center p-3 overflow-y-auto print:hidden" data-auto-batt-modal="1" onMouseDown={e => { if (e.target === e.currentTarget) setAutoBatt(null); }}><BackClose onBack={() => setAutoBatt(null)} />
                     <div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl my-6">
                       <div className="flex items-center gap-3 px-5 py-3 border-b border-slate-200">
                         <h3 className="font-bold text-slate-800 flex-1"><i className="fa-solid fa-car-battery text-amber-600 mr-2"></i>Auto-assign batteries · {rpa}</h3>
@@ -5201,7 +5203,7 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
           // v7.29: the full sign-in screen now only appears for an expired or used invite / sign-in link, so crew get a fresh
           // link. Everyone else signs in from the "Sign in" button on the free planner's purple bar.
           const showGate = IS_HOSTED && !editionTest && auth.state === 'out' && !!linkErr && !gateOff;
-          useEffect(() => { if (linkErr) { try { history.replaceState(null, '', location.pathname); sessionStorage.removeItem('wd_pw_intent'); } catch (e) { /* ok */ } } }, []); // eslint-disable-line
+          useEffect(() => { if (linkErr) { try { setAddress(location.pathname); sessionStorage.removeItem('wd_pw_intent'); } catch (e) { /* ok */ } } }, []); // eslint-disable-line
           const [gateLink, setGateLink] = useState(() => ({ open: false, email: '', busy: false, sent: false, err: '' }));
           const sendGateLink = async () => {
             const em = gateLink.email.trim().toLowerCase();
@@ -5232,7 +5234,7 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
           const [betaOpen, setBetaOpen] = useState(false), [betaEndedOpen, setBetaEndedOpen] = useState(false); const [feedbackOpen, setFeedbackOpen] = useState(false); // v7.34
           useEffect(() => { const h = () => setBetaOpen(true); window.addEventListener('wd-open-beta', h); return () => window.removeEventListener('wd-open-beta', h); }, []);
           useEffect(() => { // a link with ?beta (landing page, QR) opens the beta sign-up straight away
-            try { if (/[?&]beta\b/.test(location.search)) { history.replaceState(null, '', location.pathname + location.hash); if (IS_HOSTED && !betaActiveNow() && !lsGet('wd_auth_email')) setBetaOpen(true); } } catch (e) {}
+            try { if (/[?&]beta\b/.test(location.search)) { setAddress(location.pathname + location.hash); if (IS_HOSTED && !betaActiveNow() && !lsGet('wd_auth_email')) setBetaOpen(true); } } catch (e) {}
           }, []); // eslint-disable-line
           useEffect(() => { if (isBeta) { const i = betaInfo(); if (i && !i.sent) sendBetaSignup(i); } }, [isBeta]); // eslint-disable-line
           useEffect(() => { if (IS_HOSTED && auth.state === 'out' && betaEnded() && !lsGet('wd_beta_end_seen')) setBetaEndedOpen(true); }, [auth.state]); // eslint-disable-line
@@ -7331,6 +7333,7 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
           ]);
           const [showMatrix, setShowMatrix] = useState(false); // v6.0: hidden until asked for (still prints)
           const [selectedTemplate, setSelectedTemplate] = useState('');
+          usePlace(activeTab, setActiveTab, overview.uid || overview.identifier); // v8.8: browser Back / Forward (src/nav/backNav.js)
           // v7.81: the risk register can open full screen (same table, editable), Esc or Close to go back
           const [riskFull, setRiskFull] = useState(false);
           useEffect(() => {
@@ -8724,7 +8727,7 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
             setTimeout(() => { try { if (t && t.isConnected) { if (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable) t.focus(); else t.click(); } } catch (e) { /* ok */ } }, 150);
           };
           const AmendDialog = () => !amendAsk ? null : crewSuggestMode() ? (
-            <div className="fixed inset-0 z-[6000] bg-slate-900/50 flex items-start sm:items-center justify-center p-3 print:hidden" data-testid="amend-dialog" data-amend-mode="suggest" data-allow-locked="1" onClick={(e) => { if (e.target === e.currentTarget) setAmendAsk(null); }}>
+            <div className="fixed inset-0 z-[6000] bg-slate-900/50 flex items-start sm:items-center justify-center p-3 print:hidden" data-testid="amend-dialog" data-amend-mode="suggest" data-allow-locked="1" onClick={(e) => { if (e.target === e.currentTarget) setAmendAsk(null); }}><BackClose onBack={() => setAmendAsk(null)} />
               <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden mt-10 sm:mt-0">
                 <div className="px-5 py-3 bg-violet-50 border-b border-violet-200 flex items-center gap-2"><i className="fa-solid fa-comment-dots text-violet-700"></i><h3 className="font-bold text-violet-900 flex-1">Suggest changes to an approved plan?</h3></div>
                 <div className="p-5 space-y-3 text-sm text-slate-700">
@@ -8740,7 +8743,7 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
               </div>
             </div>
           ) : (
-            <div className="fixed inset-0 z-[6000] bg-slate-900/50 flex items-start sm:items-center justify-center p-3 print:hidden" data-testid="amend-dialog" data-allow-locked="1" onClick={(e) => { if (e.target === e.currentTarget) setAmendAsk(null); }}>
+            <div className="fixed inset-0 z-[6000] bg-slate-900/50 flex items-start sm:items-center justify-center p-3 print:hidden" data-testid="amend-dialog" data-allow-locked="1" onClick={(e) => { if (e.target === e.currentTarget) setAmendAsk(null); }}><BackClose onBack={() => setAmendAsk(null)} />
               <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden mt-10 sm:mt-0">
                 <div className="px-5 py-3 bg-amber-50 border-b border-amber-200 flex items-center gap-2"><i className="fa-solid fa-pen-to-square text-amber-700"></i><h3 className="font-bold text-amber-900 flex-1">Change an approved plan?</h3></div>
                 <div className="p-5 space-y-3 text-sm text-slate-700">
@@ -8958,7 +8961,7 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
                   {!a.left && <button type="button" data-allow-locked="1" data-auto-draft-stay="1" onClick={() => setLeaveAsk(null)} className="text-slate-600 underline px-2 text-xs sm:text-sm">Stay on this job</button>}
                 </div>
               </div>);
-            return a.left ? box : <div className="print:hidden fixed inset-0 z-[5000] bg-black/40 flex items-center justify-center p-4">{box}</div>;
+            return a.left ? box : <div className="print:hidden fixed inset-0 z-[5000] bg-black/40 flex items-center justify-center p-4"><BackClose onBack={() => setLeaveAsk(null)} />{box}</div>;
           };
           // ── v7.68: approved with both signatures (or the CRP override) → saved to Saved approved plans by itself ──
           const approvedReady = !!(approval.flightAuthApproved && approval.crpSigned && (approval.rpSigned || approval.rpOverride));
@@ -11401,7 +11404,7 @@ View in the Database & Settings tab.`);
             })() } }));
           }, [isCrpCloud, cloudReady, dbReady, setupOk, db.companyProfile, db.fleet, db.batteries, db.rpaBatteries, db.completedFlights, openAipKey, db.compliance, db.officialAuths, db.pdfViews]); // eslint-disable-line
           // CRP: flights crew logged in the cloud, and access requests
-          useEffect(() => { const h = () => { if (location.hash === '#awaiting') { setActiveTab('home'); try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} window.dispatchEvent(new Event('wd-cloud-refresh')); } };
+          useEffect(() => { const h = () => { if (location.hash === '#awaiting') { setActiveTab('home'); try { setAddress(location.pathname + location.search); } catch (e) {} window.dispatchEvent(new Event('wd-cloud-refresh')); } };
             h(); window.addEventListener('hashchange', h); return () => window.removeEventListener('hashchange', h); }, []); // eslint-disable-line
           const [crewFlights, setCrewFlights] = useState(() => window.wdCrewFlights || null);
           const [cloudJobsAll, setCloudJobsAll] = useState(() => window.wdCloudJobs || []);
@@ -11631,7 +11634,7 @@ View in the Database & Settings tab.`);
           useEffect(() => {
             if (!crewJobLink || !isCrewRole || !crewCloud) return;
             const j = (crewCloud.jobs || []).find(x => String(x.id) === crewJobLink.id);
-            try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+            try { setAddress(location.pathname + location.search); } catch (e) {}
             const wantSign = crewJobLink.sign; setCrewJobLink(null);
             if (!j) { alert('That job isn\'t one of yours (or it was removed). Check My jobs on Home.'); setActiveTab('home'); return; }
             if (wantSign) signCloudJob(j); else openCloudJob(j);
@@ -11752,7 +11755,7 @@ View in the Database & Settings tab.`);
             if (!commentsLink || !isCrpCloud || !dbReady) return;
             const j = cloudJobsAll.find(x => String(x.id) === commentsLink);
             if (!j && !cloudJobsAll.length) return; // the job list is still loading
-            try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+            try { setAddress(location.pathname + location.search); } catch (e) {}
             setCommentsLink(null);
             if (!j) { alert('That job isn\'t in the cloud any more.'); return; }
             const show = () => setTimeout(() => setCollab({ kind: 'comments', section: 'all', jobId: j.id }), 500);
@@ -11767,7 +11770,7 @@ View in the Database & Settings tab.`);
           useEffect(() => {
             if (!signLink || !isCrpCloud || !dbReady || !crewFlights) return;
             const row = crewFlights.find(f => String(f.id) === signLink);
-            try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+            try { setAddress(location.pathname + location.search); } catch (e) {}
             setSignLink(null);
             if (!row) { setActiveTab('home'); alert('That signature isn\'t in the cloud any more. Check Awaiting action on Home.'); return; }
             if (importedFl.includes(row.id)) {
@@ -11790,7 +11793,7 @@ View in the Database & Settings tab.`);
             if (!oldSig) return null; const r = oldSig.r, first = String(r.name || '').split(' ')[0] || 'them';
             const done = () => { try { const sb = wdSb(); sb && sb.rpc('sign_request_applied', { p_id: r.id }); } catch (e) {} setOldSig(null); };
             return (
-              <div className="print:hidden fixed inset-0 z-[6050] bg-slate-900/60 flex items-center justify-center p-3" data-oldsig={r.id} data-allow-locked="1" onMouseDown={e => { if (e.target === e.currentTarget) setOldSig(null); }}>
+              <div className="print:hidden fixed inset-0 z-[6050] bg-slate-900/60 flex items-center justify-center p-3" data-oldsig={r.id} data-allow-locked="1" onMouseDown={e => { if (e.target === e.currentTarget) setOldSig(null); }}><BackClose onBack={() => setOldSig(null)} />
                 <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-5 space-y-3 text-sm text-slate-700">
                   <h3 className="font-bold text-slate-900"><i className="fa-solid fa-signature text-amber-600 mr-2"></i>{r.name} signed an earlier version</h3>
                   <p>{r.name} signed this plan by email{r.signed_at ? ' on ' + new Date(r.signed_at).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : ''} (version {fpShort(r.fingerprint)}). The plan has changed since, so their signature isn't on this version.</p>
@@ -11910,7 +11913,7 @@ View in the Database & Settings tab.`);
             if (!crewLogLink || !isCrpCloud || !dbReady || !crewFlights) return;
             const j = (window.wdCloudJobs || []).find(x => String(x.id) === crewLogLink) || ((crewFlights.find(f => String(f.job_id) === crewLogLink) || {}).job);
             if (!j) return; // the jobs list hasn't arrived yet
-            setCrewLogLink(null); try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+            setCrewLogLink(null); try { setAddress(location.pathname + location.search); } catch (e) {}
             if (crewLogClosed(j.plan_uid, j.status)) { alert(`“${j.title || 'This job'}” is completed, so crew flights can't be added to it. Check Awaiting action on Home.`); setActiveTab('home'); return; }
             openForCrewLog(j.id, j.plan_uid);
           }, [crewLogLink, isCrpCloud, dbReady, crewFlights]); // eslint-disable-line
@@ -12174,7 +12177,7 @@ View in the Database & Settings tab.`);
           const sampleLinkRef = useRef(false);
           useEffect(() => {
             if (sampleLinkRef.current || !dbReady || !isFree) return;
-            let want = false; try { want = /[?&]sample\b/.test(location.search); if (want) history.replaceState(null, '', location.pathname + location.hash); } catch (e) {}
+            let want = false; try { want = /[?&]sample\b/.test(location.search); if (want) setAddress(location.pathname + location.hash); } catch (e) {}
             sampleLinkRef.current = true;
             if (want) { lsSet('wd_free_intro', new Date().toISOString()); lsSet('wd_welcomed', new Date().toISOString()); setFreeIntroSeen(true); setTimeout(openSampleJob, 400); }
           }, [dbReady, isFree]); // eslint-disable-line
@@ -12305,7 +12308,7 @@ View in the Database & Settings tab.`);
               </div>
 
               {ok2fly && (
-                <div className="fixed inset-0 z-[3000] bg-slate-900/60 flex items-center justify-center p-2 sm:p-4 print:hidden" data-testid="ok2fly-panel">
+                <div className="fixed inset-0 z-[3000] bg-slate-900/60 flex items-center justify-center p-2 sm:p-4 print:hidden" data-testid="ok2fly-panel"><BackClose onBack={() => setOk2fly(null)} />
                   <div className="bg-white rounded-xl shadow-2xl w-full max-w-7xl h-[94dvh] flex flex-col overflow-hidden">
                     <div className="px-4 py-2.5 border-b border-slate-200 flex items-center gap-3 flex-wrap">
                       <i className="fa-solid fa-map-location-dot text-sky-600"></i>
@@ -12337,7 +12340,7 @@ View in the Database & Settings tab.`);
                 const dl = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(ps.file); a.download = ps.file.name; a.click(); };
                 const btn = 'flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-sm font-semibold';
                 return (
-                  <div className="fixed inset-0 z-[4900] bg-slate-900/60 flex items-stretch sm:items-center justify-center p-0 sm:p-4 print:hidden" data-testid="send-phone" onMouseDown={e => { if (e.target === e.currentTarget) close(); }}>
+                  <div className="fixed inset-0 z-[4900] bg-slate-900/60 flex items-stretch sm:items-center justify-center p-0 sm:p-4 print:hidden" data-testid="send-phone" onMouseDown={e => { if (e.target === e.currentTarget) close(); }}><BackClose onBack={close} />
                     <div className="bg-white sm:rounded-2xl shadow-2xl w-full max-w-lg flex flex-col h-[100dvh] sm:h-auto sm:max-h-[calc(100dvh-2rem)]">
                       <div className="flex items-center gap-3 px-4 sm:px-5 py-2 border-b border-slate-200 shrink-0" style={{ paddingTop: 'max(0.5rem, env(safe-area-inset-top))' }}>
                         <h2 className="font-bold text-slate-800 flex-1"><i className="fa-solid fa-mobile-screen-button text-indigo-600 mr-2"></i>Send to phone</h2>
@@ -12411,7 +12414,7 @@ View in the Database & Settings tab.`);
               {isFree && !freeIntroSeen && !tour && (() => {
                 const done = () => { lsSet('wd_free_intro', new Date().toISOString()); lsSet('wd_welcomed', new Date().toISOString()); setFreeIntroSeen(true); setShowWelcome(false); };
                 return (
-                  <div className="fixed inset-0 z-[4800] bg-slate-900/60 flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto print:hidden" data-testid="free-intro">
+                  <div className="fixed inset-0 z-[4800] bg-slate-900/60 flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto print:hidden" data-testid="free-intro"><BackClose onBack={done} />
                     <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden my-2 sm:my-6">
                       <div className="px-5 py-4 text-white relative" style={{ background: 'linear-gradient(135deg,#1a0533 0%,#2d0a5e 60%,#4c1d95 100%)' }}>
                         <button type="button" onClick={done} data-free-intro-close="1" aria-label="Close" className="absolute z-10 top-2 right-2 w-11 h-11 flex items-center justify-center rounded-full text-white/80 hover:text-white hover:bg-white/10 text-xl"><i className="fa-solid fa-xmark"></i></button>
@@ -12467,7 +12470,7 @@ View in the Database & Settings tab.`);
                 };
                 const dueTxt = (d) => { try { return new Date(d + 'T00:00:00').toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }); } catch (e) { return d; } };
                 return (
-                  <div className="fixed inset-0 z-[4800] bg-slate-900/60 flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto print:hidden" data-testid="role-welcome">
+                  <div className="fixed inset-0 z-[4800] bg-slate-900/60 flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto print:hidden" data-testid="role-welcome"><BackClose onBack={done} />
                     <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden my-2 sm:my-6">
                       <div className="px-5 py-4 text-white" style={{ background: 'linear-gradient(135deg,#1a0533 0%,#2d0a5e 60%,#4c1d95 100%)' }}>
                         <div className="text-xs uppercase tracking-widest opacity-75" data-welcome-co="1">{isPilot ? 'Pilot' : 'Observer'}{co ? ' · ' + co : ''}</div>
@@ -12512,7 +12515,7 @@ View in the Database & Settings tab.`);
                 const crew = jobCrewLogins(), picked = crew.filter(c => logInvite.picks[c.email]);
                 const R = { rpic: 'RPIC', pilot: 'Remote pilot', observer: 'Observer / VO' };
                 return (
-                  <div className="fixed inset-0 z-[5000] bg-slate-900/60 flex items-center justify-center p-3 print:hidden" data-testid="log-invite-modal" onClick={e => { if (e.target === e.currentTarget) setLogInvite(null); }}>
+                  <div className="fixed inset-0 z-[5000] bg-slate-900/60 flex items-center justify-center p-3 print:hidden" data-testid="log-invite-modal" onClick={e => { if (e.target === e.currentTarget) setLogInvite(null); }}><BackClose onBack={() => setLogInvite(null)} />
                     <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md">
                       <div className="px-5 py-4 border-b border-slate-200 flex items-center gap-2"><i className="fa-solid fa-envelope-open-text text-violet-600"></i><h3 className="font-bold text-slate-800 flex-1">Ask crew to fill in the post-flight log</h3>
                         <button type="button" onClick={() => setLogInvite(null)} aria-label="Close" className="text-slate-400 hover:text-slate-700 text-xl px-1"><i className="fa-solid fa-xmark"></i></button></div>
@@ -12541,7 +12544,7 @@ View in the Database & Settings tab.`);
                 const cu = pdfMenu.custom;
                 const print = (v) => { setPdfMenu(null); setTimeout(() => generatePDF(v ? { view: v } : undefined), 30); };
                 return (
-                  <div className="fixed inset-0 z-[5100] bg-slate-900/50 flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto print:hidden" data-testid="pdf-views" onClick={e => { if (e.target === e.currentTarget) setPdfMenu(null); }}>
+                  <div className="fixed inset-0 z-[5100] bg-slate-900/50 flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto print:hidden" data-testid="pdf-views" onClick={e => { if (e.target === e.currentTarget) setPdfMenu(null); }}><BackClose onBack={() => setPdfMenu(null)} />
                     <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg my-2 overflow-hidden">
                       <div className="px-5 py-3 text-white flex items-center gap-3" style={{ background: 'linear-gradient(135deg,#1a0533 0%,#2d0a5e 60%,#4c1d95 100%)' }}>
                         <h3 className="text-lg font-bold flex-1"><i className="fa-solid fa-file-pdf mr-2"></i>{cu ? 'Choose what goes in: ' + cu.name : 'PDF views'}</h3>
@@ -12576,7 +12579,7 @@ View in the Database & Settings tab.`);
                 const roles = resignRoles(); if (!roles.length || (resignOpen && resignOpen.dismissed === overview.uid)) return null;
                 const ch = prevChanges(), other = prevSigned.rp && !approval.rpSigned && !roles.includes('rp') && auth.role === 'crp' ? prevSigned.rp.name : '';
                 const when = (d) => { try { return d ? new Date(d + 'T00:00:00').toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }) : ''; } catch (e) { return d; } };
-                return <div className="fixed inset-0 z-[5100] bg-slate-900/60 flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto print:hidden" data-resign="1">
+                return <div className="fixed inset-0 z-[5100] bg-slate-900/60 flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto print:hidden" data-resign="1"><BackClose onBack={() => setResignOpen({ dismissed: overview.uid })} />
                   <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg">
                     <div className="px-5 py-4 border-b border-slate-200 flex items-center gap-2"><i className="fa-solid fa-file-signature text-amber-600 text-lg"></i><h3 className="font-bold text-slate-800 flex-1">Previously signed: the plan has changed</h3></div>
                     <div className="p-5 space-y-3">
@@ -12612,7 +12615,7 @@ View in the Database & Settings tab.`);
                 const b = reqBypass, items = reqMissing(b.tab), ok = b.ids.size > 0 && b.declared && String(b.reason || '').trim().length >= 10;
                 const who = b.crp ? ((signedIn && auth.name) || approval.crpName || 'the CRP') : ((signedIn && auth.name) || rpicName || 'the RPIC');
                 return (
-                  <div className="fixed inset-0 z-[5000] bg-slate-900/60 flex items-center justify-center p-3 print:hidden" data-testid="bypass-modal" onClick={e => { if (e.target === e.currentTarget) setReqBypass(null); }}>
+                  <div className="fixed inset-0 z-[5000] bg-slate-900/60 flex items-center justify-center p-3 print:hidden" data-testid="bypass-modal" onClick={e => { if (e.target === e.currentTarget) setReqBypass(null); }}><BackClose onBack={() => setReqBypass(null)} />
                     <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[92dvh] overflow-y-auto">
                       <div className="px-5 py-4 border-b border-slate-200 flex items-center gap-2"><i className="fa-solid fa-user-shield text-amber-600"></i><h3 className="font-bold text-slate-800 flex-1">{b.crp ? 'CRP declaration: bypass crew records' : 'RPIC declaration: bypass mandatory items'}</h3>
                         <button type="button" onClick={() => setReqBypass(null)} className="text-slate-400 hover:text-slate-700 text-xl px-1" aria-label="Close"><i className="fa-solid fa-xmark"></i></button></div>
@@ -12637,7 +12640,7 @@ View in the Database & Settings tab.`);
               {showWelcome && !showGate && !isFree && !isCrewRole && auth.state !== 'loading' && (() => {
                 const close = () => { try { localStorage.setItem('wd_welcomed', new Date().toISOString()); } catch (e) {} setShowWelcome(false); };
                 return (
-                  <div className="fixed inset-0 z-[4800] bg-slate-900/60 flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto overscroll-contain print:hidden" data-testid="welcome" onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
+                  <div className="fixed inset-0 z-[4800] bg-slate-900/60 flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto overscroll-contain print:hidden" data-testid="welcome" onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}><BackClose onBack={close} />
                     <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden my-2 sm:my-6">
                       <div className="px-5 sm:px-6 py-4 sm:py-5 text-white relative" style={{ background: 'linear-gradient(135deg,#1a0533 0%,#2d0a5e 60%,#4c1d95 100%)' }}>
                         <button type="button" onClick={close} data-welcome-close="1" aria-label="Close" className="absolute top-2 right-2 w-11 h-11 flex items-center justify-center rounded-full text-white/80 hover:text-white hover:bg-white/10 text-xl"><i className="fa-solid fa-xmark"></i></button>
@@ -12691,7 +12694,7 @@ View in the Database & Settings tab.`);
                 const keptF = w.fleet.filter(x => x.keep), keptB = w.batt.filter(b => b.keep);
                 const noRego = keptF.filter(x => !String(x.registrationNo || '').trim());
                 return (
-                  <div className="fixed inset-0 z-[4850] bg-slate-900/60 flex items-stretch sm:items-center justify-center p-0 sm:p-4 print:hidden" data-testid="setup-wizard">
+                  <div className="fixed inset-0 z-[4850] bg-slate-900/60 flex items-stretch sm:items-center justify-center p-0 sm:p-4 print:hidden" data-testid="setup-wizard"><BackClose onBack={() => setWiz(null)} />
                     <div className="bg-white sm:rounded-2xl shadow-2xl w-full max-w-3xl flex flex-col overflow-hidden h-[100dvh] sm:h-auto sm:max-h-[calc(100dvh-2rem)]">
                       <div className="px-4 sm:px-6 py-3 sm:py-4 text-white shrink-0" style={{ background: 'linear-gradient(135deg,#1a0533 0%,#2d0a5e 60%,#4c1d95 100%)', paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
                         <div className="flex items-center gap-3"><h2 className="text-lg sm:text-xl font-bold flex-1">Set up your planner</h2><button type="button" data-wiz-close="1" aria-label="Close" onClick={() => setWiz(null)} className="flex items-center gap-1.5 text-white/90 hover:text-white bg-white/10 hover:bg-white/20 rounded-full px-3 h-10 text-sm font-semibold"><i className="fa-solid fa-xmark text-lg"></i><span>Close</span></button></div>
@@ -12800,7 +12803,7 @@ View in the Database & Settings tab.`);
               {tour && (() => {
                 const st = TOUR_STEPS[tour.step], last = tour.step === TOUR_STEPS.length - 1;
                 return (
-                  <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-[4700] w-[min(560px,calc(100vw-24px))] print:hidden" data-tour-card="1">
+                  <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-[4700] w-[min(560px,calc(100vw-24px))] print:hidden" data-tour-card="1"><BackClose onBack={() => endTour(false)} />
                     <div className="bg-slate-900 text-white rounded-2xl shadow-2xl p-4 border border-violet-500/60">
                       <div className="flex items-center gap-2 text-[11px] uppercase tracking-widest text-violet-300 font-bold mb-1">
                         <span>Sample job tour · {tour.step + 1} of {TOUR_STEPS.length}</span>
@@ -12827,7 +12830,7 @@ View in the Database & Settings tab.`);
                 const setDayJob = (day, job) => setBulkLogs(prev => ({ ...prev, items: prev.items.map(it => { if (bulkLocalDay(it.t.startMs) !== day) return it; const j = d.jobs.find(x => x.key === job); const g = guessAircraft(it.t, it.file, db.fleet, j ? j.rpas : []); return { ...it, job, jobSet: true, rpa: it.rpa && it.rpa !== it.g.rpa ? it.rpa : (g.rpa || it.rpa), g }; }) }));
                 const jobLabel = (j) => j.title + (j.op ? ' · ' + j.op : '') + (j.from ? ' · ' + new Date(j.from + 'T00:00').toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }) + (j.to !== j.from ? '–' + new Date(j.to + 'T00:00').toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }) : '') : ' · no date');
                 return (
-                  <div className="fixed inset-0 z-[3000] bg-slate-900/60 flex items-center justify-center p-2 sm:p-3 print:hidden" data-testid="bulk-logs">
+                  <div className="fixed inset-0 z-[3000] bg-slate-900/60 flex items-center justify-center p-2 sm:p-3 print:hidden" data-testid="bulk-logs"><BackClose onBack={() => setBulkLogs(null)} />
                     <div className="bg-white rounded-xl shadow-2xl w-full max-w-4xl max-h-[94dvh] flex flex-col">
                       <div className="px-4 sm:px-5 py-3 border-b border-slate-200 flex items-center gap-3">
                         <i className="fa-solid fa-layer-group text-indigo-600"></i>
@@ -12919,7 +12922,7 @@ View in the Database & Settings tab.`);
                 const counts = {}; d.items.forEach(it => { if (it.include && it.rpa) counts[it.rpa] = (counts[it.rpa] || 0) + 1; });
                 const fmtD = (ms) => new Date(ms).toLocaleString('en-AU', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
                 return (
-                  <div className="fixed inset-0 z-[3000] bg-slate-900/60 flex items-center justify-center p-3 print:hidden" data-testid="log-dump">
+                  <div className="fixed inset-0 z-[3000] bg-slate-900/60 flex items-center justify-center p-3 print:hidden" data-testid="log-dump"><BackClose onBack={() => setLogDump(null)} />
                     <div className="bg-white rounded-xl shadow-2xl w-full max-w-5xl max-h-[92dvh] flex flex-col">
                       <div className="px-5 py-3 border-b border-slate-200 flex items-center gap-3">
                         <i className="fa-solid fa-boxes-stacked text-indigo-600"></i>
@@ -15421,7 +15424,7 @@ View in the Database & Settings tab.`);
                         </div>
 
                         {/* Dynamic Risk Assessment Table with Templates */}
-                        <div data-risk-section={riskFull ? 'full' : 'inline'} style={riskFull ? { margin: 0 } : undefined} className={riskFull ? 'fixed inset-0 z-[1200] bg-white overflow-auto px-4 md:px-8 pt-4 pb-10 print:static print:p-0' : 'mt-8'}>
+                        <div data-risk-section={riskFull ? 'full' : 'inline'} style={riskFull ? { margin: 0 } : undefined} className={riskFull ? 'fixed inset-0 z-[1200] bg-white overflow-auto px-4 md:px-8 pt-4 pb-10 print:static print:p-0' : 'mt-8'}>{riskFull && <BackClose onBack={() => setRiskFull(false)} />}
                           <div className={`flex flex-col lg:flex-row justify-between lg:items-end gap-4 mb-4 pb-2 border-b border-gray-200 ${riskFull ? 'sticky top-0 z-20 bg-white pt-2 -mt-4' : ''}`}>
                             <div>
                               <h3 data-req-anchor="risks" className="text-md font-semibold text-slate-800 flex items-center gap-2">

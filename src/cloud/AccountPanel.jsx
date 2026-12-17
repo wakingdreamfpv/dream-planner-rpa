@@ -1,4 +1,5 @@
 // Account & Crew (Chunk 1): sign in, set a password after an invite, and — for the CRP — invite and manage crew.
+import { setAddress, BackClose } from '../nav/backNav.js'; // v8.8
 import React, { useEffect, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { createRoot } from 'react-dom/client';
@@ -22,7 +23,7 @@ function Modal({ title, onClose, children }) {
   useEffect(() => { const k = (e) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [onClose]);
   useEffect(() => { document.documentElement.classList.add('wd-modal-open'); return () => document.documentElement.classList.remove('wd-modal-open'); }, []);
   return (
-    <div className="fixed inset-0 z-[4900] bg-slate-900/60 flex items-stretch sm:items-center justify-center p-0 sm:p-3 print:hidden" data-testid="account-modal" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className="fixed inset-0 z-[4900] bg-slate-900/60 flex items-stretch sm:items-center justify-center p-0 sm:p-3 print:hidden" data-testid="account-modal" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}><BackClose onBack={onClose} />
       <div className="bg-white sm:rounded-2xl shadow-2xl w-full max-w-2xl flex flex-col h-[100dvh] sm:h-auto sm:max-h-[calc(100dvh-1.5rem)]">
         <div className="flex items-center gap-3 px-4 sm:px-5 py-2 border-b border-slate-200 shrink-0" style={{ paddingTop: 'max(0.5rem, env(safe-area-inset-top))' }}>
           <h2 className="font-bold text-slate-800 flex-1">{title}</h2>
@@ -190,7 +191,7 @@ function AccountPanel() {
     if (!(me.active && me.role && me.role !== 'crp')) { setNeedPw(invitePw); setOpen(true); setInvitePw(null); }
   }, [invitePw, me]);
   useEffect(() => {
-    const clear = () => { try { history.replaceState(null, '', location.pathname + location.search); sessionStorage.removeItem('wd_pw_intent'); } catch (e) { /* ok */ } };
+    const clear = () => { try { setAddress(location.pathname + location.search); sessionStorage.removeItem('wd_pw_intent'); } catch (e) { /* ok */ } };
     const done = () => { setInvitePw(null); clear(); };
     const own = () => { setNeedPw('invite'); setOpen(true); setInvitePw(null); };
     window.addEventListener('wd-invite-pw-done', done); window.addEventListener('wd-open-setpw', own);
@@ -235,7 +236,7 @@ function AccountPanel() {
     const ns = window.__WD_NS; if (ns !== undefined && (me.role === 'crp' ? ns !== '' : !String(ns).startsWith('crew:'))) return;
     if (deep.review && me.role === 'crp') { setReviewId(null); setTimeout(() => setReviewId(deep.review), 0); }
     setOpen(true);
-    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+    try { setAddress(location.pathname + location.search); } catch (e) {}
   }, [deep, me]);
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 5000); return () => clearTimeout(t); }, [toast]);
   // v6.2: share the CRP's view of logins with the planner (Crew & users shows login status and Invite per person)
@@ -340,7 +341,7 @@ function AccountPanel() {
       {inline}
       {open && (
         <Modal title={needPw ? 'Set your password' : session ? 'Account & crew' : 'Sign in'} onClose={() => setOpen(false)}>
-          {needPw && session ? <SetPassword sb={sb} why={needPw} onDone={() => { setNeedPw(null); history.replaceState(null, '', location.pathname + location.search); try { sessionStorage.removeItem('wd_pw_intent'); } catch (e) { /* ok */ } }} />
+          {needPw && session ? <SetPassword sb={sb} why={needPw} onDone={() => { setNeedPw(null); setAddress(location.pathname + location.search); try { sessionStorage.removeItem('wd_pw_intent'); } catch (e) { /* ok */ } }} />
             : !session ? <SignIn sb={sb} onDone={() => setOpen(false)} />
             : accountView(false)
 }

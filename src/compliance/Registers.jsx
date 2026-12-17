@@ -1,5 +1,6 @@
 // v7.11 (Chunk 7): registers for the CRP — induction, type, EVLOS, OONP, night and EVLOS observer — with currency
 // worked out in the database (12 months, or 24 months with 3 flights in each 12-month period), and recurrent checks.
+import { useSubTab } from '../nav/backNav.js'; // v8.8
 import React, { useEffect, useMemo, useState } from 'react';
 import { getSupabase } from '../cloud/client.js';
 import { compLabel, STATUS_LABEL } from './currency.js';
@@ -17,6 +18,7 @@ export default function Registers({ fleetTypes = [], crpName = '', company = '',
   const sb = getSupabase();
   const [st, setSt] = useState({ loading: true, rows: [], people: [], hours: [] });
   const [tab, setTab] = useState('all');
+  useSubTab('register', 'database', tab, setTab); // v8.8
   const [issues, setIssues] = useState(false);
   const [q, setQ] = useState('');
   const [rec, setRec] = useState(null); // record-a-check form

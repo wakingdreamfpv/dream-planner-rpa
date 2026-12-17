@@ -1,5 +1,6 @@
 // v7.16: signing the plan as RPIC or CRP — click to sign (a digital signature tied to your login), type your name as a
 // printed signature, or draw it. The RPIC also confirms the declaration after reviewing the plan, and can leave comments.
+import { BackClose } from '../nav/backNav.js'; // v8.8
 import React, { useEffect, useState } from 'react';
 import SignaturePad from './SignaturePad.jsx';
 
@@ -23,7 +24,7 @@ export default function SignDialog({ role, name, arn, by, declaration, summary =
   };
   return (
     <div className="fixed inset-0 z-[5200] bg-slate-900/60 flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto print:hidden" data-testid="sign-dialog" data-sig-role={role}
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}><BackClose onBack={onClose} />
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg my-2 overflow-hidden">
         <div className="px-5 py-4 text-white flex items-center gap-3" style={{ background: 'linear-gradient(135deg,#1a0533 0%,#2d0a5e 60%,#4c1d95 100%)' }}>
           <div className="flex-1 min-w-0">
