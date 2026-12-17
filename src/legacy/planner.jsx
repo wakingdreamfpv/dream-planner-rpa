@@ -1,7 +1,7 @@
 /* Waking Dream FPV — Dream Planner RPA. Original single-file app, moved into Vite unchanged (Chunk 0).
    React, ReactDOM and Leaflet (L) are globals set up in src/globals.js / index.html. */
 
-import { BackClose, usePlace, useSubTab } from '../nav/backNav.js'; // v8.8
+import { setAddress, BackClose, usePlace, useSubTab } from '../nav/backNav.js'; // v8.8
 import Dashboard, { Access as CrewAccess, Shared as CrewShared } from '../dashboard/Dashboard.jsx';
 import crewFormScript from '../crew/crewFormScript.js?raw';
 import qrcode from 'qrcode-generator';
@@ -5203,7 +5203,7 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
           // v7.29: the full sign-in screen now only appears for an expired or used invite / sign-in link, so crew get a fresh
           // link. Everyone else signs in from the "Sign in" button on the free planner's purple bar.
           const showGate = IS_HOSTED && !editionTest && auth.state === 'out' && !!linkErr && !gateOff;
-          useEffect(() => { if (linkErr) { try { history.replaceState(history.state, '', location.pathname); sessionStorage.removeItem('wd_pw_intent'); } catch (e) { /* ok */ } } }, []); // eslint-disable-line
+          useEffect(() => { if (linkErr) { try { setAddress(location.pathname); sessionStorage.removeItem('wd_pw_intent'); } catch (e) { /* ok */ } } }, []); // eslint-disable-line
           const [gateLink, setGateLink] = useState(() => ({ open: false, email: '', busy: false, sent: false, err: '' }));
           const sendGateLink = async () => {
             const em = gateLink.email.trim().toLowerCase();
@@ -5234,7 +5234,7 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
           const [betaOpen, setBetaOpen] = useState(false), [betaEndedOpen, setBetaEndedOpen] = useState(false); const [feedbackOpen, setFeedbackOpen] = useState(false); // v7.34
           useEffect(() => { const h = () => setBetaOpen(true); window.addEventListener('wd-open-beta', h); return () => window.removeEventListener('wd-open-beta', h); }, []);
           useEffect(() => { // a link with ?beta (landing page, QR) opens the beta sign-up straight away
-            try { if (/[?&]beta\b/.test(location.search)) { history.replaceState(history.state, '', location.pathname + location.hash); if (IS_HOSTED && !betaActiveNow() && !lsGet('wd_auth_email')) setBetaOpen(true); } } catch (e) {}
+            try { if (/[?&]beta\b/.test(location.search)) { setAddress(location.pathname + location.hash); if (IS_HOSTED && !betaActiveNow() && !lsGet('wd_auth_email')) setBetaOpen(true); } } catch (e) {}
           }, []); // eslint-disable-line
           useEffect(() => { if (isBeta) { const i = betaInfo(); if (i && !i.sent) sendBetaSignup(i); } }, [isBeta]); // eslint-disable-line
           useEffect(() => { if (IS_HOSTED && auth.state === 'out' && betaEnded() && !lsGet('wd_beta_end_seen')) setBetaEndedOpen(true); }, [auth.state]); // eslint-disable-line
@@ -11404,7 +11404,7 @@ View in the Database & Settings tab.`);
             })() } }));
           }, [isCrpCloud, cloudReady, dbReady, setupOk, db.companyProfile, db.fleet, db.batteries, db.rpaBatteries, db.completedFlights, openAipKey, db.compliance, db.officialAuths, db.pdfViews]); // eslint-disable-line
           // CRP: flights crew logged in the cloud, and access requests
-          useEffect(() => { const h = () => { if (location.hash === '#awaiting') { setActiveTab('home'); try { history.replaceState(history.state, '', location.pathname + location.search); } catch (e) {} window.dispatchEvent(new Event('wd-cloud-refresh')); } };
+          useEffect(() => { const h = () => { if (location.hash === '#awaiting') { setActiveTab('home'); try { setAddress(location.pathname + location.search); } catch (e) {} window.dispatchEvent(new Event('wd-cloud-refresh')); } };
             h(); window.addEventListener('hashchange', h); return () => window.removeEventListener('hashchange', h); }, []); // eslint-disable-line
           const [crewFlights, setCrewFlights] = useState(() => window.wdCrewFlights || null);
           const [cloudJobsAll, setCloudJobsAll] = useState(() => window.wdCloudJobs || []);
@@ -11634,7 +11634,7 @@ View in the Database & Settings tab.`);
           useEffect(() => {
             if (!crewJobLink || !isCrewRole || !crewCloud) return;
             const j = (crewCloud.jobs || []).find(x => String(x.id) === crewJobLink.id);
-            try { history.replaceState(history.state, '', location.pathname + location.search); } catch (e) {}
+            try { setAddress(location.pathname + location.search); } catch (e) {}
             const wantSign = crewJobLink.sign; setCrewJobLink(null);
             if (!j) { alert('That job isn\'t one of yours (or it was removed). Check My jobs on Home.'); setActiveTab('home'); return; }
             if (wantSign) signCloudJob(j); else openCloudJob(j);
@@ -11755,7 +11755,7 @@ View in the Database & Settings tab.`);
             if (!commentsLink || !isCrpCloud || !dbReady) return;
             const j = cloudJobsAll.find(x => String(x.id) === commentsLink);
             if (!j && !cloudJobsAll.length) return; // the job list is still loading
-            try { history.replaceState(history.state, '', location.pathname + location.search); } catch (e) {}
+            try { setAddress(location.pathname + location.search); } catch (e) {}
             setCommentsLink(null);
             if (!j) { alert('That job isn\'t in the cloud any more.'); return; }
             const show = () => setTimeout(() => setCollab({ kind: 'comments', section: 'all', jobId: j.id }), 500);
@@ -11770,7 +11770,7 @@ View in the Database & Settings tab.`);
           useEffect(() => {
             if (!signLink || !isCrpCloud || !dbReady || !crewFlights) return;
             const row = crewFlights.find(f => String(f.id) === signLink);
-            try { history.replaceState(history.state, '', location.pathname + location.search); } catch (e) {}
+            try { setAddress(location.pathname + location.search); } catch (e) {}
             setSignLink(null);
             if (!row) { setActiveTab('home'); alert('That signature isn\'t in the cloud any more. Check Awaiting action on Home.'); return; }
             if (importedFl.includes(row.id)) {
@@ -11913,7 +11913,7 @@ View in the Database & Settings tab.`);
             if (!crewLogLink || !isCrpCloud || !dbReady || !crewFlights) return;
             const j = (window.wdCloudJobs || []).find(x => String(x.id) === crewLogLink) || ((crewFlights.find(f => String(f.job_id) === crewLogLink) || {}).job);
             if (!j) return; // the jobs list hasn't arrived yet
-            setCrewLogLink(null); try { history.replaceState(history.state, '', location.pathname + location.search); } catch (e) {}
+            setCrewLogLink(null); try { setAddress(location.pathname + location.search); } catch (e) {}
             if (crewLogClosed(j.plan_uid, j.status)) { alert(`“${j.title || 'This job'}” is completed, so crew flights can't be added to it. Check Awaiting action on Home.`); setActiveTab('home'); return; }
             openForCrewLog(j.id, j.plan_uid);
           }, [crewLogLink, isCrpCloud, dbReady, crewFlights]); // eslint-disable-line
@@ -12177,7 +12177,7 @@ View in the Database & Settings tab.`);
           const sampleLinkRef = useRef(false);
           useEffect(() => {
             if (sampleLinkRef.current || !dbReady || !isFree) return;
-            let want = false; try { want = /[?&]sample\b/.test(location.search); if (want) history.replaceState(history.state, '', location.pathname + location.hash); } catch (e) {}
+            let want = false; try { want = /[?&]sample\b/.test(location.search); if (want) setAddress(location.pathname + location.hash); } catch (e) {}
             sampleLinkRef.current = true;
             if (want) { lsSet('wd_free_intro', new Date().toISOString()); lsSet('wd_welcomed', new Date().toISOString()); setFreeIntroSeen(true); setTimeout(openSampleJob, 400); }
           }, [dbReady, isFree]); // eslint-disable-line

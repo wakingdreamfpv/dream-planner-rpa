@@ -124,6 +124,15 @@ with sync_playwright() as p:
     # opening another job, then Back: the page changes, the open job doesn't
     R.check('no page errors (link)', not errs, errs[:3]); pg.context.close()
 
+    # ── 9b. a link opened behind a welcome pop-up (both at start-up) is used once and never comes back ──
+    pg, errs, dl = ctx_for(b, 'anon', None, 'home'); pg.goto(URL + '?sample'); pg.wait_for_timeout(6000)
+    nm = pg.locator('input[name=operationName]'); R.check('?sample opens the sample, address cleared', 'Suncorp' in nm.input_value() and '?' not in pg.url, pg.url)
+    nm.fill('Changed by me'); seen = []
+    nav(pg, 'JSA'); pg.locator('[data-risk-fullscreen]').first.click(); pg.wait_for_timeout(400)
+    for _ in range(idx(pg)): back(pg); seen.append(pg.url)
+    R.check('Back to the start: the link isn\'t there or opened again', idx(pg) == 0 and not any('sample' in u for u in seen) and pg.evaluate("()=>window.__wdFpState().overview.operationName") == 'Changed by me', seen)
+    R.check('no page errors (?sample)', not errs, errs[:2]); pg.context.close()
+
     # ── 10. phone ──
     pg, errs, dl = ctx_for(b, 'crp', start='home'); pg.set_viewport_size({'width': 390, 'height': 800}); pg.goto(URL); pg.wait_for_timeout(4500)
     pg.click('[data-mtab=jsa]'); pg.wait_for_timeout(500); pg.click('[data-mtab=log]'); pg.wait_for_timeout(500)

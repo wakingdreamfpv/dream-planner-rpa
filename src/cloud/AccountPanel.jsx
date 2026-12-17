@@ -1,5 +1,5 @@
 // Account & Crew (Chunk 1): sign in, set a password after an invite, and — for the CRP — invite and manage crew.
-import { BackClose } from '../nav/backNav.js'; // v8.8
+import { setAddress, BackClose } from '../nav/backNav.js'; // v8.8
 import React, { useEffect, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { createRoot } from 'react-dom/client';
@@ -191,7 +191,7 @@ function AccountPanel() {
     if (!(me.active && me.role && me.role !== 'crp')) { setNeedPw(invitePw); setOpen(true); setInvitePw(null); }
   }, [invitePw, me]);
   useEffect(() => {
-    const clear = () => { try { history.replaceState(history.state, '', location.pathname + location.search); sessionStorage.removeItem('wd_pw_intent'); } catch (e) { /* ok */ } };
+    const clear = () => { try { setAddress(location.pathname + location.search); sessionStorage.removeItem('wd_pw_intent'); } catch (e) { /* ok */ } };
     const done = () => { setInvitePw(null); clear(); };
     const own = () => { setNeedPw('invite'); setOpen(true); setInvitePw(null); };
     window.addEventListener('wd-invite-pw-done', done); window.addEventListener('wd-open-setpw', own);
@@ -236,7 +236,7 @@ function AccountPanel() {
     const ns = window.__WD_NS; if (ns !== undefined && (me.role === 'crp' ? ns !== '' : !String(ns).startsWith('crew:'))) return;
     if (deep.review && me.role === 'crp') { setReviewId(null); setTimeout(() => setReviewId(deep.review), 0); }
     setOpen(true);
-    try { history.replaceState(history.state, '', location.pathname + location.search); } catch (e) {}
+    try { setAddress(location.pathname + location.search); } catch (e) {}
   }, [deep, me]);
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 5000); return () => clearTimeout(t); }, [toast]);
   // v6.2: share the CRP's view of logins with the planner (Crew & users shows login status and Invite per person)
@@ -341,7 +341,7 @@ function AccountPanel() {
       {inline}
       {open && (
         <Modal title={needPw ? 'Set your password' : session ? 'Account & crew' : 'Sign in'} onClose={() => setOpen(false)}>
-          {needPw && session ? <SetPassword sb={sb} why={needPw} onDone={() => { setNeedPw(null); history.replaceState(history.state, '', location.pathname + location.search); try { sessionStorage.removeItem('wd_pw_intent'); } catch (e) { /* ok */ } }} />
+          {needPw && session ? <SetPassword sb={sb} why={needPw} onDone={() => { setNeedPw(null); setAddress(location.pathname + location.search); try { sessionStorage.removeItem('wd_pw_intent'); } catch (e) { /* ok */ } }} />
             : !session ? <SignIn sb={sb} onDone={() => setOpen(false)} />
             : accountView(false)
 }

@@ -24,8 +24,16 @@ const ys = {};
 let restoring = 0, popped = false;
 const JOB_TABS = ['preliminary', 'jsa', 'approval', 'log'];
 
+let href = '';                 // the address now. Every entry shares it: one added before a #link was cleared must not bring the link back
+
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const write = () => { try { history.replaceState({ ...(history.state || {}), wdNav: cur }, ''); } catch (e) { /* ok */ } };
+const keepAddress = () => { // after landing on another entry
+  if (location.href === href) return;
+  try { history.replaceState({ ...(history.state || {}), wdNav: cur }, '', href); } catch (e) { /* offline file: leave it */ }
+};
+// Clear a #link or ?option from the address bar once it's been used (use this, not history.replaceState)
+export const setAddress = (url) => { history.replaceState(history.state, '', url); href = location.href; };
 const snapshot = () => { const s = {}; Object.keys(subs).forEach(k => { if (subs[k].tab === place) s[k] = subs[k].value; }); return { tab: place, subs: s }; };
 const same = (a, b) => a.tab === b.tab && Object.keys(a.subs).every(k => !(k in b.subs) || a.subs[k] === b.subs[k]);
 const remember = () => { if (cur) { const v = leaveY == null ? y : leaveY; ys[cur.id] = v; cur = { ...cur, y: v }; } leaveY = null; };
@@ -47,10 +55,11 @@ const go = (n, then) => {
 
 const check = () => {
   if (!on || waiting || hold) return;
-  const d = closers.length, at = snapshot();
+  const d = closers.length, at = snapshot(); href = location.href;
   if (scrub) { // a sign-in link left its one-time details in the entry before this one: clean that one too
     scrub = false;
-    go(-1 - cur.d, () => { try { history.replaceState({ wdNav: cur }, '', location.pathname + location.search); } catch (e) { /* ok */ } check(); });
+    href = location.href.split('#')[0];
+    go(-1 - cur.d, check); // keepAddress() cleans it on landing
     return;
   }
   if (d < cur.d) { go(d - cur.d, check); return; }
@@ -88,12 +97,12 @@ const leaveField = () => { // finish the field being typed in (the same as tappi
 
 const onPop = (e) => {
   const st = e.state && e.state.wdNav;
-  if (waiting) { const w = waiting; if (st) { cur = st; pushedAt = -1; } landed(w.then || check); return; }
+  if (waiting) { const w = waiting; if (st) { cur = st; pushedAt = -1; keepAddress(); } landed(w.then || check); return; }
   if (!st) { // a #link was opened in this tab: a new entry. Where the link leads replaces it (no extra step Back)
-    remember(); cur = { id: newId(), i: cur.i + 1, at: cur.at, d: 0, y: 0, job }; pushedAt = input; write(); changed(); return;
+    remember(); cur = { id: newId(), i: cur.i + 1, at: cur.at, d: 0, y: 0, job }; pushedAt = input; href = location.href; write(); changed(); return;
   }
   const was = cur, back = st.i < was.i; remember(); leaveField();
-  cur = st; pushedAt = -1;
+  cur = st; pushedAt = -1; keepAddress();
   if (back && closers.length > st.d) {
     const past = st.i < was.i - was.d; // jumped further than the page under the pop-up (long press on Back)
     hold = true; closers.slice(st.d).reverse().forEach(c => { try { c(); } catch (err) { console.warn('back: close', err); } });
@@ -106,7 +115,7 @@ const onPop = (e) => {
 };
 
 const start = () => {
-  on = true;
+  on = true; href = location.href;
   const old = history.state && history.state.wdNav;
   cur = { id: newId(), i: old ? old.i : 0, at: snapshot(), d: 0, y: 0, job };
   pushedAt = input; y = window.scrollY;

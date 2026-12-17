@@ -16,7 +16,7 @@
 - New `src/nav/backNav.js`: the only place that adds history entries. It compares the app (main tab, sub-tabs, number of open pop-ups) with `history.state.wdNav` and adds or drops entries. The address never changes.
 - `usePlace` (main tab, in planner.jsx), `useSubTab` (CrewList, Registers, ComplianceCalendar), and `<BackClose onBack={…} />` inside every pop-up. **Give any new pop-up a `<BackClose>`** with the same action as its Close button. "Changed in two places" has none on purpose: it needs an answer.
 - One entry per click or key press: automatic tab moves after it replace the entry, so email links add no extra step.
-- Clearing a `#link` must use `history.replaceState(history.state, …)`, not `null`. Sign-in details (`#access_token`) are also cleaned out of the entry before.
+- Clearing a `#link` must use `setAddress(url)` from backNav.js, not `history.replaceState`. Sign-in details (`#access_token`) are also cleaned out of the entry before.
 - Test: `tests/e2e/t_v88_browser_back.py`.
 
 ## v8.7 — Flight heights in feet or metres
