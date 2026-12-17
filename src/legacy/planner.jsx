@@ -205,7 +205,7 @@ import { mergePlans, applyChoices, samePlan, planDiffLabels, getBase, putBase, d
         const keFmtS = (s) => keFloor1(s * 3.6) + ' kph';
 
         // --- APP VERSION (written into every save and backup) ---
-        const APP_VERSION = '8.10';
+        const APP_VERSION = '8.11';
         // Today's date (or a given date) in the device's own time zone, as YYYY-MM-DD.
         // toISOString() is UTC, which gives yesterday's date before 10 am in Queensland.
         const localISODate = (d) => { const x = d ? new Date(d) : new Date(); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
@@ -1726,6 +1726,7 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
           oonpP2EvlosNightVenue: 'OONP Pathway 2 + EVLOS — Night / Covered festival venue, open roof (limited GPS, SFX/pyro)',
           oonpP2OutdoorFestival: 'OONP Pathway 2 + EVLOS — Fully outdoor music festival (sub-250 g near aerodrome, below 20 m, light pyro)',
           oonpP2OutdoorFestivalOpen: 'OONP Pathway 2 + EVLOS — Fully outdoor music festival (not near an aerodrome, below 20 m over people, light pyro)',
+          oonpP2NightFireworks: 'OONP Pathway 2 + EVLOS — Night riverside fireworks / NYE (guarded Mini near people, Mavic kept 30 m clear, police counter-drone)',
           oonpP2NightEventLifter: 'OONP Pathway 2 — Night outdoor event (mini-lifter away from people + small drones with consent)',
           oonpIndoorEvlos: 'OONP Indoor / EVLOS (Festivals)', motorsport: 'Motorsport / Track Events',
         };
@@ -4930,7 +4931,8 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
 
           // Call this instead of setActiveTab directly from Next buttons
           // v6.0: no pop-up on Next. Missing mandatory items are listed at the bottom of each section (v7.22; was the top) and on the sidebar.
-          const handleNavigate = (to) => { setActiveTab(to); try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {} };
+          // v8.11: going to the top is done in usePlace (backNav.js), after the new tab is on screen.
+          const handleNavigate = (to) => setActiveTab(to);
           
           const defaultPilots = WD_NS ? [] : [ // v7.2.5: other people's spaces start without the owner's sample people
             { name: "John Doe", arn: "1122334" },
@@ -7889,6 +7891,125 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
                 existingControls:"Pre-event flight tests in daylight with particular note paid to bird activity. Fly in all potential risk areas during pre-event testing. VO constantly watching for bird activity and bring the drone down safely if there is any bird activity present.",
                 initL:'3', initC:'C', resL:'2', resC:'D',
                 additionalControls:"Maintain the strict weight, speed and height limits approved for OONP flights under Pathway 2 (lightest suitable RPA, below 20 m over people, maximum of 15 J or 34 J with informed consent) so that even an unexpected bird strike has greatly reduced risk of harm." },
+            ],
+            // v8.11: night riverside fireworks (e.g. New Year's Eve). Two camera drones: a guarded Mini 5 Pro for anything near people (15 J,
+            // no ticketed consent) and a Mavic 4 Pro that always keeps 30 m clear. Heights are from the Ops Manual D.7.12.5 table for 300 g.
+            oonpP2NightFireworks: [
+              { refNo:'001', id:Date.now()+1, dateAdded:'2026-12-17', riskOwner:'RPIC', hazard:wdScrub("Night / EVLOS OONP without CASA's confirmation on file (CASA.OONP.0079 Schedule 1.3)"),
+                riskDescription:"Schedule 1.3 of the instrument reads as excluding night and EVLOS from OONP. CASA has advised this doesn't apply to what the Ops Manual already approves, but the client, venue or police may read the instrument on its own.",
+                existingControls:"CASA's written confirmation kept with the ops plan and supplied with the instrument. Until it is on file, every aircraft stays at least 30 m from anyone not part of the operation.",
+                initL:'3', initC:'B', resL:'1', resC:'D',
+                additionalControls:"CRP checks this before signing. Aircraft flown OONP is listed in the Ops Manual (D.7.9) and on the insurance certificate." },
+              { refNo:'002', id:Date.now()+2, dateAdded:'2026-12-17', riskOwner:'RPIC', hazard:"Mini 5 Pro (prop-guarded) contact with a person — OONP Pathway 2, 15 J limit",
+                riskDescription:"Injury from contact with the Mini if it fails or drifts while over or near the crowd.",
+                existingControls:"Flying over the crowd is avoided: shots planned over the river, closed areas or shielding first. Mini 5 Pro only, full prop guards checked each flight. Open event without ticketed consent, so everyone is treated as non-consenting and energy stays ≤15 J. Ops Manual table (300 g): max 4 m above the ground at up to 4.5 m/s, 3.5 m at up to 5.5 m/s, using the higher of wind or set speed. Limits set in the DJI software. No hovering over people. VO calls proximity and height.",
+                initL:'2', initC:'C', resL:'1', resC:'D',
+                additionalControls:"Any crossing is by the shortest path, away from dense areas, children and seating where practical. RPIC diverts if the crowd moves under the route." },
+              { refNo:'003', id:Date.now()+3, dateAdded:'2026-12-17', riskOwner:'RPIC', hazard:"Mavic 4 Pro (≈1.1 kg, no guards) contact with a person — not flown OONP",
+                riskDescription:"Serious injury. At 1.1 kg it passes 34 J from a drop of about 3.2 m, so it is never flown over or near people.",
+                existingControls:"Kept at least 30 m horizontally from anyone not part of the operation, including people on boats, and never over people. Flown over open river or closed areas.",
+                initL:'3', initC:'B', resL:'1', resC:'B',
+                additionalControls:"VO calls \"Hold\" if people or boats close on the 30 m. Return-to-home path checked so it doesn't cross people." },
+              { refNo:'004', id:Date.now()+4, dateAdded:'2026-12-17', riskOwner:'RPIC', hazard:"Shielding not protecting people as planned",
+                riskDescription:"A failed aircraft slides or bounces off a roof or structure, or comes through a light cover, onto people below.",
+                existingControls:"Shielding means solid structures only: buildings, solid roofs, bridge structure. Trees, marquees and umbrellas don't count. Aircraft kept over the structure, not along its edge.",
+                initL:'2', initC:'C', resL:'1', resC:'D',
+                additionalControls:"Shielded routes picked at the site walk and marked on the ops map. If people move out from under cover, treat the area as crowd." },
+              { refNo:'005', id:Date.now()+5, dateAdded:'2026-12-17', riskOwner:'RPIC', hazard:"Police counter-drone action against our aircraft",
+                riskDescription:"Our drone is mistaken for an unauthorised one and is jammed, taken over or forced to land over people or water.",
+                existingControls:"Aircraft serials, registration, crew names, launch site, flight area and times given to the police counter-drone team through event control before the event. Direct phone or radio contact agreed. RPIC lands straight away if police direct it.",
+                initL:'3', initC:'B', resL:'1', resC:'B',
+                additionalControls:"Check in with police before the first launch of each show; no launch until they confirm. Ask what happens to the aircraft if they act, so failsafes can be set to suit. Routes kept off the crowd so a forced landing is likely to be clear of people." },
+              { refNo:'006', id:Date.now()+6, dateAdded:'2026-12-17', riskOwner:'RPIC', hazard:"Loss of control or flyaway — bridges, steel and tall buildings",
+                riskDescription:"Compass, GNSS or control fault near steel structures and city buildings leads to drift or an unexpected descent.",
+                existingControls:"At least 7 satellites, home point and compass confirmed before take-off. Return-to-home height set above local obstacles. Hover check first. Firmware current, not updated on the day.",
+                initL:'2', initC:'C', resL:'1', resC:'C',
+                additionalControls:"Launch spot checked for magnetic interference, especially on a bridge deck. Alternate landing spot agreed. Abort on any uncommanded drift." },
+              { refNo:'007', id:Date.now()+7, dateAdded:'2026-12-17', riskOwner:'RPIC', hazard:"Battery failure, voltage drop or power loss",
+                riskDescription:"Unplanned descent onto people, boats or into the river.",
+                existingControls:"Packs inspected and cycled. Land at 20–25% reserve. Fresh pack for each show.",
+                initL:'2', initC:'C', resL:'1', resC:'C',
+                additionalControls:"Retire any swollen or abnormal pack. Keep packs out of direct heat before the show." },
+              { refNo:'008', id:Date.now()+8, dateAdded:'2026-12-17', riskOwner:'RPIC', hazard:"Crewed aircraft — police, media and medical helicopters at night",
+                riskDescription:"Collision with a helicopter working low over the river or using a city hospital helipad.",
+                existingControls:"Airspace and NOTAMs checked on the day. Flight at or below 400 ft AGL. Airband radio carried and monitored for EVLOS, with broadcasts as the Ops Manual requires. VO watches and listens. Descend and land when an aircraft approaches.",
+                initL:'2', initC:'A', resL:'1', resC:'A',
+                additionalControls:"Ask event control about planned helicopter activity. VO positioned to see the river approaches where possible." },
+              { refNo:'009', id:Date.now()+9, dateAdded:'2026-12-17', riskOwner:'RPIC', hazard:"Unauthorised drones over the event",
+                riskDescription:"A spectator's drone collides with ours or falls on the crowd.",
+                existingControls:"Security and police know which drones are ours. VO keeps an eye out for others.",
+                initL:'4', initC:'B', resL:'2', resC:'C',
+                additionalControls:"VO calls it, RPIC moves away and lands. Event control and police told. No relaunch until clear." },
+              { refNo:'010', id:Date.now()+10, dateAdded:'2026-12-17', riskOwner:'RPIC', hazard:"Night operations — reduced visibility (CASA 01/17)",
+                riskDescription:"Reduced depth perception, lost orientation or an obstacle not seen in the dark.",
+                existingControls:"Orientation lighting on. Take-off, landing and alternate areas lit. Site and routes walked in daylight. Night-approved RPIC. Slower near structures.",
+                initL:'3', initC:'C', resL:'1', resC:'C',
+                additionalControls:"Backup ground light on hand. Red-light torches for crew if needed." },
+              { refNo:'011', id:Date.now()+11, dateAdded:'2026-12-17', riskOwner:'RPIC', hazard:"Glare from fireworks, searchlights, LED facades or lasers",
+                riskDescription:"RPIC, VO or camera dazzled; night vision lost at the moment it's needed.",
+                existingControls:"Crew avoid looking straight at bursts where practical. Position cross-checked on telemetry. Known bright effects noted beforehand.",
+                initL:'3', initC:'C', resL:'1', resC:'C',
+                additionalControls:"Hold clear of people or land if the aircraft is lost in glare. Keep clear of laser beams if used." },
+              { refNo:'012', id:Date.now()+12, dateAdded:'2026-12-17', riskOwner:'RPIC', hazard:"EVLOS — VO loses the aircraft against bursts, smoke and city lights",
+                riskDescription:"Late or missed warnings because nobody has an accurate picture of where the aircraft is.",
+                existingControls:"Certified VO beside the RPIC with no other duties. VO keeps the aircraft in sight, or tracks its exact position, height and direction on live telemetry and the camera view at the control station. One aircraft in the air at a time.",
+                initL:'3', initC:'B', resL:'1', resC:'C',
+                additionalControls:"Aircraft kept well inside the 1,500 m EVLOS limit. If the VO loses both sight and telemetry, the flight ends." },
+              { refNo:'013', id:Date.now()+13, dateAdded:'2026-12-17', riskOwner:'RPIC', hazard:"Crew can't hear each other over fireworks and crowd",
+                riskDescription:"A warning call is missed or late.",
+                existingControls:"RPIC and VO stand together. Short calls agreed: \"Hold\", \"Climb\", \"Land now\". Shoulder tap as backup.",
+                initL:'3', initC:'C', resL:'1', resC:'C',
+                additionalControls:"Calls practised before the first show. Ear protection that still lets speech through, if used." },
+              { refNo:'014', id:Date.now()+14, dateAdded:'2026-12-17', riskOwner:'RPIC', hazard:"Control or video link loss — RF congestion",
+                riskDescription:"Crowd phones, broadcast gear and LED walls crowd 2.4 and 5.8 GHz.",
+                existingControls:"Link checked before the crowd builds and again before each show. Clear radio line of sight kept. Failsafe set to suit the route and checked.",
+                initL:'3', initC:'C', resL:'1', resC:'C',
+                additionalControls:"Land at the first sustained link warning. Check with the event RF contact if available." },
+              { refNo:'015', id:Date.now()+15, dateAdded:'2026-12-17', riskOwner:'RPIC', hazard:"Fireworks, barges and fallout",
+                riskDescription:"Aircraft damaged by a shell, heat or debris.",
+                existingControls:"Good distance kept from fireworks: flights stay outside the pyrotechnic contractor's exclusion zones. Firing positions and show times obtained beforehand.",
+                initL:'2', initC:'B', resL:'1', resC:'C',
+                additionalControls:"Contact with the pyro team or event control during the show where available. Aircraft checked between shows." },
+              { refNo:'016', id:Date.now()+16, dateAdded:'2026-12-17', riskOwner:'RPIC', hazard:"Firework smoke reducing visibility",
+                riskDescription:"Smoke drifts across the route; VO loses sight and vision sensors become unreliable.",
+                existingControls:"Wind direction checked so smoke is expected to drift away from the route. EVLOS ends if visibility drops below 5 km.",
+                initL:'3', initC:'C', resL:'1', resC:'D',
+                additionalControls:"Hold upwind or land until it clears." },
+              { refNo:'017', id:Date.now()+17, dateAdded:'2026-12-17', riskOwner:'RPIC', hazard:"Obstacles — bridge cables, poles, cranes, trees and temporary structures",
+                riskDescription:"Aircraft strikes something hard to see at night and falls.",
+                existingControls:"Routes walked or flown in daylight. Obstacles and heights marked on the ops map. Routes that haven't been surveyed aren't flown.",
+                initL:'3', initC:'C', resL:'1', resC:'C',
+                additionalControls:"VO watches obstacles on closer passes." },
+              { refNo:'018', id:Date.now()+18, dateAdded:'2026-12-17', riskOwner:'RPIC', hazard:"Wind, rain and summer storms",
+                riskDescription:"Gusts around towers and along the river, or a fast-moving storm, destabilise the aircraft.",
+                existingControls:"BOM forecast and radar checked before and during the shift. No flight in rain, outside aircraft wind limits, or with lightning within 10 km.",
+                initL:'3', initC:'C', resL:'1', resC:'D',
+                additionalControls:"Wind above 5.5 m/s (20 km/h) stops any flight over or within 30 m of people." },
+              { refNo:'019', id:Date.now()+19, dateAdded:'2026-12-17', riskOwner:'RPIC', hazard:"People or boats entering the flight or launch area",
+                riskDescription:"Media, spectators or vessels move under the route or into the TOLZ.",
+                existingControls:"Launch site inside a closed or restricted zone, marked and lit. Others in the zone briefed on drone movements. VO watches river traffic.",
+                initL:'3', initC:'C', resL:'1', resC:'C',
+                additionalControls:"Hold, divert or land until clear. Event staff help with access if available." },
+              { refNo:'020', id:Date.now()+20, dateAdded:'2026-12-17', riskOwner:'RPIC', hazard:"Crowd behaviour — thrown objects or handling a downed drone",
+                riskDescription:"Aircraft knocked down, or someone hurt picking it up.",
+                existingControls:"Crew based away from the crowd. Security briefed on the drone operation and what to do if one comes down.",
+                initL:'2', initC:'C', resL:'1', resC:'D',
+                additionalControls:"Leave the area if objects are thrown. Ask security to help recover the aircraft where practical." },
+              { refNo:'021', id:Date.now()+21, dateAdded:'2026-12-17', riskOwner:'RPIC', hazard:"LiPo fire, or aircraft lost in the river",
+                riskDescription:"Burns or fire near the crowd; crew hurt reaching for an aircraft at the water's edge.",
+                existingControls:"Batteries in fire-resistant bags away from the public. Extinguisher at the pilot station. Damaged packs isolated.",
+                initL:'2', initC:'B', resL:'1', resC:'C',
+                additionalControls:"Nobody enters the water or leans over rails to recover a drone. Loss reported to event control." },
+              { refNo:'022', id:Date.now()+22, dateAdded:'2026-12-17', riskOwner:'RPIC', hazard:"Crew fatigue, slips and trips on a late shift",
+                riskDescription:"Reduced judgement towards midnight; trips on cables and steps in the dark.",
+                existingControls:"Break between shows. No alcohol within 8 hours. Closed shoes, and hi-vis or media vest.",
+                initL:'3', initC:'D', resL:'2', resC:'E',
+                additionalControls:"VO can ask the RPIC to stand down at any time." },
+              { refNo:'023', id:Date.now()+23, dateAdded:'2026-12-17', riskOwner:'RPIC', hazard:"Filming members of the public without consent",
+                riskDescription:"Privacy complaints.",
+                existingControls:"Wide shots from a distance, from behind or in silhouette. No identifiable faces.",
+                initL:'2', initC:'D', resL:'1', resC:'E',
+                additionalControls:"Mask faces in post if needed." },
             ],
             // v7.25: night outdoor event (e.g. a garden light show): a prop-guarded mini-lifter kept away from people, and
             // small drones flown near people under OONP Pathway 2 with informed consent; includes the night OONP hold point
@@ -15465,6 +15586,7 @@ View in the Database & Settings tab.`);
                                   <option value="oonpP2EvlosNightVenue">OONP Pathway 2 + EVLOS — Night / Covered festival venue, open roof (limited GPS, SFX/pyro)</option>
                                   <option value="oonpP2OutdoorFestival">OONP Pathway 2 + EVLOS — Fully outdoor music festival (sub-250 g near aerodrome, below 20 m, light pyro)</option>
                                   <option value="oonpP2OutdoorFestivalOpen">OONP Pathway 2 + EVLOS — Fully outdoor music festival (not near an aerodrome, below 20 m over people, light pyro)</option>
+                                  <option value="oonpP2NightFireworks">OONP Pathway 2 + EVLOS — Night riverside fireworks / NYE (guarded Mini near people, Mavic kept 30 m clear, police counter-drone)</option>
                                   <option value="oonpP2NightEventLifter">OONP Pathway 2 — Night outdoor event (mini-lifter away from people + small drones with consent)</option>
                                   <option value="oonpIndoorEvlos">OONP Indoor / EVLOS (Festivals)</option>
                                 </optgroup>
