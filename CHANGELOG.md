@@ -1,5 +1,21 @@
 # Planner changelog
 
+## v8.9 — No more "changed in two places" when it's only you
+
+- **Fixed: the planner clashing with itself.** If you kept working while an auto-save was still on its way to your account, your own earlier save could come back looking like someone else's, and the planner asked you to choose. One browser on its own no longer does this, including on a slow connection, after a lost reply, or after reloading the page.
+- **Job history is never a question.** The planner writes it, so two copies now join by themselves with every entry kept.
+- **When two devices really do clash, you can see the difference.** The part that differs is highlighted, lists show only what's extra on each side, and dates are readable. Before, long text was cut off and both sides looked the same.
+- **Fixed: an edit made just after an auto-save could sit unsaved** until you changed something else, while the badge said "synced". The same could happen to the first edit right after opening a job.
+- A save that fails is tried again by itself, and never goes over the top of another device's version.
+
+**Supabase steps:** nothing to do.
+
+### Technical notes (v8.9, for Claude Code)
+- `cloudJobs.js`: one save per job at a time (`inLane`), newest queued copy wins, `baseRev` pinned when queued and moved on only by this device's own saves (`ownNext`). It now stores the revision and base copy itself. The plain upsert is only used when `save_job` doesn't exist.
+- `liveSync.js`: `markSent` / `isOwnSave` (fingerprints of what this tab sent, in sessionStorage), `mergeHistory`, `clashDiff`. `appVersion` isn't compared.
+- planner.jsx: `markSaved(rec)` checks the form against the saved copy 1.6 s later; any `input` event ends the quiet time.
+- Tests: `tests/e2e/t_v89_own_saves.py`, `tests/unit_own_saves.mjs`.
+
 ## v8.8 — The browser's Back and Forward buttons work in the planner
 
 - **Back** now returns to the tab you were on before, instead of leaving the planner. **Forward** goes ahead again. The swipe-back gesture on a phone does the same.

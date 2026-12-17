@@ -2,7 +2,7 @@
 // other device is brought in, and only a field changed differently on both is a "clash" for the CRP to pick.
 // Lists whose items all carry an id (risks, map pins, launch sites…) are merged item by item.
 
-const IGNORE_TOP = new Set(['savedAt', 'status', 'title', '_working', '_tab', '_rk', 'completedAt']);
+const IGNORE_TOP = new Set(['savedAt', 'status', 'title', '_working', '_tab', '_rk', 'completedAt', 'appVersion']);
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
 export const stable = (v) => {
   if (Array.isArray(v)) return '[' + v.map(stable).join(',') + ']';
@@ -36,6 +36,71 @@ export const showValue = (v) => {
   if (isObj(v) && (v.hazard || v.label || v.name)) return itemName(v, 0);
   const s = JSON.stringify(v); return s.length > 90 ? s.slice(0, 88) + '…' : s;
 };
+
+// The wording of a "Changed …" line in the job history
+export const historyEditText = (sections) => 'Changed ' + sections.slice(0, 10).join(', ') + (sections.length > 10 ? ` and ${sections.length - 10} more` : '');
+// v8.9: job history from two copies: every entry from both; a line that grew on both lists everything from both, at the later time
+export function mergeHistory(a, b) {
+  const by = new Map();
+  [...(Array.isArray(a) ? a : []), ...(Array.isArray(b) ? b : [])].forEach(e => {
+    if (!isObj(e)) return; const k = e.id != null ? String(e.id) : stable(e), o = by.get(k);
+    if (!o) { by.set(k, clone(e)); return; }
+    if (eq(o, e)) return;
+    const late = Date.parse(e.at || 0) > Date.parse(o.at || 0) ? e : o, n = { ...clone(late) };
+    if (o.kind === 'edit' && e.kind === 'edit') { n.sections = [...new Set([...(o.sections || []), ...(e.sections || [])])]; if (n.sections.length) n.text = historyEditText(n.sections); }
+    by.set(k, n);
+  });
+  return [...by.values()].sort((x, y) => (Date.parse(x.at || 0) || 0) - (Date.parse(y.at || 0) || 0)).slice(-400);
+}
+
+// v8.9: what differs between the two sides of a clash, for showing next to each other.
+// Returns { mine, theirs }: lists of { t: text, d: true when this bit is what differs }
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+const plain = (v) => {
+  if (typeof v === 'string' && ISO.test(v) && !isNaN(Date.parse(v))) return new Date(v).toLocaleString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' });
+  return typeof v === 'string' && v !== '' ? v : showValue(v);
+};
+const leaves = (v, at = [], out = new Map()) => {
+  if (Array.isArray(v)) v.forEach((x, i) => leaves(x, [...at, itemName(isObj(x) ? x : null, i)], out));
+  else if (isObj(v)) Object.keys(v).forEach(k => { if (k !== 'id') leaves(v[k], [...at, words(k)], out); });
+  else if (v !== undefined && v !== null && v !== '') { let k = at.join(' › '); while (out.has(k)) k += ' '; out.set(k, v); }
+  return out;
+};
+const textDiff = (a, b) => {
+  const A = a.split(/(\s+)/), B = b.split(/(\s+)/); let i = 0, j = 0;
+  while (i < A.length && i < B.length && A[i] === B[i]) i++;
+  while (j < A.length - i && j < B.length - i && A[A.length - 1 - j] === B[B.length - 1 - j]) j++;
+  const pre = A.slice(0, i).join(''), post = j ? A.slice(A.length - j).join('') : '';
+  const side = (X) => { const mid = X.slice(i, X.length - j).join('');
+    return [{ t: pre.length > 60 ? '…' + pre.slice(-55) : pre }, { t: mid.trim() ? (mid.length > 500 ? mid.slice(0, 498) + '…' : mid) : '(nothing here)', d: true }, { t: post.length > 60 ? post.slice(0, 55) + '…' : post }].filter(x => x.t); };
+  return { mine: side(A), theirs: side(B) };
+};
+export function clashDiff(mine, theirs) {
+  const whole = (v) => [{ t: v === undefined ? '(removed)' : plain(v) }];
+  if (typeof mine === 'string' && typeof theirs === 'string' && (mine.length > 40 || theirs.length > 40) && !ISO.test(mine)) return textDiff(mine, theirs);
+  const big = (v) => v && typeof v === 'object';
+  if (!big(mine) || !big(theirs)) return { mine: whole(mine), theirs: whole(theirs) };
+  const list = (rows) => rows.length ? [...rows.slice(0, 8).map(t => ({ t: t.length > 200 ? t.slice(0, 198) + '…' : t, d: true, line: true })), ...(rows.length > 8 ? [{ t: `and ${rows.length - 8} more`, line: true }] : [])] : null;
+  if (Array.isArray(mine) && Array.isArray(theirs) && [...mine, ...theirs].every(x => !big(x))) {
+    const only = (X, Y) => list(X.filter(x => !Y.includes(x)).map(x => 'Only here: ' + plain(x))) || [{ t: `${X.length} item${X.length === 1 ? '' : 's'}, nothing extra here` }];
+    return { mine: only(mine, theirs), theirs: only(theirs, mine) };
+  }
+  const M = leaves(mine), T = leaves(theirs), keys = [...new Set([...M.keys(), ...T.keys()])].filter(k => !eq(M.get(k), T.get(k)));
+  const rows = (X) => list(keys.map(k => `${k.trim()}: ${plain(X.get(k))}`)) || whole(X === M ? mine : theirs);
+  return { mine: rows(M), theirs: rows(T) };
+}
+
+// v8.9: what this tab has sent to the account (fingerprints, kept for the tab, so they survive a reload). When the account's
+// copy is one of these, it's this tab's own earlier save, not another device.
+const sentKey = 'wd_sent_plans';
+const finger = (p) => { const s = stable(comparable(p)); let a = 0xdeadbeef, b = 0x41c6ce57;
+  for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
+  return s.length.toString(36) + '-' + (a >>> 0).toString(36) + (b >>> 0).toString(36); };
+const sentMem = {};
+const sentAll = () => { try { return JSON.parse(sessionStorage.getItem(sentKey) || '{}') || {}; } catch (e) { return {}; } };
+export const markSent = (uid, plan) => { const m = sentAll(), l = [...new Set([...(m[uid] || []), ...(sentMem[uid] || []), finger(plan)])].slice(-40); sentMem[uid] = l; m[uid] = l;
+  try { sessionStorage.setItem(sentKey, JSON.stringify(m)); } catch (e) { /* memory copy still works */ } };
+export const isOwnSave = (uid, plan) => { const l = [...(sentAll()[uid] || []), ...(sentMem[uid] || [])]; return l.length > 0 && l.includes(finger(plan)); };
 
 // Three-way merge. base can be null (unknown): then every difference is a clash.
 // Returns { merged, clashes: [{ key, path, label, mine, theirs }], theirs: [labels brought in], mine: [labels kept from here] }
@@ -80,9 +145,11 @@ export function mergePlans(base, mine, theirs) {
   };
   const A = comparable(mine), T = comparable(theirs), B = base ? comparable(base) : null;
   const merged = {};
-  Object.keys({ ...A, ...T }).forEach(k => { const v = m(B ? B[k] : undefined, A[k], T[k], [{ k }], !!B); if (v !== undefined) merged[k] = v; });
+  Object.keys({ ...A, ...T }).forEach(k => {
+    if (k === 'history') { merged.history = mergeHistory(A.history, T.history); return; } // the planner writes it, so it's never a question
+    const v = m(B ? B[k] : undefined, A[k], T[k], [{ k }], !!B); if (v !== undefined) merged[k] = v; });
   // bookkeeping from mine; site attachments / heat strokes stay on this device
-  ['savedAt', 'status', 'title', 'siteAttachments', 'heatStrokes'].forEach(k => { if (mine && mine[k] !== undefined) merged[k] = mine[k]; });
+  ['savedAt', 'status', 'title', 'appVersion', 'siteAttachments', 'heatStrokes'].forEach(k => { if (mine && mine[k] !== undefined) merged[k] = mine[k]; });
   if (theirs && theirs.title && !merged.title) merged.title = theirs.title;
   return { merged, clashes, theirs: [...fromThem], mine: [...fromMe] };
 }

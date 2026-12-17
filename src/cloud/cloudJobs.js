@@ -10,10 +10,15 @@
 //        'wd-push-flights'   → saves the crew member's flights to the job ('wd-push-result' answers)
 //        'wd-request-access' → asks the CRP for an area
 import { useEffect, useRef } from 'react';
+import { markSent, isOwnSave, putBase } from './liveSync.js';
 
 const emit = (name, detail) => window.dispatchEvent(new CustomEvent(name, { detail }));
 const publish = (key, value, ev) => { window[key] = value; window.dispatchEvent(new Event(ev)); };
 const low = (s) => String(s || '').trim().toLowerCase();
+
+// v8.9: the revision of a job this device's copy is based on
+const revOf = (uid) => { try { const r = (JSON.parse(localStorage.getItem('wd_job_rev') || '{}') || {})[uid]; return r == null ? null : r; } catch (e) { return null; } };
+const setRev = (uid, rev) => { try { const m = JSON.parse(localStorage.getItem('wd_job_rev') || '{}') || {}; m[uid] = rev; localStorage.setItem('wd_job_rev', JSON.stringify(m)); } catch (e) {} };
 
 // strip the bulky parts of a plan before it goes to the cloud. v7.65: the flight chart readings (about 13 KB a flight) now go
 // too, so the height / speed charts show on every device; site attachments and heat strokes still stay on the device
@@ -64,18 +69,34 @@ export function useCloudJobs(sb, me) {
       } catch (e) { /* offline: try again later */ }
     };
     // the job + who is on it, in the cloud; returns the job id
+    // v8.9: one save of a job at a time. Before, a second save could leave before the first one's reply was back, still naming
+    // the old revision, and the planner then treated its own first save as another device's.
+    const lanes = {}, newest = {}, ownNext = {}; // ownNext: "this device's save on top of revision a became revision b"
+    const inLane = (uid, fn) => { const run = (lanes[uid] || Promise.resolve()).then(fn, fn); lanes[uid] = run.catch(() => {}); return run; };
     const syncJob = async (d) => {
         await loadPeople();
         const row = { plan_uid: d.uid, op_id: d.opId || null, title: d.title || '', status: d.status || 'draft', start_date: d.startDate || null, end_date: d.endDate || d.startDate || null,
           plan: slimPlan(d.plan), updated_by: me.id, updated_at: new Date().toISOString() };
         // v8.4: saved on top of the revision this device last had; another device's newer save comes back as a conflict to merge
-        let job = null, rev = null;
-        try {
-          let base = null, dev = null; try { const rv = JSON.parse(localStorage.getItem('wd_job_rev') || '{}'); base = rv[d.uid] == null ? null : rv[d.uid]; dev = localStorage.getItem('wd_device_id'); } catch (x) {}
-          const { data: r, error: re } = await sb.rpc('save_job', { p_row: row, p_base_rev: base, p_device: dev });
-          if (!re && r && r.conflict) { const err = new Error('conflict'); err.conflict = r; throw err; }
-          if (!re && r && r.ok && r.id) { job = { id: r.id }; rev = r.rev; }
-        } catch (e) { if (e && e.conflict) throw e; /* older database: save as before */ }
+        let job = null, rev = null, base = d.baseRev === undefined ? revOf(d.uid) : d.baseRev, dev = null;
+        while (ownNext[d.uid + ':' + base] != null) base = ownNext[d.uid + ':' + base]; // this device's own saves since this copy was queued
+        try { dev = localStorage.getItem('wd_device_id'); } catch (x) {}
+        markSent(d.uid, row.plan);
+        for (let go = 0; go < 4 && !job; go++) {
+          const { data: r, error: re } = await Promise.race([sb.rpc('save_job', { p_row: row, p_base_rev: base, p_device: dev }),
+            new Promise(res => setTimeout(() => res({ data: null, error: { message: 'No reply from the account' } }), 45000))]); // a save that never answers doesn't hold up the next one
+          if (re) {
+            if (/PGRST202|42883/.test(String(re.code || '')) || /could not find the function|does not exist/i.test(String(re.message || ''))) break; // older database: save as before
+            throw re; // no reply or refused: never save over the top without the revision check
+          }
+          if (r && r.conflict) {
+            // v8.9: the "other" version is this tab's own earlier save (its reply was slow or lost): this copy already has it
+            if (r.plan && go < 3 && isOwnSave(d.uid, r.plan)) { base = r.rev; continue; }
+            const err = new Error('conflict'); err.conflict = r; throw err;
+          }
+          if (r && r.ok && r.id) { job = { id: r.id }; rev = r.rev; ownNext[d.uid + ':' + base] = rev === base ? undefined : rev; setRev(d.uid, rev); putBase(d.uid, row.plan); }
+          break;
+        }
         if (!job) {
           const { data: j2, error } = await sb.from('jobs').upsert(row, { onConflict: 'plan_uid' }).select('id').single();
           if (error || !j2) throw error || new Error('no job'); job = j2;
@@ -91,19 +112,28 @@ export function useCloudJobs(sb, me) {
         const unmatched = (d.crew || []).filter(c => !findPerson(c.name, c.email)).map(c => c.name);
         return { jobId: job.id, crew: want.size, unmatched, rev };
     };
-    const onSaved = async (e) => {
-      const d = e.detail || {}; if (!d.uid) return;
-      try { const r = await syncJob(d); emit('wd-job-synced', { uid: d.uid, ok: true, ...r }); }
-      catch (err) {
-        if (err && err.conflict) { emit('wd-job-conflict', { uid: d.uid, ...err.conflict }); emit('wd-job-synced', { uid: d.uid, ok: false, conflict: true }); return; }
-        emit('wd-job-synced', { uid: d.uid, ok: false, error: String((err && err.message) || err) }); }
+    const onSaved = (e) => {
+      const d = { ...(e.detail || {}) }; if (!d.uid) return;
+      d.baseRev = revOf(d.uid); const n = newest[d.uid] = (newest[d.uid] || 0) + 1;
+      inLane(d.uid, async () => {
+        for (let go = 0; ; go++) {
+          if (dead || newest[d.uid] !== n) return; // a newer save of this job is waiting: it has everything this one has
+          try { const r = await syncJob(d); emit('wd-job-synced', { uid: d.uid, sig: d.sig, ok: true, ...r }); return; }
+          catch (err) {
+            if (err && err.conflict) { newest[d.uid]++; // anything queued was made before the merge
+              emit('wd-job-conflict', { uid: d.uid, ...err.conflict }); emit('wd-job-synced', { uid: d.uid, ok: false, conflict: true }); return; }
+            if (go < 2 && navigator.onLine !== false) { await new Promise(r => setTimeout(r, 2000)); continue; }
+            emit('wd-job-synced', { uid: d.uid, ok: false, error: String((err && err.message) || err) }); return;
+          }
+        }
+      });
     };
     // v7.16: ask the RPIC to log in and sign: save the job to the cloud now, then email them
     const onAskSign = async (e) => {
-      const d = e.detail || {};
+      const d = { ...(e.detail || {}) }; if (d.uid) d.baseRev = revOf(d.uid);
       try {
         if (!d.uid) throw new Error('Save the job first');
-        const r = await syncJob(d);
+        const r = await inLane(d.uid, () => syncJob(d));
         emit('wd-job-synced', { uid: d.uid, ok: true, ...r });
         const { data, error } = await sb.functions.invoke('notify', { body: { event: 'rpic_sign_request', job_id: r.jobId, name: d.name || '' } });
         if (data && data.reason) { emit('wd-rpic-request-result', { ok: false, reason: data.reason, name: data.name || d.name, email: data.email }); return; }

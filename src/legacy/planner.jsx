@@ -36,7 +36,7 @@ import { opsAdvPrint } from '../opsmap/print.js';
 import { FlightReplay, videoInfo, matchVideos, offsetFor, pickVideos, rememberVideo, openLinkedVideo, linkKey } from '../video/FlightVideo.jsx';
 import CrewList, { looksLikeInitials } from '../compliance/CrewList.jsx';
 import Maintenance from '../compliance/Maintenance.jsx'; // v7.44
-import { mergePlans, applyChoices, samePlan, planDiffLabels, getBase, putBase, deviceId as liveDeviceId, showValue as liveShow } from '../cloud/liveSync.js'; // v8.4
+import { mergePlans, applyChoices, samePlan, planDiffLabels, getBase, putBase, deviceId as liveDeviceId, clashDiff, historyEditText, isOwnSave } from '../cloud/liveSync.js'; // v8.4
         // Extract React Hooks
         const { useState, useEffect, useRef, useMemo } = React;
 
@@ -205,7 +205,7 @@ import { mergePlans, applyChoices, samePlan, planDiffLabels, getBase, putBase, d
         const keFmtS = (s) => keFloor1(s * 3.6) + ' kph';
 
         // --- APP VERSION (written into every save and backup) ---
-        const APP_VERSION = '8.8';
+        const APP_VERSION = '8.9';
         // Today's date (or a given date) in the device's own time zone, as YYYY-MM-DD.
         // toISOString() is UTC, which gives yesterday's date before 10 am in Queensland.
         const localISODate = (d) => { const x = d ? new Date(d) : new Date(); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
@@ -6680,8 +6680,8 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
                 let li = -1; for (let i = h.length - 1; i >= 0; i--) if (h[i].kind === 'edit') { li = i; break; }
                 const last = li >= 0 ? h[li] : null;
                 if (last && last.who === who && Date.now() - Date.parse(last.at) < 30 * 60000) {
-                  const all = [...new Set([...(last.sections || []), ...labels])]; h[li] = { ...last, at: now, sections: all, text: 'Changed ' + all.slice(0, 10).join(', ') + (all.length > 10 ? ` and ${all.length - 10} more` : '') };
-                } else h.push({ id: histId(), at: now, kind: 'edit', who, sections: labels, text: 'Changed ' + labels.slice(0, 10).join(', ') + (labels.length > 10 ? ` and ${labels.length - 10} more` : '') });
+                  const all = [...new Set([...(last.sections || []), ...labels])]; h[li] = { ...last, at: now, sections: all, text: historyEditText(all) };
+                } else h.push({ id: histId(), at: now, kind: 'edit', who, sections: labels, text: historyEditText(labels) });
               }
             }
             const out = h.slice(-400); historyRef.current = out; setHistoryTick(t => t + 1); return out;
@@ -8844,7 +8844,13 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
             const j = (db.draftPlans || [])[0] || (db.savedPlans || [])[0];
             if (j && !dirty && !(overview.uid && j.overview && overview.uid === j.overview.uid) && !String(overview.operationName || '').trim()) { quietUntilRef.current = Date.now() + 2500; handleLoadPlan(j, { silent: true }); setTimeout(() => setDirty(false), 50); }
           }, [dbReady, isFree]); // eslint-disable-line
-          const markSaved = () => { setDirty(false); setLastSavedAt(new Date().toISOString()); if (workingTimer.current) clearTimeout(workingTimer.current); wdStore.clearWorking(); quietUntilRef.current = Date.now() + 1500; };
+          // v8.9: just after opening or saving a job, the form settling isn't counted as a change. Anything typed is: it ends that quiet
+          // time, and after a save the form is checked against what was saved (an edit made while it was saving isn't missed).
+          useEffect(() => { const typed = () => { quietUntilRef.current = 0; }; document.addEventListener('input', typed, true); return () => document.removeEventListener('input', typed, true); }, []);
+          const savedCheckTimer = useRef(null), savedCheckRef = useRef(null);
+          savedCheckRef.current = (rec) => { if ((overview.uid || '') !== ((rec.overview || {}).uid || '') || planLoadingRef.current) return; if (!samePlan({ ...buildPlanSnapshot(overview), id: rec.id }, rec)) setDirty(true); };
+          const markSaved = (rec) => { clearTimeout(savedCheckTimer.current); if (rec) savedCheckTimer.current = setTimeout(() => savedCheckRef.current(rec), 1600);
+            setDirty(false); setLastSavedAt(new Date().toISOString()); if (workingTimer.current) clearTimeout(workingTimer.current); wdStore.clearWorking(); quietUntilRef.current = Date.now() + 1500; };
           // Read the database back after a save and confirm the record really holds what's on screen
           const verifySaved = async (listKey, rec) => {
             try {
@@ -8877,7 +8883,7 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
             setDb(newDb);
             const problem = await verifySaved('draftPlans', draft);
             if (problem) { alert(`⚠ Draft saved, but the check after saving failed: ${problem}.\n\nDon't close the planner. Export a backup from Database & Settings and tell Claude what you were editing.`); return; }
-            markSaved();
+            markSaved(opts.approvalPatch ? null : draft);
             if (!opts.autoDraft && autoDraft && autoDraft.uid === (ov.uid || '')) setAutoDraft(null); // v7.68: saved on purpose, so it's kept
             if (opts.quiet) return draft;
             if (isFree) { alert(`Saved on this device: "${title}"\n\nFree mode keeps this one job until you start a new one. Come back any time to finish the flight log, and keep your exported PDFs.`); return; }
@@ -11063,7 +11069,6 @@ View in the Database & Settings tab.`);
                 // v8.4: live sync. Wait while this job has changes to review, and don't send a job the account has but this device hasn't matched up yet
                 if (liveBlockedRef.current.has(uid)) return;
                 if (headsLive() && (window.wdJobHeads || {})[uid] && liveRev(uid) == null) return;
-                liveSentRef.current[uid] = p;
                 const ov = p.overview || {};
                 window.dispatchEvent(new CustomEvent('wd-job-saved', { detail: { uid, sig, opId: ov.identifier || p.id || null, title: getOpTitle(ov) || p.title || '', status,
                   startDate: isoDay(ov.operationDate), endDate: isoDay(ov.operationEndDate) || isoDay(ov.operationDate), plan: p, crew: planCrew(p) } }));
@@ -11073,7 +11078,7 @@ View in the Database & Settings tab.`);
           }, [isCrpCloud, cloudReady, dbReady, db.draftPlans, db.savedPlans, db.completedFlights]); // eslint-disable-line
           useEffect(() => {
             const h = (e) => { const d = e.detail || {}; if (!d.ok || !d.uid) return; const job = cloudJobsList().find(j => j.uid === d.uid); if (!job) return;
-              const synced = lsJson('wd_cloud_synced', {}); synced[d.uid] = job.status + '|' + (job.when || '') + '|' + JSON.stringify(planCrew(job.p)); lsJsonSet('wd_cloud_synced', synced); };
+              const synced = lsJson('wd_cloud_synced', {}); synced[d.uid] = d.sig || job.status + '|' + (job.when || '') + '|' + JSON.stringify(planCrew(job.p)); lsJsonSet('wd_cloud_synced', synced); };
             window.addEventListener('wd-job-synced', h); return () => window.removeEventListener('wd-job-synced', h);
           }); // eslint-disable-line
           // ── Jobs follow the account: every job saved to the account is downloaded onto each CRP device ─────────
@@ -11156,7 +11161,7 @@ View in the Database & Settings tab.`);
           const headsLive = () => { const h = window.wdJobHeads; return !!(h && Object.keys(h).length); };
           const liveRev = (uid) => { const r = lsJson('wd_job_rev', {})[uid]; return r == null ? null : r; };
           const setLiveRev = (uid, rev) => { if (rev == null) return; const m = lsJson('wd_job_rev', {}); m[uid] = rev; lsJsonSet('wd_job_rev', m); };
-          const liveBlockedRef = useRef(new Set()), liveSentRef = useRef({}), liveBusyRef = useRef(new Set());
+          const liveBlockedRef = useRef(new Set()), liveBusyRef = useRef(new Set());
           const [reconcile, setReconcile] = useState([]);
           const [liveState, setLiveState] = useState('');
           const liveDbRef = useRef(db); liveDbRef.current = db;
@@ -11165,7 +11170,7 @@ View in the Database & Settings tab.`);
           liveSnapRef.current = () => { const ov = overview; return { ...buildPlanSnapshot(ov), id: ov.identifier, title: getOpTitle(ov), savedAt: new Date().toISOString() }; };
           // after a save reaches the account: remember its revision and the copy sent
           useEffect(() => { const h = (e) => { const d = e.detail || {}; if (!d.uid) return;
-              if (d.ok && d.rev != null) { setLiveRev(d.uid, d.rev); const sent = liveSentRef.current[d.uid]; if (sent) putBase(d.uid, sent); if (d.uid === (overview.uid || '')) setLiveState('synced'); }
+              if (d.ok && d.rev != null) { if (d.uid === (overview.uid || '')) setLiveState('synced'); } // v8.9: cloudJobs.js remembers the revision and the copy sent
               else if (!d.ok && !d.conflict && d.uid === (overview.uid || '')) setLiveState(navigator.onLine === false ? 'offline' : 'error'); };
             window.addEventListener('wd-job-synced', h); return () => window.removeEventListener('wd-job-synced', h); }); // eslint-disable-line
           const liveListOf = (dbx, uid) => { const out = []; ['draftPlans', 'savedPlans', 'completedFlights'].forEach(k => (dbx[k] || []).forEach(x => { if (uidOf(x) === uid) out.push([k, x]); })); return out; };
@@ -11190,12 +11195,14 @@ View in the Database & Settings tab.`);
           // a newer version from the account (or a refused save): take it, merge it, or ask
           const liveTake = async (j, forced) => {
             const uid = j.plan_uid, T = j.plan, r = j.rev; if (!uid || !T || typeof T !== 'object' || !T.overview) return;
-            const who = j.updated_name || ((window.wdJobHeads || {})[uid] || {}).updated_name || '', whoTxt = who ? who + (j.updated_device && j.updated_device !== liveDev.current ? '\'s other device' : '') : 'another device';
+            const who = j.updated_name || ((window.wdJobHeads || {})[uid] || {}).updated_name || '', whoTxt = j.updated_device && j.updated_device === liveDev.current ? 'another tab on this device' : who ? who + (j.updated_device ? '\'s other device' : '') : 'another device';
+            if (!forced && liveRev(uid) != null && Number(r) <= Number(liveRev(uid))) return 'old'; // v8.9: fetched before this device's own save was confirmed
             const dbx = liveDbRef.current, best = liveBest(dbx, uid), isOpen = (fpStateRef.current && fpStateRef.current.overview && fpStateRef.current.overview.uid) === uid;
             if (!best) { livePut(uid, T, j.status); setLiveRev(uid, r); putBase(uid, T); return 'added'; }
             if (best.st === 'completed') { setLiveRev(uid, r); return 'kept'; } // a completed record here is never replaced
             const L = isOpen ? liveSnapRef.current() : best.x;
             if (samePlan(L, T)) { setLiveRev(uid, r); putBase(uid, T); const syn = lsJson('wd_cloud_synced', {}); syn[uid] = best.st + '|' + (best.w || '') + '|' + JSON.stringify(planCrew(best.x)); lsJsonSet('wd_cloud_synced', syn); return 'same'; }
+            if (isOwnSave(uid, T)) { setLiveRev(uid, r); putBase(uid, T); return 'own'; } // v8.9: this tab's own save coming back; what's here is newer
             const B = await getBase(uid);
             const synced = lsJson('wd_cloud_synced', {}), unchangedHere = synced[uid] && synced[uid] === best.st + '|' + (best.w || '') + '|' + JSON.stringify(planCrew(best.x));
             const changedHere = forced || (isOpen && liveDirtyRef.current) || (B ? !samePlan(best.x, B) : !unchangedHere);
@@ -11287,11 +11294,11 @@ View in the Database & Settings tab.`);
                       <div key={c.key} className="border border-slate-200 rounded-xl p-3" data-reconcile-clash={c.label}>
                         <div className="text-sm font-semibold text-slate-800 mb-2">{c.label}</div>
                         <div className="grid sm:grid-cols-2 gap-2">
-                          {[['mine', 'This device', c.mine], ['theirs', item.who, c.theirs]].map(([k, l, v]) => (
+                          {[['mine', 'This device'], ['theirs', item.who]].map(([k, l]) => (
                             <button key={k} type="button" data-reconcile-pick={k} onClick={() => set(c.key, k)}
                               className={`text-left rounded-lg border px-3 py-2 text-sm ${item.choices[c.key] === k ? 'border-violet-500 bg-violet-50 ring-2 ring-violet-200' : 'border-slate-200 hover:bg-slate-50'}`}>
                               <div className="text-[11px] font-bold uppercase tracking-wide text-slate-500">{l}</div>
-                              <div className="text-slate-800 break-words">{v === undefined ? '(removed)' : liveShow(v)}</div></button>))}
+                              <div className="text-slate-800 break-words whitespace-pre-wrap">{clashDiff(c.mine, c.theirs)[k].map((x, i) => { const el = x.d ? <mark className="bg-amber-200 text-slate-900 rounded px-0.5">{x.t}</mark> : x.t; return x.line ? <div key={i} className="mb-0.5">{el}</div> : <React.Fragment key={i}>{el}</React.Fragment>; })}</div></button>))}
                         </div></div>))}
                   </div>
                   <div className="px-5 py-3 border-t border-slate-200 flex flex-wrap items-center gap-2">
