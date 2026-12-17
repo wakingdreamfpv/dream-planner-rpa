@@ -7,7 +7,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   KINDS, POINT_KINDS, kindStyle, zoneKindLabel, pointKindLabel, markerStyle, MARKER_ICONS, CUSTOM_STYLES, SWATCHES, emptyOpsMap, makeProj, refOf, zoneTag, zoneBuffer, zoneArea, checkOps,
   presetLimits, speedAt, keAt, simpleKe, DEFAULT_BUFFER, hasOpsContent, smoothStroke, chaikin, rdp, toKph, fromKph, fmtSpeed, autoZoneLimit,
-  densify, surfacesOf, followGround, terrainRefPoint, followKey, ctrlOf, lineOf, ctrlIdx, rebuildPath, pathHeightTag, waypointIdx,
+  densify, surfacesOf, followGround, terrainRefPoint, followKey, ctrlOf, lineOf, ctrlIdx, rebuildPath, pathHeightTag, waypointIdx, remapCams, sameScene,
   switchOpsMode, opsStashed,
 } from './geo.js';
 import { elevations } from './terrain.js';
@@ -260,7 +260,8 @@ export default function OpsMap({ value, onChange, onClose, center, googleKey = '
     if (docRef.current) { hist.current.push(docRef.current); if (hist.current.length > 60) hist.current.shift(); }
     docRef.current = next; setDoc(next); onChange && onChange(next);
   }, [onChange, readOnly]);
-  const undo = useCallback(() => { const p = hist.current.pop(); if (p) { docRef.current = p; setDoc(p); onChange && onChange(p); } }, [onChange]);
+  const afterUndo = useRef(null);
+  const undo = useCallback(() => { const p = hist.current.pop(); if (p) { docRef.current = p; setDoc(p); onChange && onChange(p); if (afterUndo.current) afterUndo.current(); } }, [onChange]);
   const patch = (fn) => { const d = docRef.current; if (d) commit(fn(d)); };
   const setZone = (id, ch) => patch((d) => ({ ...d, zones: d.zones.map((z) => (z.id === id ? { ...z, ...ch } : z)) }));
   // v7.12: heights and speeds come from the drone's energy (KE) table until the pilot picks or reviews them
@@ -270,11 +271,14 @@ export default function OpsMap({ value, onChange, onClose, center, googleKey = '
     if (('drone' in ch || 'energy' in ch) && (z.autoLimit || z.h == null || z.h === '')) { const a = autoFor({ ...z, ...ch }); if (a) { setZone(z.id, { ...ch, ...a }); setToast('Height and speed filled in from the ' + a.autoLimit.energy + ' J energy table for ' + (ch.drone || z.drone) + '. Pilot: review them.'); return; } }
     setZone(z.id, ch);
   };
-  const setPath = (id, ch) => patch((d) => ({ ...d, paths: d.paths.map((p) => (p.id === id ? rebuildPath({ ...p, ...ch }, d.mode) : p)) })); // v7.58: the flown line follows the points
+  const setPath = (id, ch) => patch((d) => ({ ...d, paths: d.paths.map((p) => (p.id === id ? rebuildPath({ ...p, ...ch, ...(ch.ctrl && p.cams ? { cams: remapCams(ctrlOf(p, d.mode), ch.ctrl, p.cams) } : {}) }, d.mode) : p)) })); // v7.58: the flown line follows the points
   const setPoint = (id, ch) => patch((d) => ({ ...d, points: d.points.map((p) => (p.id === id ? { ...p, ...ch } : p)) }));
   const setOverlay = (ch) => patch((d) => ({ ...d, overlay: d.overlay ? { ...d.overlay, ...ch } : d.overlay }));
 
   const checks = useMemo(() => (doc ? checkOps(doc, keFor) : null), [doc, keFor]);
+  // v8.10: saving a camera or a view doesn't redraw the 3D scene (no flicker, and Google's city isn't loaded again)
+  const scene3d = useRef(null);
+  if (!scene3d.current || scene3d.current.keFor !== keFor || !sameScene(scene3d.current.doc, doc)) scene3d.current = { doc, checks, keFor };
   // v7.27: paths that follow the ground: points every 5 m, each height = ground under it + the chosen height. Worked
   // out again whenever the path, its height, a bridge or the take-off point changes (not added to undo history).
   const [terrMsg, setTerrMsg] = useState({});
@@ -342,18 +346,64 @@ export default function OpsMap({ value, onChange, onClose, center, googleKey = '
     [dcam && dcam.lat, dcam && dcam.lng, dcam && dcam.agl, dcam && dcam.heading, dcam && dcam.tilt, dcam && dcam.raised, camHfov, camAspect, camLens && camLens.name]); // eslint-disable-line
   const onDrone = useCallback((p) => setDcam((d) => (d ? { ...d, ...p } : d)), []);
   const bearingTo = (a, b) => { const q = makeProj(mode, a).to(b); return (((Math.atan2(q.x, q.y) * 180) / Math.PI) + 360) % 360; };
+  // v8.10: the camera at each waypoint (path.cams[i]) and marker (point.cam) saves itself: direction, tilt, lens and picture
+  // shape. A waypoint's height is the path's own height there, so changing it changes the flight path.
+  const dcamRef = useRef(null); dcamRef.current = dcam;
+  const camBase = useRef(null); // what's saved for the point the camera is at: { sig, agl, pushed }
+  const camSig = (d) => JSON.stringify([d.agl, d.heading, d.tilt, d.lensId || '', d.aspectKey || '', d.drone || '']);
+  const camArrive = (d) => { camBase.current = { sig: camSig(d), agl: d.agl, pushed: false }; return d; };
+  const savedCam = (c) => (c ? { heading: c.heading, tilt: c.tilt, ...(c.lensId ? { lensId: c.lensId, aspectKey: c.aspectKey || null } : {}), ...(c.drone ? { drone: c.drone } : {}) } : {});
+  const ptPose = (pt) => ({ lat: pt.lat, lng: pt.lng, from: pt.title || pointKindLabel(pt), ptId: pt.id, pathId: null, wp: null, raised: 0, ...savedCam(pt.cam), ...(pt.cam && pt.cam.agl != null ? { agl: Math.min(maxAgl, pt.cam.agl) } : {}) });
+  // the waypoint or marker the camera belongs to: { pose, cam, at } (null when it's on its own)
+  const camHome = (d) => {
+    const cur = docRef.current; if (!d || !cur) return null;
+    if (d.pathId != null && d.wp != null) { const p = (cur.paths || []).find((q) => q.id === d.pathId); if (!p || d.wp >= waypointIdx(p, cur.mode).length) return null; const pose = wpPose(p, d.wp); return { path: p, pose, cam: (p.cams || [])[d.wp] || null, at: [pose.lat, pose.lng] }; }
+    if (d.ptId != null) { const pt = (cur.points || []).find((q) => q.id === d.ptId); return pt ? { pt, pose: ptPose(pt), cam: pt.cam || null, at: [pt.lat, pt.lng] } : null; }
+    return null;
+  };
+  const camOff = (d, home) => makeProj(docRef.current.mode, home.at).dist([d.lat, d.lng], home.at) > 0.3; // flown away from its point
+  const saveCam = (moveHere) => {
+    const d = dcamRef.current, cur = docRef.current, home = camHome(d), b = camBase.current; if (!home || readOnly || !b) return;
+    const sig = camSig(d); if (!moveHere && (sig === b.sig || camOff(d, home))) return;
+    const gs = lensesFor(d.drone || '', ((fleet || {})[d.drone] || {}).cameras), lens = findLens(gs, d.lensId) || defaultLens(gs);
+    const cam = { heading: d.heading, tilt: d.tilt, lensId: lens.id, aspectKey: d.aspectKey || null, drone: d.drone || '' };
+    let next;
+    if (home.path) {
+      const p = home.path, n = waypointIdx(p, cur.mode).length, c = ctrlOf(p, cur.mode), cams = Array.from({ length: n }, (_, i) => (i === d.wp ? cam : (p.cams || [])[i] || null));
+      let np = { ...p, cams };
+      if ((moveHere || d.agl !== b.agl) && c[d.wp]) {
+        const q = p.pts[waypointIdx(p, cur.mode)[d.wp]], g = !p.follow && q && q[3] != null ? Number(q[3]) || 0 : 0, h = d.agl !== b.agl ? Math.round((d.agl + g) * 10) / 10 : c[d.wp][2];
+        np = rebuildPath({ ...np, ctrl: c.map((x, i) => (i === d.wp ? [moveHere ? d.lat : x[0], moveHere ? d.lng : x[1], h] : x)) }, cur.mode);
+      }
+      next = { ...cur, paths: cur.paths.map((x) => (x.id === p.id ? np : x)) };
+    } else next = { ...cur, points: cur.points.map((x) => (x.id === home.pt.id ? { ...x, cam: { ...cam, agl: d.agl }, ...(moveHere ? { lat: d.lat, lng: d.lng } : {}) } : x)) };
+    if (b.pushed && !moveHere) { docRef.current = next; setDoc(next); onChange && onChange(next); } else commit(next); // one Undo step per visit
+    camBase.current = { sig, agl: d.agl, pushed: true };
+  };
+  const saveCamRef = useRef(saveCam); saveCamRef.current = saveCam;
+  useEffect(() => { if (!dcam) return; const t = setTimeout(() => saveCamRef.current(), 600); return () => clearTimeout(t); }, [dcam]);
+  const camBack = () => setDcam((d) => { const h = camHome(d); return h ? camArrive({ ...d, ...h.pose }) : d; }); // back to the point, as saved
+  afterUndo.current = () => { if (camHome(dcamRef.current)) camBack(); };
+  const camReset = () => { // forget the saved camera here: a waypoint looks at the next one again
+    const d = dcamRef.current, home = camHome(d), cur = docRef.current; if (!home || readOnly) return;
+    commit(home.path ? { ...cur, paths: cur.paths.map((x) => (x.id === home.path.id ? { ...x, cams: (x.cams || []).map((c, i) => (i === d.wp ? null : c)) } : x)) }
+      : { ...cur, points: cur.points.map(({ cam, ...x }) => (x.id === home.pt.id ? x : cam ? { ...x, cam } : x)) });
+    setDcam((o) => camArrive({ ...o, ...(home.path ? {} : { heading: 0, agl: Math.min(maxAgl, 30) }), tilt: home.path ? -15 : -20, ...camHome(o).pose }));
+  };
   const startDrone = (from) => {
     const cur = docRef.current; if (!cur) return;
+    saveCam();
     const ref = refOf(cur) || (center ? [center.lat, center.lng] : [0, 0]);
     const tlz = (cur.points || []).find((p) => p.kind === 'tlz');
-    const base = from || (lastDcam.current && { ...lastDcam.current }) || (tlz ? { lat: tlz.lat, lng: tlz.lng, from: tlz.title || 'Take-off' } : { lat: ref[0], lng: ref[1] });
+    const last = lastDcam.current, lh = !from && last ? camHome(last) : null;
+    const base = from || (last && { ...last, ...(lh && !camOff(last, lh) ? lh.pose : lh ? {} : { pathId: null, wp: null, ptId: null }) }) || (tlz ? ptPose(tlz) : { lat: ref[0], lng: ref[1] });
     const at = [base.lat, base.lng], far = makeProj(cur.mode, ref).dist(at, ref) > 3;
     const drone = base.drone || (lastDcam.current && lastDcam.current.drone) || drones[0] || '';
     setSel(null); setSelPt(null); setDraft(null); setTool('select');
-    setDcam({ agl: Math.min(maxAgl, 30), heading: far ? Math.round(bearingTo(at, ref)) : 0, tilt: -20, ...base, drone });
+    setDcam(camArrive({ agl: Math.min(maxAgl, 30), heading: far ? Math.round(bearingTo(at, ref)) : 0, tilt: -20, ...base, drone }));
     setView('3d');
   };
-  const stopDrone = () => { if (dcam) lastDcam.current = dcam; setDcam(null); };
+  const stopDrone = () => { saveCam(); if (dcam) lastDcam.current = dcam; setDcam(null); };
   const setCam = (ch) => setDcam((d) => (d ? { ...d, ...ch } : d));
   const shotsOf = (d) => ((d && d.views) || []).filter((v) => v.shot);
   const MAX_SHOTS = 12;
@@ -380,16 +430,17 @@ export default function OpsMap({ value, onChange, onClose, center, googleKey = '
   const wpPose = (p, k) => { const cur = docRef.current, wi = waypointIdx(p, cur.mode), kk = Math.max(0, Math.min(wi.length - 1, k)), q = p.pts[wi[kk]];
     const nx = wi[kk + 1] != null ? p.pts[wi[kk + 1]] : null, pv = wi[kk - 1] != null ? p.pts[wi[kk - 1]] : null;
     const hd = nx ? bearingTo([q[0], q[1]], [nx[0], nx[1]]) : pv ? bearingTo([pv[0], pv[1]], [q[0], q[1]]) : 0;
-    return { lat: q[0], lng: q[1], agl: Math.min(maxAgl, Math.max(0.5, Math.round(((Number(q[2]) || 0) - (Number(q[3]) || 0)) * 2) / 2)), heading: Math.round(((hd % 360) + 360) % 360), from: (p.name || 'Path') + ' waypoint ' + (kk + 1), pathId: p.id, wp: kk, wpN: wi.length, raised: 0 }; };
-  const droneFromPath = (p, k) => startDrone({ ...wpPose(p, k), tilt: -15, drone: p.drone || undefined });
+    return { lat: q[0], lng: q[1], agl: Math.min(maxAgl, Math.max(0.5, Math.round(((Number(q[2]) || 0) - (Number(q[3]) || 0)) * 2) / 2)), heading: Math.round(((hd % 360) + 360) % 360), from: (p.name || 'Path') + ' waypoint ' + (kk + 1), pathId: p.id, ptId: null, wp: kk, wpN: wi.length, raised: 0, ...savedCam((p.cams || [])[kk]) }; };
+  const droneFromPath = (p, k) => startDrone({ tilt: -15, drone: p.drone || undefined, ...wpPose(p, k) });
   const goWp = (dir) => {
+    saveCam();
     const cur = docRef.current, ps = (cur.paths || []).filter((q) => (q.pts || []).length > 1); if (!ps.length) return;
     let p = dcam && ps.find((q) => q.id === dcam.pathId), k;
     if (!p) { p = ps[0]; k = dir > 0 ? 0 : waypointIdx(p, cur.mode).length - 1; }
     else { k = (dcam.wp == null ? -1 : dcam.wp) + dir; const n = waypointIdx(p, cur.mode).length;
       if (k >= n || k < 0) { p = ps[(ps.indexOf(p) + (dir > 0 ? 1 : -1) + ps.length) % ps.length]; k = dir > 0 ? 0 : waypointIdx(p, cur.mode).length - 1; } }
     const pose = wpPose(p, k); if (!dcam) { droneFromPath(p, k); return; }
-    setDcam((d) => (d ? { ...d, ...pose } : d));
+    setDcam((d) => (d ? camArrive({ ...d, ...pose }) : d));
   };
   const [arOn, setArOn] = useState(true); // v7.59: zones and paths shown in 3D (Hide path & zones)
 
@@ -421,7 +472,7 @@ export default function OpsMap({ value, onChange, onClose, center, googleKey = '
       // v7.51: after a freehand stroke, stay in Draw: the next stroke carries on the same path (New path starts another)
       const keep = pathModeRef.current === 'draw';
       // v7.58: draft points are the path's own points (ctrl); the flown line is worked out from them
-      if (d.extend && cur.paths.some((p) => p.id === d.extend)) { commit({ ...cur, paths: cur.paths.map((p) => (p.id === d.extend ? rebuildPath({ ...p, ctrl: d.pts.map((q) => [q[0], q[1], Number(q[2]) || 0]), curve: p.curve || !!d.curve }, cur.mode) : p)) }); setSel({ t: 'path', id: d.extend });
+      if (d.extend && cur.paths.some((p) => p.id === d.extend)) { commit({ ...cur, paths: cur.paths.map((p) => (p.id === d.extend ? rebuildPath({ ...p, ...(p.cams ? { cams: remapCams(ctrlOf(p, cur.mode), d.pts, p.cams) } : {}), ctrl: d.pts.map((q) => [q[0], q[1], Number(q[2]) || 0]), curve: p.curve || !!d.curve }, cur.mode) : p)) }); setSel({ t: 'path', id: d.extend });
         if (keep) { const nd = { type: 'path', pts: d.pts, extend: d.extend }; draftRef.current = nd; setDraft(nd); return; }
         setDraft(null); setTool('select'); return; }
       const n = cur.paths.length + 1;
@@ -849,7 +900,7 @@ export default function OpsMap({ value, onChange, onClose, center, googleKey = '
   const zoneToolActive = (kind) => tool === 'zone' && zoneKind === kind;
 
   return (
-    <div className="fixed inset-0 z-[4800] bg-slate-100 flex flex-col" data-opsmap="editor" data-ops-mode={doc.mode}><BackClose onBack={onClose} />
+    <div className="fixed inset-0 z-[4800] bg-slate-100 flex flex-col" data-opsmap="editor" data-ops-mode={doc.mode}><BackClose onBack={() => { saveCam(); onClose(); }} />
       <style>{`.wd-ops-tag{background:#fff;border:1px solid #0f172a33;border-radius:6px;font:600 11px/1.25 Inter,system-ui,sans-serif;color:#0f172a;padding:2px 6px;box-shadow:none;text-align:center}.wd-ops-tag:before{display:none}.wd-ops-plan .leaflet-container{background:#f8fafc;background-image:linear-gradient(#e2e8f0 1px,transparent 1px),linear-gradient(90deg,#e2e8f0 1px,transparent 1px);background-size:24px 24px}
       @media print{body *{visibility:hidden!important}[data-opsmap="editor"],[data-opsmap="editor"] *{visibility:visible!important}[data-opsmap="editor"]{position:absolute!important;inset:0!important}[data-ops-noprint]{display:none!important}}`}</style>
       <header className="flex flex-wrap items-center gap-2 px-3 py-2 text-white" style={{ background: '#1e0b45' }} data-ops-noprint="1">
@@ -865,7 +916,7 @@ export default function OpsMap({ value, onChange, onClose, center, googleKey = '
         {!readOnly && <button type="button" data-ops-addview="1" onClick={addView} disabled={dcam ? shotsOf(doc).length >= MAX_SHOTS : (doc.views || []).filter((v) => !v.shot).length >= 8} className={`${btn} border-emerald-300 bg-emerald-500 text-white disabled:opacity-40`} title="Keep this view (2D or 3D) in the plan and the PDF"><i className="fa-solid fa-camera"></i> {dcam ? 'Capture this shot' : 'Add this view to the plan'}</button>}
         {!readOnly && <button type="button" onClick={undo} disabled={!hist.current.length} className={`${btn} border-white/30 text-white disabled:opacity-40`} title="Undo (Ctrl+Z)"><i className="fa-solid fa-rotate-left"></i> Undo</button>}
         <button type="button" onClick={() => window.print()} className={`${btn} border-white/30 text-white`}><i className="fa-solid fa-print"></i> Print / PDF</button>
-        <button type="button" data-ops-close="1" onClick={onClose} className={`${btn} border-violet-300 bg-violet-300 text-violet-950`}><i className="fa-solid fa-check"></i> {readOnly ? 'Close' : 'Done'}</button>
+        <button type="button" data-ops-close="1" onClick={() => { saveCam(); onClose(); }} className={`${btn} border-violet-300 bg-violet-300 text-violet-950`}><i className="fa-solid fa-check"></i> {readOnly ? 'Close' : 'Done'}</button>
       </header>
       {readOnly && <div className="bg-amber-50 text-amber-900 text-xs px-3 py-1.5 border-b border-amber-200" data-ops-noprint="1"><i className="fa-solid fa-lock mr-1"></i>This plan is approved, so the map is view-only. Amend the plan to change it.</div>}
       <div className="flex-1 min-h-0 flex relative">
@@ -903,7 +954,7 @@ export default function OpsMap({ value, onChange, onClose, center, googleKey = '
 
         <main className="flex-1 min-w-0 flex flex-col">
           <div className={`relative flex-1 min-h-[260px] ${doc.mode === 'plan' ? 'wd-ops-plan' : ''}`}>
-            {view === '2d' ? <div ref={mapEl} className="absolute inset-0" data-ops-map="1"></div> : <Ops3DLazy doc={doc} checks={checks} apiRef={api3d} camRef={cam3d} buildings={show.buildings !== false} googleKey={show.google ? googleKey : ''} labels={show.labels !== false} overlay={arOn} drone={droneProp} onDrone={onDrone} maxAgl={maxAgl} />}
+            {view === '2d' ? <div ref={mapEl} className="absolute inset-0" data-ops-map="1"></div> : <Ops3DLazy doc={scene3d.current.doc} checks={scene3d.current.checks} apiRef={api3d} camRef={cam3d} buildings={show.buildings !== false} googleKey={show.google ? googleKey : ''} labels={show.labels !== false} overlay={arOn} drone={droneProp} onDrone={onDrone} maxAgl={maxAgl} />}
             {<button type="button" data-ops-labels-btn="1" data-ops-noprint="1" onClick={() => setShow((s) => ({ ...s, labels: !(s.labels !== false) }))} aria-pressed={show.labels !== false} title={show.labels !== false ? 'Hide the labels on the map' : 'Show the labels on the map'} className={`absolute top-2 ${view === '2d' || droneProp ? 'right-14' : 'right-2'} z-[500] bg-white/95 border border-slate-300 rounded-md px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:bg-white flex items-center gap-1.5`}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M3 7h14l4 5-4 5H3z"></path>{show.labels !== false ? null : <path d="M2 2l20 20"></path>}</svg>{show.labels !== false ? 'Hide labels' : 'Show labels'}</button>}
             {dcam && view === '3d' && <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-[500] flex items-center gap-1.5 bg-slate-950/85 text-white rounded-xl px-2 py-1.5 shadow-lg text-xs" data-ops-noprint="1" data-ops-wpbar="1">
               {doc.paths.some((p) => (p.pts || []).length > 1) && <>
@@ -913,6 +964,11 @@ export default function OpsMap({ value, onChange, onClose, center, googleKey = '
                 <span className="w-px h-5 bg-white/25 mx-0.5"></span></>}
               <button type="button" data-ops-ar="1" aria-pressed={!arOn} onClick={() => setArOn((v) => !v)} title="Hide or show the flight paths and zones drawn over the view" className={`px-2.5 py-1.5 rounded-lg font-semibold ${arOn ? 'bg-white/10 hover:bg-white/20' : 'bg-amber-300 text-amber-950'}`}>{arOn ? 'Hide path & zones' : 'Show path & zones'}</button>
             </div>}
+            {dcam && view === '3d' && (() => { const home = camHome(dcam); if (!home) return null; const off = camOff(dcam, home), nm = home.path ? 'waypoint ' + (dcam.wp + 1) : home.pose.from, dirty = !off && camBase.current && camSig(dcam) !== camBase.current.sig;
+              return <div className={`absolute bottom-20 left-1/2 -translate-x-1/2 z-[500] flex items-center gap-2 rounded-lg px-3 py-1.5 shadow-lg text-xs font-semibold ${off ? 'bg-amber-300 text-amber-950' : 'bg-slate-950/85 text-white'}`} data-ops-noprint="1" data-ops-camstate={off ? 'off' : dirty ? 'saving' : home.cam ? 'saved' : 'none'}>
+                {off ? <><span>You've flown away from {nm}. Its saved view hasn't changed.</span><button type="button" data-ops-cam-back="1" onClick={camBack} className="underline whitespace-nowrap">Back to it</button>{!readOnly && <button type="button" data-ops-cam-move="1" onClick={() => { saveCam(true); }} className="underline whitespace-nowrap">Move {home.path ? 'the waypoint' : 'the marker'} here</button>}</>
+                  : dirty && !readOnly ? <span>Saving…</span> : home.cam ? <><span className="text-emerald-300">✓ View saved for {nm}</span>{!readOnly && <button type="button" data-ops-cam-reset="1" onClick={camReset} className="underline">Reset</button>}</>
+                    : <span>{readOnly ? 'No view saved for ' + nm : 'Turn the camera or change the height: it saves for ' + nm}</span>}</div>; })()}
             {view === '2d' && <div className="absolute top-2 right-2 z-[500] bg-white/95 border border-slate-300 rounded-md px-1.5 py-1 flex flex-col items-center" aria-hidden="true"><svg width="16" height="20" viewBox="0 0 18 22"><path d="M9 1 L16 20 L9 15 L2 20 Z" fill="#0f172a"></path></svg><span className="text-[10px] font-bold">N</span></div>}
             {draft && <div className="absolute top-2 left-1/2 -translate-x-1/2 z-[600] bg-slate-900 text-white text-xs rounded-lg px-3 py-2 flex items-center gap-2 shadow-lg" data-ops-noprint="1" data-ops-drawing="1">
               <span>{draft.type === 'zone' ? (draft.shape === 'circle' ? (draft.c ? 'Click the edge to set the radius' : 'Click the centre') : 'Click each corner · click the first point or double-click to finish') : draft.type === 'path' ? (pathMode === 'draw' && draft.extend ? <>Drawing <b>{((doc.paths.find((p) => p.id === draft.extend) || {}).name) || 'the path'}</b>: press and drag again to add to it</> : 'Click each point · double-click or Finish to end') : 'Click the second point'}</span>
@@ -1048,7 +1104,7 @@ export default function OpsMap({ value, onChange, onClose, center, googleKey = '
                     <div key={i} className={`flex items-center gap-2 px-2 py-1 text-sm ${selPt === i ? 'bg-violet-50' : ''}`} data-ops-pt={i}>
                       <span className="w-6 font-bold text-slate-600">{i + 1}</span>
                       <input type="number" step="0.5" min={fol ? 0 : undefined} aria-label={'Height of point ' + (i + 1)} data-ops-pth={i} className="w-20 px-1.5 py-1 border border-slate-300 rounded text-sm" disabled={readOnly} value={p[2] == null ? 0 : p[2]} onFocus={() => setSelPt(i)} onChange={(e) => setCtrlH(selPathO, i, fol ? Math.max(0, Number(e.target.value) || 0) : Number(e.target.value) || 0)} /><span className="text-xs text-slate-500">m</span>
-                      {i === 0 && <span className="text-[10px] text-slate-400">start</span>}{i === ctrl.length - 1 && i > 0 && <span className="text-[10px] text-slate-400">end</span>}
+                      {(selPathO.cams || [])[i] && <button type="button" data-ops-ptcam={i} title={'See the saved camera view at point ' + (i + 1)} aria-label={'Camera view at point ' + (i + 1)} onClick={() => droneFromPath(selPathO, i)} className="text-amber-600"><i className="fa-solid fa-video"></i></button>}{i === 0 && <span className="text-[10px] text-slate-400">start</span>}{i === ctrl.length - 1 && i > 0 && <span className="text-[10px] text-slate-400">end</span>}
                       {st && <span className="ml-auto w-2.5 h-2.5 rounded-full" title={'Leg ' + (i + 1) + '→' + (i + 2)} style={{ background: STATUS[st] }}></span>}
                       {!readOnly && ctrl.length > 2 && <button type="button" aria-label={'Delete point ' + (i + 1)} onClick={() => { setPath(selPathO.id, { ctrl: ctrl.filter((q, j) => j !== i) }); setSelPt(null); }} className={`${st ? '' : 'ml-auto'} text-slate-400 hover:text-red-600`}><i className="fa-solid fa-xmark"></i></button>}
                     </div>); })}</div>
@@ -1065,7 +1121,7 @@ export default function OpsMap({ value, onChange, onClose, center, googleKey = '
           </div>}
 
           {selPoint && <div className="space-y-3" data-ops-point={selPoint.id}>
-            <button type="button" data-ops-dc-from="point" onClick={() => startDrone({ lat: selPoint.lat, lng: selPoint.lng, from: selPoint.title || pointKindLabel(selPoint) })} className={`${btn} w-full justify-center border-amber-400 bg-amber-50 text-amber-900`}><i className="fa-solid fa-video"></i>Drone camera from here</button>
+            <button type="button" data-ops-dc-from="point" onClick={() => startDrone(ptPose(selPoint))} className={`${btn} w-full justify-center border-amber-400 bg-amber-50 text-amber-900`}><i className="fa-solid fa-video"></i>Drone camera from here</button>
             <div className="flex items-center gap-2"><span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex-1">{pointKindLabel(selPoint)}</span>{!readOnly && <button type="button" onClick={delSel} className="text-xs text-red-600"><i className="fa-solid fa-trash-can mr-1"></i>Delete</button>}</div>
             <div><label className={lbl} htmlFor="opt-kind">Type</label><select id="opt-kind" className={inp} disabled={readOnly} value={selPoint.kind} onChange={(e) => setPoint(selPoint.id, { kind: e.target.value })}>{Object.keys(POINT_KINDS).map((k) => <option key={k} value={k}>{POINT_KINDS[k].label}</option>)}</select></div>
             <div><label className={lbl} htmlFor="opt-title">Label</label><input id="opt-title" className={inp} disabled={readOnly} value={selPoint.title || ''} onChange={(e) => setPoint(selPoint.id, { title: e.target.value })} /></div>
@@ -1126,7 +1182,8 @@ export default function OpsMap({ value, onChange, onClose, center, googleKey = '
                 <div className="text-xs text-slate-600 pb-1.5" data-ops-dc-fov={Math.round(camHfov)}>Field of view <b>{Math.round(camHfov)}°</b> across{camLens.fisheye ? ' (fisheye)' : ''}</div>
               </div>
               <label className="block text-[11px] font-semibold text-slate-600"><span className="flex items-center justify-between">Height above ground (max {maxAgl} m){num('agl', dcam.agl, 0.5, maxAgl, 0.5)}</span>
-                <input type="range" data-ops-dc-agl="1" className={sl} min="0.5" max={maxAgl} step="0.5" value={dcam.agl} onChange={(e) => setCam({ agl: Number(e.target.value) })} /></label>
+                <input type="range" data-ops-dc-agl="1" className={sl} min="0.5" max={maxAgl} step="0.5" value={dcam.agl} onChange={(e) => setCam({ agl: Number(e.target.value) })} />
+                {dcam.pathId && dcam.wp != null && !readOnly && <span className="block font-normal text-slate-500" data-ops-dc-hnote="1">At a waypoint, this also changes the flight path's height there.</span>}</label>
               <label className="block text-[11px] font-semibold text-slate-600"><span className="flex items-center justify-between">Heading (0° = north){num('heading', dcam.heading, 0, 359.9, 1)}</span>
                 <input type="range" data-ops-dc-heading="1" className={sl} min="0" max="359" step="1" value={Math.round(dcam.heading)} onChange={(e) => setCam({ heading: Number(e.target.value) })} /></label>
               <label className="block text-[11px] font-semibold text-slate-600"><span className="flex items-center justify-between">Gimbal tilt (0° level, −90° down){num('tilt', dcam.tilt, -90, 20, 1)}</span>

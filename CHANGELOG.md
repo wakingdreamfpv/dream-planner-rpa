@@ -1,5 +1,22 @@
 # Planner changelog
 
+## v8.10 — The drone camera remembers its view at every point
+
+- **Each waypoint and marker keeps its own camera view.** In the drone camera, turn the camera, tilt it, change the height or the lens, and it saves by itself for that point. Step through with ◀ Waypoint / Waypoint ▶ and each one comes back as you set it, also after closing the map or on another device.
+- A line above the waypoint buttons shows **View saved**, with **Reset** to go back to looking at the next waypoint. Points with a saved view have a camera icon in the path's list; click it to look through it.
+- **Height:** at a waypoint, changing the camera's height changes the flight path's height there. At a marker it's only the camera's height.
+- **If you fly away from a point**, its saved view isn't changed. Choose **Back to it**, or **Move the waypoint here**.
+- Saved views stay with their point when you move, add, delete or reverse points. Undo works on them too.
+- Camera angles aren't part of what the RPIC signs, so changing only an angle doesn't undo a signature. Changing a flight height does.
+- Saving a view doesn't reload the 3D city.
+
+**Supabase steps:** nothing to do.
+
+### Technical notes (v8.10, for Claude Code)
+- `path.cams[i]` (by waypoint) and `point.cam`: `{ heading, tilt, lensId, aspectKey, drone }`, plus `agl` on markers. Anything that changes `ctrl` goes through `setPath`, which calls `remapCams` (geo.js). `opsSignable` leaves both out.
+- OpsMap.jsx: `camHome`, `saveCam` (600 ms after a change, and on leaving), `camArrive`. `sameScene` keeps the 3D scene when only cameras or views change.
+- Test: `tests/e2e/t_v810_saved_cameras.py`.
+
 ## v8.9 — No more "changed in two places" when it's only you
 
 - **Fixed: the planner clashing with itself.** If you kept working while an auto-save was still on its way to your account, your own earlier save could come back looking like someone else's, and the planner asked you to choose. One browser on its own no longer does this, including on a slow connection, after a lost reply, or after reloading the page.

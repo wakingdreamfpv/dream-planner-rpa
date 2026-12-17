@@ -317,8 +317,10 @@ export const opsSummary = (m, chk) => {
 export const opsSignable = (m) => {
   if (!hasOpsContent(m)) return undefined;
   const { overlay, terrain, stash, geoView, ...rest } = m; // v7.83: hidden other-mode drawings and the last outdoor view aren't part of the plan
+  // v8.10: where the planning camera looks from each point (cams / cam) isn't part of what's signed; the heights are
   // v7.27: when the ground was last checked doesn't change what was signed; the heights themselves are in the paths
-  return { ...rest, paths: (rest.paths || []).map(({ followKey: fk, terrainSrc: ts, followErr: fe, lineKey: lk, ...p }) => p), overlay: overlay ? { name: overlay.name, page: overlay.page, center: overlay.center, widthM: overlay.widthM, rot: overlay.rot, size: (overlay.src || '').length } : null };
+  return { ...rest, paths: (rest.paths || []).map(({ followKey: fk, terrainSrc: ts, followErr: fe, lineKey: lk, cams, ...p }) => p),
+    ...(rest.points ? { points: rest.points.map(({ cam, ...p }) => p) } : {}), overlay: overlay ? { name: overlay.name, page: overlay.page, center: overlay.center, widthM: overlay.widthM, rot: overlay.rot, size: (overlay.src || '').length } : null };
 };
 
 // ── v7.12: freehand flight paths ──
@@ -510,4 +512,19 @@ export const waypointIdx = (path, mode) => {
   const pts = path.pts || [], c = ctrlOf(path, mode), out = []; let j = 0;
   c.forEach((q) => { while (j < pts.length && !(Math.abs(pts[j][0] - q[0]) < 1e-9 && Math.abs(pts[j][1] - q[1]) < 1e-9)) j++; if (j < pts.length) out.push(j); });
   return out.length ? out : pts.map((q, i) => i);
+};
+
+// v8.10: the camera saved at each of a path's points (cams[i]) stays with its point when points are moved, added, removed or reversed
+export const remapCams = (oldC, newC, cams) => {
+  if (!cams || !cams.some(Boolean)) return undefined;
+  const used = new Set(), eq = (a, b) => Math.abs(a[0] - b[0]) < 1e-9 && Math.abs(a[1] - b[1]) < 1e-9;
+  const from = newC.map((q, i) => { let j = oldC[i] && !used.has(i) && eq(oldC[i], q) ? i : oldC.findIndex((o, n) => !used.has(n) && eq(o, q)); if (j >= 0) used.add(j); return j; });
+  return from.map((j, i) => (j >= 0 ? cams[j] : oldC.length === newC.length && !used.has(i) ? cams[i] : null) || null);
+};
+// v8.10: do two versions of the map draw the same 3D scene? (saved cameras and kept views don't change it)
+export const sameScene = (a, b) => {
+  if (a === b) return true; if (!a || !b) return false;
+  const same = (x, y, skip) => x === y || (!!x && !!y && [...new Set([...Object.keys(x), ...Object.keys(y)])].every((k) => skip.includes(k) || x[k] === y[k]));
+  const list = (x, y, skip) => x === y || ((x || []).length === (y || []).length && (x || []).every((q, i) => same(q, y[i], skip)));
+  return same(a, b, ['views', 'points', 'paths', 'zones']) && list(a.zones, b.zones, []) && list(a.points, b.points, ['cam']) && list(a.paths, b.paths, ['cams']);
 };
