@@ -1,5 +1,17 @@
 # Planner changelog
 
+## v8.11 — Night fireworks risk template, and tabs open at the top
+
+- **New risk template: Night riverside fireworks / NYE.** In JSA & Risk, under OONP Operations. 23 risks for two camera drones: a prop-guarded Mini 5 Pro for anything near people (15 J limit, no ticketed consent) and a Mavic 4 Pro that always stays 30 m clear. Covers shielding, EVLOS with the observer on telemetry, police counter-drone teams, firework glare and smoke, boats and helicopters.
+- **Fixed: tabs opened part-way down the page.** Next (Preliminary → JSA & Risk → Authorisation → Flight Log), Back and the side menu now open each tab at the top. The browser's own Back button still returns you to where you were.
+
+**Supabase steps:** nothing to do.
+
+### Technical notes (v8.11, for Claude Code)
+- Template key `oonpP2NightFireworks` (`riskTemplates`, `BUILTIN_RISK_TEMPLATE_NAMES`, the dropdown). Heights and speeds are from the Ops Manual D.7.12.5 free-fall table for 300 g.
+- Scroll to top is in `usePlace` (backNav.js), after the new tab renders. `showing` skips it for Back / Forward.
+- Tests: `tests/e2e/t_v811_top_of_tab.py`, `tests/e2e/t_v811_night_fireworks.py`.
+
 ## v8.10 — The drone camera remembers its view at every point
 
 - **Each waypoint and marker keeps its own camera view.** In the drone camera, turn the camera, tilt it, change the height or the lens, and it saves by itself for that point. Step through with ◀ Waypoint / Waypoint ▶ and each one comes back as you set it, also after closing the map or on another device.

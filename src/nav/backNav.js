@@ -22,6 +22,7 @@ let input = 0, pushedAt = 0;   // one entry per click / key press: later automat
 let y = 0, leaveY = null;      // last scroll position; the one to remember for the page being left
 const ys = {};
 let restoring = 0, popped = false;
+let showing = false;           // Back / Forward is moving the app: it puts the scroll position back itself
 const JOB_TABS = ['preliminary', 'jsa', 'approval', 'log'];
 
 let href = '';                 // the address now. Every entry shares it: one added before a #link was cleared must not bring the link back
@@ -86,7 +87,7 @@ const scrollBack = (to) => {
 const show = () => { // move the app to the entry we're on
   const at = cur.at, to = cur.job !== job && JOB_TABS.includes(at.tab) ? 0 : (ys[cur.id] != null ? ys[cur.id] : cur.y || 0);
   popped = true;
-  if (place !== at.tab && setTab) setTab(at.tab);
+  if (place !== at.tab && setTab) { showing = true; setTab(at.tab); }
   Object.keys(at.subs).forEach(k => { const s = subs[k]; if (s && s.value !== at.subs[k]) s.set(at.subs[k]); });
   scrollBack(to);
 };
@@ -131,7 +132,12 @@ const start = () => {
 
 // The main tab. `jobKey` is the job that's open: a remembered scroll position belongs to one job only.
 export const usePlace = (tab, set, jobKey) => {
-  useLayoutEffect(() => { place = tab; setTab = set; job = jobKey || null; if (!on) start(); changed(); }, [tab, jobKey]); // eslint-disable-line
+  useLayoutEffect(() => {
+    const moved = on && place !== tab; place = tab; setTab = set; job = jobKey || null; if (!on) start(); changed();
+    // v8.11: a tab opens at its top (Next, side menu, links). After changed(), which notes where the last tab was scrolled to.
+    if (moved && !showing) { restoring++; try { window.scrollTo({ top: 0, behavior: 'instant' }); } catch (e) { window.scrollTo(0, 0); } }
+    if (moved) showing = false;
+  }, [tab, jobKey]); // eslint-disable-line
 };
 
 export const useSubTab = (key, tab, value, set) => {
