@@ -1,5 +1,17 @@
 # Planner changelog
 
+## v8.12 — Risk ratings match the Ops Manual
+
+- **The risk matrix now matches the Ops Manual V7, Table 9.** Three levels (High, Medium, Low) with the manual's colours; there's no Extreme level any more. Changed squares: 4B, 3A, 5C now High; 2A, 2B, 3D, 2C now Medium; 1B now Low.
+- **The matrix legend shows who accepts each level:** High (CEO, activity suspended), Medium (chief remote pilot, reduce to ALARP), Low (chief remote pilot).
+- **Removed the CASA.OONP.0079 Schedule 1.3 risk** from the Night riverside fireworks and Night outdoor event (mini-lifter) templates. It's resolved with CASA (a formatting mistake), so the templates now start at the first real risk.
+- Ratings on saved jobs update on their own, because they're worked out from likelihood and consequence. Some risks that showed Low will now show Medium, which needs CRP acceptance.
+
+**Supabase steps:** nothing to do.
+
+### Technical notes (v8.12, for Claude Code)
+- `RISK_LEVELS` / `RISK_BANDS` in planner.jsx are the only source of ratings. `RISK_BANDS.EXTREME` is kept as an alias of HIGH. Test: `tests/e2e/t_v812_risk_matrix.py`.
+
 ## v8.11 — Night fireworks risk template, and tabs open at the top
 
 - **New risk template: Night riverside fireworks / NYE.** In JSA & Risk, under OONP Operations. 23 risks for two camera drones: a prop-guarded Mini 5 Pro for anything near people (15 J limit, no ticketed consent) and a Mavic 4 Pro that always stays 30 m clear. Covers shielding, EVLOS with the observer on telemetry, police counter-drone teams, firework glare and smoke, boats and helicopters.
