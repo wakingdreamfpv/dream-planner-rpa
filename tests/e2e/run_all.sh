@@ -16,4 +16,5 @@ r=$(node tests/unit_own_saves.mjs 2>&1); echo "UNIT:own_saves $(echo "$r" | tail
 r=$(TZ=Australia/Brisbane node tests/unit_connector.mjs 2>&1); echo "UNIT:connector $(echo "$r" | tail -1)"; n=$(echo "$r" | grep -c '^FAIL'); fails=$((fails + n))
 r=$(node tests/unit_connector_crew.mjs 2>&1); echo "UNIT:connector_crew $(echo "$r" | tail -1)"; n=$(echo "$r" | grep -c '^FAIL'); fails=$((fails + n))
 r=$(node tests/unit_google_orient.mjs 2>&1); echo "UNIT:google_orient $(echo "$r" | tail -1)"; n=$(echo "$r" | grep -c '^FAIL'); fails=$((fails + n))
+r=$(node tests/unit_log_reminder.mjs 2>&1); echo "UNIT:log_reminder $(echo "$r" | tail -1)"; n=$(echo "$r" | grep -cE '^FAIL|Error'); fails=$((fails + n))
 echo "ALLDONE fails=$fails"

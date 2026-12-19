@@ -1,5 +1,25 @@
 # Planner changelog
 
+## v8.12 — Automatic reminder when flights aren't logged
+
+- **7 days after a job, any pilot who hasn't logged their flights gets an email.** It goes at 9am (Brisbane time) to the RPIC and pilots on approved jobs, once per person per job. It counts from the job's last day.
+- The email opens the job on its Flight Log and says what to record: every flight, **height segments for every flight**, an **operation summary**, and any **issues or learnings**. On OONP jobs it also asks for the **minimum distance from people**.
+- Nobody is emailed if they've already sent flights, if their flights are already in the job, or if the job is a draft, cancelled or completed. Observers aren't emailed. Jobs older than 13 days are left alone, so old jobs don't set it off.
+- Replies go to the CRP. Each reminder shows in the job's **Job history**. If a pilot has no planner login, the history says they couldn't be reminded.
+- People can turn it off in Database & Settings › Email notifications.
+- **Flight Log, Part B:** new **Issues or Learnings** box, and **Minimum distance from people** (metres) on OONP jobs. "General Comments" is now **Operation Summary / Task Outcome**. All are on the phone crew form and in the PDF too.
+- **Log completed flight** now tells the pilot what's still missing before it sends. They can still send it.
+- When two pilots log the same job, both summaries and learnings are kept with their names (before, the last one replaced the first), and the smallest distance from people is kept.
+
+**Supabase steps:**
+1. Edge Functions › Deploy a new function › name it `log-reminder` › paste `supabase/functions/log-reminder/index.ts` (first line says v8.12) › Deploy. Turn **Verify JWT off**.
+2. SQL Editor › New query › paste `supabase/migrations/0022_log_reminders.sql` (first line says v8.12) › Run.
+
+### Technical notes (v8.12, for Claude Code)
+- `log-reminder` runs daily at 23:00 UTC by pg_cron (`wd-log-reminder`); window is days 7 to 13. `log_reminders` (job, person) is claimed before sending and released if the email fails. "Logged" = a `job_flights` row with no `kind` or `log_complete`, or flights in `plan.log` (`crewBy`, sole pilot, or the CRP's own).
+- New log fields `learnings`, `minPeopleDist` (metres) are not in `getInitialLog`, so older jobs don't look changed. `crewAnswers` combines several pilots' post-flight answers; `jobIsOonp` decides when distance is asked.
+- Tests: `tests/unit_log_reminder.mjs`, `supabase/tests/rls20.test.mjs`, `tests/e2e/t_v812_log_fields.py`.
+
 ## v8.11 — Night fireworks risk template, and tabs open at the top
 
 - **New risk template: Night riverside fireworks / NYE.** In JSA & Risk, under OONP Operations. 23 risks for two camera drones: a prop-guarded Mini 5 Pro for anything near people (15 J limit, no ticketed consent) and a Mavic 4 Pro that always stays 30 m clear. Covers shielding, EVLOS with the observer on telemetry, police counter-drone teams, firework glare and smoke, boats and helicopters.

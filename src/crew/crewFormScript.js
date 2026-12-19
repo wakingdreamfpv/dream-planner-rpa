@@ -10,7 +10,7 @@ const state = {
   onsiteValidationInitials: '', planningErrors: '',
   conductedIAW: false, conductedChanges: '',
   serviceableAtEnd: false, defects: '',
-  comments: '', crewRP: '', crewSecondRP: '', crewObserver: '',
+  comments: '', learnings: '', minPeopleDist: '', crewRP: '', crewSecondRP: '', crewObserver: '',
   rpaLogs: {}, preflight: {},
 };
 if (SAVED) { Object.keys(state).forEach(k => { if (k !== 'rpaLogs' && SAVED[k] !== undefined) state[k] = SAVED[k]; }); }
@@ -23,10 +23,12 @@ document.getElementById('job-client').textContent = jobData.client || '—';
 document.getElementById('job-rpas').textContent = (jobData.rpaTypes||[]).join(', ') || '—';
 document.title = 'Crew Log — ' + (jobData.title || 'Job');
 
-['weatherDetails','onsiteValidationInitials','planningErrors','conductedChanges','defects','comments','crewRP','crewSecondRP','crewObserver'].forEach(id => {
+['weatherDetails','onsiteValidationInitials','planningErrors','conductedChanges','defects','comments','learnings','minPeopleDist','crewRP','crewSecondRP','crewObserver'].forEach(id => {
   const el = document.getElementById(id);
   if (el) el.addEventListener('input', () => { state[id] = el.value; updateStatus(); });
 });
+
+if (jobData.oonp) { const dr = document.getElementById('dist-row'); if (dr) dr.style.display = 'block'; } // v8.12: OONP jobs record the closest distance to people
 
 function toggleField(key, btnId) {
   state[key] = !state[key];
@@ -177,7 +179,7 @@ function updateStatus() {
 }
 
 function downloadLog() {
-  ['weatherDetails','onsiteValidationInitials','planningErrors','conductedChanges','defects','comments','crewRP','crewSecondRP','crewObserver'].forEach(id => {
+  ['weatherDetails','onsiteValidationInitials','planningErrors','conductedChanges','defects','comments','learnings','minPeopleDist','crewRP','crewSecondRP','crewObserver'].forEach(id => {
     const el = document.getElementById(id);
     if (el) state[id] = el.value;
   });
@@ -195,6 +197,8 @@ function downloadLog() {
       serviceableAtEnd: state.serviceableAtEnd,
       defects: state.defects,
       comments: state.comments,
+      learnings: state.learnings,
+      minPeopleDist: state.minPeopleDist,
       crewRP: state.crewRP,
       crewSecondRP: state.crewSecondRP,
       crewObserver: state.crewObserver,
@@ -228,7 +232,7 @@ updateStatus();
 // ── v7.1: restore typed fields and toggles after a reload ──
 (function restore() {
   if (!SAVED) return;
-  ['weatherDetails','onsiteValidationInitials','planningErrors','conductedChanges','defects','comments','crewRP','crewSecondRP','crewObserver'].forEach(id => { const el = document.getElementById(id); if (el && state[id]) el.value = state[id]; });
+  ['weatherDetails','onsiteValidationInitials','planningErrors','conductedChanges','defects','comments','learnings','minPeopleDist','crewRP','crewSecondRP','crewObserver'].forEach(id => { const el = document.getElementById(id); if (el && state[id]) el.value = state[id]; });
   [['weatherMeetsLimitations','toggle-weatherMeetsLimitations'],['conductedIAW','toggle-conductedIAW'],['serviceableAtEnd','toggle-serviceableAtEnd']].forEach(([k, id]) => {
     const btn = document.getElementById(id); if (!btn) return; btn.className = 'toggle-btn ' + (state[k] ? 'on' : 'off');
     const cbox = document.getElementById('condbox-' + k); if (cbox) cbox.style.display = state[k] ? 'none' : 'block';

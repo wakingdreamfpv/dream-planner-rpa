@@ -93,7 +93,7 @@ export function makeTools(sb, opts = {}) {
     flights.forEach(f => { if (!f.batteries) todo.push(`${f.rpa} flight ${f.index + 1} (${f.label}): battery used`); if (f.oonp === 'not set') todo.push(`${f.rpa} flight ${f.index + 1} (${f.label}): OONP / Non-OONP`); });
     return { id: row.id, op: row.op_id, title: row.title, status: row.status, approved: !!ap.flightAuthApproved, dates: [ov.operationDate, ov.operationEndDate].filter(Boolean).join(' to '),
       client: ov.clientName || '', location: ov.location || '', rpic: ov.rpic || '', aircraft: ov.rpaTypes || [], flights, still_to_fill_in: todo,
-      crew_log: { crewRP: lg.crewRP || '', crewObserver: lg.crewObserver || '', weatherDetails: lg.weatherDetails || '', defects: lg.defects || '', comments: lg.comments || '' } };
+      crew_log: { crewRP: lg.crewRP || '', crewObserver: lg.crewObserver || '', weatherDetails: lg.weatherDetails || '', defects: lg.defects || '', comments: lg.comments || '', learnings: lg.learnings || '', minPeopleDist: lg.minPeopleDist || '' } };
   };
   const csvFiles = (paths) => { const out = [];
     (paths || []).forEach(p0 => { const p = String(p0).replace(/^~(?=\/)/, process.env.HOME || '~');
@@ -189,10 +189,10 @@ export function makeTools(sb, opts = {}) {
       },
     },
     update_crew_log: {
-      description: 'Fill in the post-flight part of a job\'s log: crewRP, crewSecondRP, crewObserver, weatherDetails, defects, comments, planningErrors, conductedChanges (text fields).',
+      description: 'Fill in the post-flight part of a job\'s log: crewRP, crewSecondRP, crewObserver, weatherDetails, defects, comments (operation summary), learnings (issues or learnings), minPeopleDist (OONP jobs: closest distance to people in metres, number only), planningErrors, conductedChanges (text fields).',
       schema: { type: 'object', properties: { job: { type: 'string' }, fields: { type: 'object' } }, required: ['job', 'fields'] },
       run: async ({ job, fields }) => {
-        const ok = ['crewRP', 'crewSecondRP', 'crewObserver', 'weatherDetails', 'defects', 'comments', 'planningErrors', 'conductedChanges'];
+        const ok = ['crewRP', 'crewSecondRP', 'crewObserver', 'weatherDetails', 'defects', 'comments', 'learnings', 'minPeopleDist', 'planningErrors', 'conductedChanges'];
         const bad = Object.keys(fields || {}).filter(k => !ok.includes(k)); if (bad.length) throw err('Can\'t set ' + bad.join(', ') + ' here. Allowed: ' + ok.join(', '));
         const row = await findJob(job); if (row.status === 'completed') throw err('That job is a completed record; it can\'t be changed here.');
         const plan = JSON.parse(JSON.stringify(row.plan || {})); plan.log = { ...(plan.log || {}) }; Object.entries(fields).forEach(([k, v]) => { plan.log[k] = String(v); });

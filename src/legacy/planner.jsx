@@ -205,7 +205,7 @@ import { mergePlans, applyChoices, samePlan, planDiffLabels, getBase, putBase, d
         const keFmtS = (s) => keFloor1(s * 3.6) + ' kph';
 
         // --- APP VERSION (written into every save and backup) ---
-        const APP_VERSION = '8.11';
+        const APP_VERSION = '8.12';
         // Today's date (or a given date) in the device's own time zone, as YYYY-MM-DD.
         // toISOString() is UTC, which gives yesterday's date before 10 am in Queensland.
         const localISODate = (d) => { const x = d ? new Date(d) : new Date(); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
@@ -537,7 +537,7 @@ import { mergePlans, applyChoices, samePlan, planDiffLabels, getBase, putBase, d
           ] },
         ]);
 
-        const CREW_FIELD_LABELS = { weatherMeetsLimitations: 'Weather within limitations', weatherDetails: 'Weather details', onsiteValidationInitials: 'On-site validation initials', planningErrors: 'Planning errors', conductedIAW: 'Conducted IAW plan', conductedChanges: 'Changes to the plan', comments: 'Comments', serviceableAtEnd: 'Serviceable at end', defects: 'Defects', crewRP: 'Remote pilot', crewSecondRP: 'Second RP', crewObserver: 'Observer' };
+        const CREW_FIELD_LABELS = { weatherMeetsLimitations: 'Weather within limitations', weatherDetails: 'Weather details', onsiteValidationInitials: 'On-site validation initials', planningErrors: 'Planning errors', conductedIAW: 'Conducted IAW plan', conductedChanges: 'Changes to the plan', comments: 'Operation summary', learnings: 'Issues or learnings', minPeopleDist: 'Minimum distance from people (m)', serviceableAtEnd: 'Serviceable at end', defects: 'Defects', crewRP: 'Remote pilot', crewSecondRP: 'Second RP', crewObserver: 'Observer' };
         const crewBlankFlight = (f) => !f || (!String(f.duration == null ? '' : f.duration).trim() && !String(f.batteries || '').trim() && !String(f.label || '').trim() && !f.telemetry
           && !(f.segments || []).some(s => s && (String(s.maxFt == null ? '' : s.maxFt).trim() || String(s.minFt == null ? '' : s.minFt).trim() || String(s.height == null ? '' : s.height).trim())));
         const CREW_FORM_TEMPLATE = `<!DOCTYPE html>
@@ -720,8 +720,16 @@ input.seg-ht-input::-webkit-inner-spin-button,input.seg-ht-input::-webkit-outer-
       </div>
 
       <div style="margin-top:14px">
-        <label>General Comments / Task Outcome</label>
-        <textarea id="comments" placeholder="Mission successful…" style="min-height:90px"></textarea>
+        <label>Operation Summary / Task Outcome</label>
+        <textarea id="comments" placeholder="What you did and how it went" style="min-height:90px"></textarea>
+      </div>
+      <div style="margin-top:14px">
+        <label>Issues or Learnings</label>
+        <textarea id="learnings" placeholder="Anything to do differently next time. Write Nil if nothing."></textarea>
+      </div>
+      <div style="margin-top:14px;display:none" id="dist-row">
+        <label>Minimum distance from people (metres)</label>
+        <input type="number" id="minPeopleDist" min="0" step="0.5" inputmode="decimal" placeholder="The closest any drone came to people">
       </div>
     </div>
   </div>
@@ -802,6 +810,23 @@ input.seg-ht-input::-webkit-inner-spin-button,input.seg-ht-input::-webkit-outer-
             .catch(() => { document.body.innerHTML = '<div style="font-family:system-ui;padding:24px;max-width:480px;margin:auto"><h2>This crew link is damaged</h2><p>Ask your ops manager to send it again. Copy the whole link, or scan the QR code.</p></div>'; });
         }
 
+        // v8.12: post-flight answers from several pilots on one job. Summaries and learnings are kept from each of them
+        // (with names), and the smallest distance from people wins. Anything else: the latest answer, as before.
+        const CREW_TEXT_KEEP = ['comments', 'learnings'];
+        const closestM = (a, b) => { const x = parseFloat(a), y = parseFloat(b); return isNaN(x) ? b : isNaN(y) ? a : (y < x ? b : a); };
+        function crewAnswers(rows) {
+          const inc = {}, by = {};
+          rows.forEach(f => { const fields = (f.flight || {}).fields || {}; Object.assign(inc, fields); by[f.who || ''] = { ...(by[f.who || ''] || {}), ...fields }; });
+          const each = Object.entries(by);
+          if (each.length > 1) {
+            CREW_TEXT_KEEP.forEach(k => { const got = each.map(([who, x]) => [who, String(x[k] || '').trim()]).filter(x => x[1]);
+              if (new Set(got.map(x => x[1])).size > 1) inc[k] = got.map(([who, t]) => (who ? who + ': ' : '') + t).join('\n'); });
+            const d = each.map(([, x]) => x.minPeopleDist).filter(x => String(x == null ? '' : x).trim()); if (d.length) inc.minPeopleDist = d.reduce(closestM);
+          }
+          return inc;
+        }
+        const jobIsOonp = (jsa, oonpMode, log) => !!oonpMode || ((jsa && jsa.operationTypes) || []).includes('OONP')
+          || Object.values((log && log.rpaLogs) || {}).some(r => ((r && r.flights) || []).some(f => f && f.oonp === true));
         function mergeCrewLog(prev, incoming) {
           const p = prev || {}, out = { ...p }, changes = [];
           const short = (s) => { s = String(s).replace(/\s+/g, ' ').trim(); return s.length > 40 ? s.slice(0, 39) + '…' : s; };
@@ -817,6 +842,10 @@ input.seg-ht-input::-webkit-inner-spin-button,input.seg-ht-input::-webkit-outer-
             const s = String(v).trim(); if (!s) return;
             const cur = p[k] == null ? '' : String(p[k]).trim();
             if (s === cur) return;
+            if (cur && CREW_TEXT_KEEP.includes(k) && !s.includes(cur)) { // another pilot's words are added, never written over
+              if (cur.includes(s)) return;
+              out[k] = cur + '\n' + s; changes.push(`${label}: added "${short(s)}"`); return; }
+            if (cur && k === 'minPeopleDist' && closestM(cur, s) === cur) { changes.push(`${label}: kept ${cur} (the crew log says ${short(s)}; the smaller one stays)`); return; }
             out[k] = v;
             changes.push(cur ? `${label}: "${short(cur)}" → "${short(s)}"` : `${label}: "${short(s)}"`);
           });
@@ -5753,7 +5782,7 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
                 { t: 'sigs', sigs: [sig('Chief Remote Pilot (CRP)', approval.crpName, approval.crpArn, approval.crpDate, approval.crpSigned, approval.crpSig, null, approval.crpSignedBy), sig('Remote Pilot in Command (RPIC)', approval.rpName, approval.rpArn, approval.rpDate, approval.rpSigned, approval.rpSig, approval.rpRemote, approval.rpSignedBy)],
                   obs: (approval.obsSigs || []).filter(x => x.kind === 'brief').map(x => ({ name: x.name, at: x.signed_at, image: (x.signature || {}).image || '', typed: (x.signature || {}).typed || '' })) }]); }
             add('postflight', 'Post-Flight Log', '4', [kv([['Weather meets limitations', yn(log.weatherMeetsLimitations)], ['Weather details', log.weatherDetails, true], ['Conducted as planned (Sections 1–3)', yn(log.conductedIAW)], ['RPAS serviceable at end', yn(log.serviceableAtEnd)],
-                ['Changes / deviations', log.conductedChanges, true], ['Comments / task outcome', log.comments, true], ['Defects', log.defects, true], ['Primary RP', log.crewRP], ['Second RP', log.crewSecondRP], ['Observer / crew', log.crewObserver]]),
+                ['Changes / deviations', log.conductedChanges, true], ['Operation summary / task outcome', log.comments, true], ['Issues or learnings', log.learnings, true], ...(log.minPeopleDist || jobIsOonp(jsa, oonpMode, log) ? [['Minimum distance from people', log.minPeopleDist ? log.minPeopleDist + ' m' : '']] : []), ['Defects', log.defects, true], ['Primary RP', log.crewRP], ['Second RP', log.crewSecondRP], ['Observer / crew', log.crewObserver]]),
               oonpMode && oonpSections.includes('onsite') ? (() => { const ot = onsiteOf(log, oonp); return { t: 'checklist', title: 'On-site pre-flight tasks (OONP)', noteLabel: 'Note', items: ((db.oonpChecklists && db.oonpChecklists.onsite) || DEFAULT_OONP_CHECKLISTS.onsite).map(it => { const st = onsiteSt(ot, it.id); return { label: it.label, st: st === 'pending' ? 'open' : st, note: st === 'na' ? '' : (ot.notes[it.id] || '') }; }) }; })() : null,
               (approval.obsSigs || []).some(x => x.kind === 'post_flight') ? { t: 'sigs', sigs: [], obs: (approval.obsSigs || []).filter(x => x.kind === 'post_flight').map(x => ({ name: x.name, at: x.signed_at, image: (x.signature || {}).image || '', typed: (x.signature || {}).typed || '', note: x.note || '' })), obsTitle: 'Observers signed after the flight' } : null]);
             { const am = amendmentsRef.current || []; add('amendments', 'Record of amendments', '4', [am.length ? { t: 'table', head: ['When', 'Field', 'Was', 'Now', 'Reason'], rows: am.flatMap(a => (a.changes || []).map(c => [fd(a.date), c.field || '', String(c.was == null ? '' : c.was), String(c.now == null ? '' : c.now), c.reason || a.summary || ''])) } : null]); }
@@ -6550,7 +6579,7 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
             }
             P.push(sub('Part B — Post-Flight'));
             P.push(grid(r2('Operation Conducted IAW Sections 1–3',yn(log.conductedIAW),'RPAS Serviceable at End',yn(log.serviceableAtEnd)),
-              cRow('Conduct Changes / Deviations',log.conductedChanges),cRow('General Comments / Task Outcome',log.comments),cRow('Defects Noted',log.defects)));
+              cRow('Conduct Changes / Deviations',log.conductedChanges),cRow('Operation Summary / Task Outcome',log.comments),cRow('Issues or Learnings',log.learnings),...(log.minPeopleDist||jobIsOonp(jsa,oonpMode,log)?[cRow('Minimum Distance From People',log.minPeopleDist?log.minPeopleDist+' m':'')]:[]),cRow('Defects Noted',log.defects)));
             P.push(sub('Part C — Crew'));
             P.push(grid(r2('Primary RP',log.crewRP,'Second RP',log.crewSecondRP),cRow('Observer / Crew',log.crewObserver)));
             P.push(obsRow('post_flight','Observers signed after the flight'));
@@ -9106,7 +9135,7 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
           // ── Crew Log Share ────────────────────────────────────────────────────
           const crewPayload = () => {
             const jobData = { title: getOpTitle(overview), date: overview.operationDate || overview.date || '', client: overview.clientName || '', location: overview.location || '',
-              rpaTypes: overview.rpaTypes || [], rpic: overview.rpic || '', identifier: overview.identifier || '', uid: overview.uid || '' };
+              rpaTypes: overview.rpaTypes || [], rpic: overview.rpic || '', identifier: overview.identifier || '', uid: overview.uid || '', ...(jobIsOonp(jsa, oonpMode, log) ? { oonp: 1 } : {}) };
             const battOpts = {};
             (overview.rpaTypes || []).forEach(rpa => {
               const own = (db.rpaBatteries && db.rpaBatteries[rpa]) || [];
@@ -11608,9 +11637,9 @@ View in the Database & Settings tab.`);
             const uid = grp.job && grp.job.plan_uid; const local = cloudJobsList().find(j => j.uid === uid);
             // v7.69: open jobs get the crew's flights added and saved by themselves (crewAutoAdd below); completed ones keep the old path
             if (uid && !crewLogClosed(uid, grp.job && grp.job.status)) { openForCrewLog(grp.job && grp.job.id, uid); return; }
-            const inc = { rpaLogs: {} };
-            [...grp.flights].sort((x, y) => String(x.created_at || '').localeCompare(String(y.created_at || ''))).forEach(f => {
-              if (f.flight && f.flight.kind === 'post_flight') { Object.assign(inc, f.flight.fields || {}); return; }
+            const sorted = [...grp.flights].sort((x, y) => String(x.created_at || '').localeCompare(String(y.created_at || '')));
+            const inc = { ...crewAnswers(sorted.filter(f => f.flight && f.flight.kind === 'post_flight')), rpaLogs: {} };
+            sorted.forEach(f => {
               if (f.flight && f.flight.kind) return; // v7.67: the "log complete" note carries no flight
               const r = f.rpa || 'RPA'; (inc.rpaLogs[r] = inc.rpaLogs[r] || { flights: [] }).flights.push({ ...(f.flight || {}), crewBy: f.who }); });
             const finish = () => { let changes = []; setLog(prev => { const m = mergeCrewLog(prev, inc); changes = m.changes; return m.log; });
@@ -11814,6 +11843,11 @@ View in the Database & Settings tab.`);
             if (cloudJob.completedAt && !unsentFlights.length && !logUnsent) { alert('Your log for this job was already sent to the CRP for final review on ' + new Date(cloudJob.completedAt).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) + '. Nothing has changed since.'); return; }
             const mins = all.reduce((s, x) => s + (parseInt(x.f.duration) || 0), 0), by = {}; all.forEach(x => { by[x.rpa] = (by[x.rpa] || 0) + 1; });
             const crpN = (crewCloud && crewCloud.company && crewCloud.company.crp_name) || '', crpFirst = crpN ? crpN.split(' ')[0] : 'the CRP';
+            // v8.12: say what's missing first (it can still be sent)
+            const noHt = all.filter(x => !x.f.telemetry && !(x.f.segments || []).some(sg => sg && String(sg.maxFt == null ? '' : sg.maxFt).trim())).length;
+            const gaps = [noHt ? `Height segments on ${noHt} flight${noHt === 1 ? '' : 's'} (Flight Height Profile)` : '', !String(log.comments || '').trim() ? 'Operation summary' : '',
+              !String(log.learnings || '').trim() ? 'Issues or learnings (write Nil if none)' : '', jobIsOonp(jsa, oonpMode, log) && !String(log.minPeopleDist == null ? '' : log.minPeopleDist).trim() ? 'Minimum distance from people (OONP job)' : ''].filter(Boolean);
+            if (gaps.length && !window.confirm(`Still missing from your log:\n\n${gaps.map(g => '• ' + g).join('\n')}\n\nPress Cancel to go back and fill it in, or OK to send it without.`)) return;
             if (!window.confirm(`Log completed flight?\n\nThis sends your whole log for this job to ${crpFirst} for final review:\n`
               + (all.length ? Object.entries(by).map(([r, n]) => `• ${r}: ${n} flight${n === 1 ? '' : 's'}`).join('\n') + `\n• ${mins} min in total\n` : '• no flights\n')
               + (answers ? '• your post-flight answers\n' : '• no post-flight answers yet\n') + `\n${crpFirst} gets an email that your log is ready.`)) return;
@@ -12004,9 +12038,9 @@ View in the Database & Settings tab.`);
               if (crewSaveRef.current.uid !== uid || planLoadingRef.current) return;
               crewAutoRef.current.busy = true; crewAutoRef.current.tried.add(key);
               try {
-                const inc = { rpaLogs: {} };
-                [...rows].sort((x, y) => String(x.created_at || '').localeCompare(String(y.created_at || ''))).forEach(f => {
-                  if (f.flight && f.flight.kind === 'post_flight') { Object.assign(inc, f.flight.fields || {}); return; }
+                const sorted = [...rows].sort((x, y) => String(x.created_at || '').localeCompare(String(y.created_at || '')));
+                const inc = { ...crewAnswers(sorted.filter(f => f.flight && f.flight.kind === 'post_flight')), rpaLogs: {} };
+                sorted.forEach(f => {
                   if (f.flight && f.flight.kind) return;
                   const r = f.rpa || 'RPA'; (inc.rpaLogs[r] = inc.rpaLogs[r] || { flights: [] }).flights.push({ ...(f.flight || {}), crewBy: f.who }); });
                 let changes = []; setLog(prev => { const m = mergeCrewLog(prev, inc); changes = m.changes; return m.log; });
@@ -16713,9 +16747,17 @@ View in the Database & Settings tab.`);
                             </div>
                           </div>
                           <div className="print-cell" style={{gridColumn:'span 2'}}>
-                            <div className="print-cell-label">General Comments / Task Outcome</div>
+                            <div className="print-cell-label">Operation Summary / Task Outcome</div>
                             <div className="print-cell-value" style={{whiteSpace:'pre-wrap'}}>{log.comments || '—'}</div>
                           </div>
+                          <div className="print-cell" style={{gridColumn:'span 2'}}>
+                            <div className="print-cell-label">Issues or Learnings</div>
+                            <div className="print-cell-value" style={{whiteSpace:'pre-wrap'}}>{log.learnings || '—'}</div>
+                          </div>
+                          {(log.minPeopleDist || jobIsOonp(jsa, oonpMode, log)) && <div className="print-cell" style={{gridColumn:'span 2'}}>
+                            <div className="print-cell-label">Minimum Distance From People</div>
+                            <div className="print-cell-value">{log.minPeopleDist ? log.minPeopleDist + ' m' : '—'}</div>
+                          </div>}
                         </div>
                         <div className="print-subsection-heading">Part C: Crew &amp; Flight Time</div>
                         <div className="print-grid-2" style={{marginBottom:'8pt'}}>
@@ -16943,9 +16985,19 @@ View in the Database & Settings tab.`);
                           </div>
 
                           <div className="bg-white p-3 rounded border border-slate-200 mb-4 shadow-sm print:shadow-none print:border-slate-300">
-                            <label className="block text-sm font-medium text-gray-700 mb-1">General Comments / Task Outcome</label>
-                            <textarea name="comments" value={log.comments} onChange={handleLogChange} onInput={handleAutoResize} rows="3" placeholder="Mission successful..." className="auto-resize w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500 print:border-slate-300 print:resize-none overflow-hidden"></textarea>
+                            <label className="block text-sm font-medium text-gray-700 mb-1">Operation Summary / Task Outcome</label>
+                            <textarea name="comments" value={log.comments} onChange={handleLogChange} onInput={handleAutoResize} rows="3" placeholder="What you did and how it went" className="auto-resize w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500 print:border-slate-300 print:resize-none overflow-hidden"></textarea>
                           </div>
+
+                          <div className="bg-white p-3 rounded border border-slate-200 mb-4 shadow-sm print:shadow-none print:border-slate-300">
+                            <label className="block text-sm font-medium text-gray-700 mb-1">Issues or Learnings</label>
+                            <textarea name="learnings" value={log.learnings || ''} onChange={handleLogChange} onInput={handleAutoResize} rows="2" placeholder="Anything that went wrong, nearly went wrong, or should be done differently next time. Write Nil if nothing." className="auto-resize w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500 print:border-slate-300 print:resize-none overflow-hidden"></textarea>
+                          </div>
+
+                          {jobIsOonp(jsa, oonpMode, log) && <div data-min-people-dist="1" className={`p-3 rounded border mb-4 shadow-sm print:shadow-none ${String(log.minPeopleDist || '').trim() ? 'bg-white border-slate-200' : 'bg-amber-50 border-amber-300'}`}>
+                            <label className="block text-sm font-medium text-gray-700 mb-1">Minimum distance from people <span className="text-xs font-normal text-amber-700">(OONP job)</span></label>
+                            <div className="flex items-center gap-2"><input type="number" min="0" step="0.5" inputMode="decimal" name="minPeopleDist" value={log.minPeopleDist == null ? '' : log.minPeopleDist} onChange={handleLogChange} className="w-28 px-3 py-2 border border-gray-300 rounded-md text-sm bg-white" /><span className="text-sm text-slate-600">metres: the closest any drone came to people</span></div>
+                          </div>}
 
                           <div className="bg-white p-3 rounded border border-slate-200 shadow-sm print:shadow-none print:border-slate-300">
                             <div data-req-anchor="serviceableAtEnd"><YesNo small label="Was the RPAS serviceable at the end of the operation?" req why="CASA MOS 10.05: whether the RPA became unserviceable" value={log.serviceableAtEnd} onChange={v => setLog(prev => ({...prev, serviceableAtEnd: v}))} /></div>
