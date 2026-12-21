@@ -78,6 +78,7 @@ with sync_playwright() as p:
             R.check('section shows its comment count', '1' in pg.inner_text('[data-pv-comment=risks]'))
         else:
             e0 = pg.get_attribute('[data-pv-ke-e]', 'data-pv-ke-e')
+            R.check('KE tool starts on the 15 J limit (v8.13)', 13 < float(e0) <= 15 and 'no consent needed' in pg.inner_text('[data-pv-ke="DJI Avata 2"]'), e0)
             pg.locator('[data-pv-ke-h]').evaluate("(el)=>{const s=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;s.call(el,'12');el.dispatchEvent(new Event('input',{bubbles:true}));}"); pg.wait_for_timeout(200)
             e1 = pg.get_attribute('[data-pv-ke-e]', 'data-pv-ke-e')
             R.check('KE tool: moving the height changes the energy (and goes over 34 J)', e0 != e1 and float(e1) > 34 and 'not permitted over people' in pg.inner_text('[data-pv-ke="DJI Avata 2"]'), (e0, e1))
