@@ -59,7 +59,7 @@ with sync_playwright() as p:
         groups = sorted(set(s['group'] for s in snaps[aud]['sections'])); seen = 0
         R.check(aud + ': a menu tab per section group, like the planner', pg.locator('[data-pv-tab]:visible').count() == len(groups), groups)
         R.check(aud + ': 2D map is live (Leaflet)', pg.locator('[data-pv-map2d] .leaflet-container').count() == 1)
-        R.check(aud + ': Section 1 card header as in the planner', 'Section 1: Operations Overview' in pg.inner_text('[data-pv-group="1"]'))
+        R.check(aud + ': first card is "Overview & map", no "Section 1:" numbering (v8.16)', pg.inner_text('[data-pv-group="1"] h2') == 'Overview & map' and 'Section 1' not in pg.inner_text('[data-plan-viewer]'))
         if aud == 'client':
             pg.locator('[data-pv-3d-open]').scroll_into_view_if_needed(); pg.click('[data-pv-3d-open]'); pg.wait_for_timeout(3000)
             R.check('3D ops map opens (the 3D engine loads from the internet; offline in tests)', pg.locator('[data-pv-3d-on] [data-ops-3d]').count() == 1)
