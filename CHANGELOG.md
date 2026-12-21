@@ -21,6 +21,21 @@
 - Dashboard widgets: `weather/gonogo/daylight/sunpath/kp` → `conditions`; `awaiting` → inside `nextjob` (`[data-awaiting]`). `wd_dash_v1` v3 migration puts nextjob/actions/conditions first. `d.current` now carries id, when, status, client, missing (release-stage items); `a.showMissing` → `jumpToReq`.
 - Header is a 2-column grid so the one `#wd-account-slot` serves both layouts. `transition-all` replaced with specific transitions; body `overflow-x: clip` on phones; global `:focus-visible` outline in `app.css`.
 - Tests: `harness.JS_INC` matches button text case-insensitively (labels are sentence case now). Updated t_v85, t_v744, t_v718, t_v729 for the merged cards and "Beta".
+## v8.13 — Pick the drone for the splash area, non-OONP drones, and a sign-in fix
+
+- **Ballistic Splash Area Visualizer: choose the drone.** A new **Drone** menu lists every drone on the job and on the KE charts. The throw distance and impact energy use that drone's weight and settings. The drone's name is on the PDF too.
+- **Per-Drone Speed & Height Limits: switch a drone to non-OONP.** Each drone has an **OONP** tick box. Untick it for a drone that won't fly over people. Its row then says "Non-OONP" with no limits to fill in, **Use for all drones** skips it, the PDF says so, and its flight logs aren't checked against OONP limits. Tick it again to bring the limits back.
+- **Client and crew view: the KE sliders start within 15 J.** They now open at a height under the 15 J ceiling and the top speed that stays within 15 J there, instead of a mix that showed 16 J.
+- **"Add chart for new RPA" is now one button under the last KE chart**, not one on top of every chart.
+- **Fix: a slow sign-in after a reload no longer opens a blank planner.** If signing back in took more than 6 seconds (for example when a new version loaded), the planner treated you as signed out, forgot your account on that browser and showed the empty visitor copy with default company details. Your cloud data was never touched. Now it just waits for the sign-in.
+
+**Supabase steps:** nothing to do.
+
+### Technical notes (v8.13, for Claude Code)
+- `ballistic.rpa` stores the chosen drone; settings come from that drone's KE chart (`keData` / `extraKe`), else fleet + main chart's aero toggle (`balKe`). Crew-view summary uses the same pick.
+- `oonp.droneSpeedLimits[rpa].nonOonp` marks a drone non-OONP; `flightLimitCtx` returns null 34 J limits for it; the default-template effect skips it.
+- The 6 s "no account panel" fallback now sets `{ state: 'out', guess: true }`, and the data-space effect ignores guessed outs (no `wd_auth_email` wipe, no reload into `free`).
+- Tests: `tests/e2e/t_v813_splash_drone.py` (incl. slow sign-in, fails without the fix), plus a 15 J start check in `t_v719_live.py`.
 
 ## v8.12 — Automatic reminder when flights aren't logged
 

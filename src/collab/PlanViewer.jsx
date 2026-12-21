@@ -93,7 +93,10 @@ function keEnergy(d, h, v) { const fall = d.aero && d.rho > 0 && d.cd > 0 && d.a
 const kph = (ms) => ms == null ? '—' : (ms * 3.6).toFixed(1) + ' kph';
 function KeTool({ d }) {
   const maxH = Math.max(5, Math.ceil((d.h34 || 20) * 1.3)), maxV = Math.max(5, Math.ceil((d.s34 || 10) * 1.3));
-  const [h, setH] = useState(Math.min(maxH, Math.round((d.h15 || 5) * 0.8 * 10) / 10)), [v, setV] = useState(Math.min(maxV, Math.round((d.s15 || 5) * 0.6 * 10) / 10));
+  // v8.13: start on the 15 J limit — a height under the 15 J ceiling and the fastest speed that stays within 15 J there (rounded down)
+  const h0 = Math.min(maxH, Math.floor((d.h15 != null ? d.h15 : 5) * 0.8 * 10) / 10);
+  const v0 = Math.min(maxV, Math.floor(Math.sqrt(Math.max(0, (2 * (15 - keEnergy(d, h0, 0))) / d.w)) * 10) / 10);
+  const [h, setH] = useState(h0), [v, setV] = useState(v0);
   const e = keEnergy(d, h, v), band = e <= 15 ? ['≤ 15 J — no consent needed', 'bg-emerald-100 text-emerald-800 border-emerald-300'] : e <= 34 ? ['15–34 J — informed consent', 'bg-amber-100 text-amber-900 border-amber-300'] : ['Over 34 J — not permitted over people', 'bg-red-100 text-red-800 border-red-300'];
   return (
     <div className="rounded-xl border border-slate-200 overflow-hidden" data-pv-ke={d.rpa}>
