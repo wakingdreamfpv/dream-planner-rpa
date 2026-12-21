@@ -20,7 +20,7 @@
 - New `src/ui/Icon.jsx`: inline SVG line icons (24 viewBox, stroke 1.9, 18 px), `SECTION` colour map shared by the side menu and phone tabs, `faToIcon` maps Awaiting-action `fa-*` names.
 - Dashboard widgets: `weather/gonogo/daylight/sunpath/kp` → `conditions`; `awaiting` → inside `nextjob` (`[data-awaiting]`). `wd_dash_v1` v3 migration puts nextjob/actions/conditions first. `d.current` now carries id, when, status, client, missing (release-stage items); `a.showMissing` → `jumpToReq`.
 - Header is a 2-column grid so the one `#wd-account-slot` serves both layouts. `transition-all` replaced with specific transitions; body `overflow-x: clip` on phones; global `:focus-visible` outline in `app.css`.
-- Tests: `harness.JS_INC` matches button text case-insensitively (labels are sentence case now). Updated t_v85, t_v744, t_v718, t_v729 for the merged cards and "Beta".
+- Tests: `harness.JS_INC` matches button text case-insensitively (labels are sentence case now). Updated t_v85, t_v86, t_v88, t_v744, t_v718, t_v729 for the merged cards, sentence-case labels, "Beta" and the side menu's `aria-current`.
 ## v8.13 — Pick the drone for the splash area, non-OONP drones, and a sign-in fix
 
 - **Ballistic Splash Area Visualizer: choose the drone.** A new **Drone** menu lists every drone on the job and on the KE charts. The throw distance and impact energy use that drone's weight and settings. The drone's name is on the PDF too.
