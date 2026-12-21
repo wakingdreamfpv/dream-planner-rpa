@@ -1,5 +1,16 @@
 # Planner changelog
 
+## v8.14 — Custom aircraft show up when importing flight logs
+
+- **Fix: a job's custom aircraft wasn't offered when importing radio logs.** If a job's aircraft was picked as **Custom** with its name typed underneath (e.g. a 2.2" custom cinewhoop), the **Import flight logs** and **Log dump** screens skipped it, so pilots could only pick from the rest of the fleet. Now the typed name is offered under **On this job**, and flights import against it. The bulk-import screen (many jobs at once) does the same.
+- Pressing **Enter** in the custom aircraft name box now saves it to the fleet, as the box says (before, only clicking away did).
+
+**Supabase steps:** nothing to do.
+
+### Technical notes (v8.14, for Claude Code)
+- New `jobRpaNames(ov, approval)` maps `'Custom'` to `overview.customRpaType`; used by `logJobRpas` and `bulkJobList` (`rpas`).
+- Test: `tests/e2e/t_v814_custom_rpa_logs.py` (crew pilot, Custom + typed name; fails without the fix).
+
 ## v8.13 — Pick the drone for the splash area, non-OONP drones, and a sign-in fix
 
 - **Ballistic Splash Area Visualizer: choose the drone.** A new **Drone** menu lists every drone on the job and on the KE charts. The throw distance and impact energy use that drone's weight and settings. The drone's name is on the PDF too.

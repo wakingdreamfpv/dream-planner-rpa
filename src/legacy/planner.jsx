@@ -204,7 +204,7 @@ import { mergePlans, applyChoices, samePlan, planDiffLabels, getBase, putBase, d
         const keFmtS = (s) => keFloor1(s * 3.6) + ' kph';
 
         // --- APP VERSION (written into every save and backup) ---
-        const APP_VERSION = '8.13';
+        const APP_VERSION = '8.14';
         // Today's date (or a given date) in the device's own time zone, as YYYY-MM-DD.
         // toISOString() is UTC, which gives yesterday's date before 10 am in Queensland.
         const localISODate = (d) => { const x = d ? new Date(d) : new Date(); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
@@ -5437,7 +5437,10 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
             return out;
           };
           // the job's aircraft (approved types first), always offered even if they're not in the fleet list
-          const logJobRpas = () => [...new Set([...(approval.approvedTypes || []), ...(overview.rpaTypes || [])])].filter(r => r && r !== 'Custom');
+          // v8.14: a job's aircraft names. "Custom" stands for the name typed under it (customRpaType), so use that name.
+          const jobRpaNames = (ov, ap) => { const cu = String((ov && ov.customRpaType) || '').trim();
+            return [...new Set([...((ap && ap.approvedTypes) || []), ...((ov && ov.rpaTypes) || [])].map(r => r === 'Custom' ? cu : r))].filter(r => r && r !== 'Custom'); };
+          const logJobRpas = () => jobRpaNames(overview, approval);
           const logDumpFleet = () => { const f = { ...logFleet() }; logJobRpas().forEach(r => { if (!f[r]) f[r] = {}; }); return f; };
           const openLogDump = () => {
             const inp = document.createElement('input');
@@ -5490,7 +5493,7 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
             (db.draftPlans || []).filter(p => !isSamplePlan(p)).forEach(p => { by[bulkJobKey(p)] = { key: bulkJobKey(p), list: 'draftPlans', p }; });
             (db.savedPlans || []).filter(p => p.status !== 'completed' && !isSamplePlan(p)).forEach(p => { by[bulkJobKey(p)] = { key: bulkJobKey(p), list: 'savedPlans', p }; }); // the approved copy is the one flights are logged on
             return Object.values(by).map(j => { const ov = j.p.overview || {}, from = ov.operationDate || '', to = ov.operationEndDate && ov.operationEndDate >= from ? ov.operationEndDate : from;
-              return { ...j, title: j.p.title || getOpTitle(ov) || j.p.id || 'Untitled job', op: j.p.id || ov.identifier || '', from, to, rpas: ov.rpaTypes || [], approved: !!((j.p.approval || {}).flightAuthApproved) }; })
+              return { ...j, title: j.p.title || getOpTitle(ov) || j.p.id || 'Untitled job', op: j.p.id || ov.identifier || '', from, to, rpas: jobRpaNames(ov, j.p.approval), approved: !!((j.p.approval || {}).flightAuthApproved) }; })
               .sort((a, b) => String(b.from).localeCompare(String(a.from)));
           };
           const bulkHave = (job) => { const h = new Set(); Object.values(((job.p.log || {}).rpaLogs) || {}).forEach(rl => (rl.flights || []).forEach(f => { if (f.telemetry) h.add(f.telemetry.startMs); })); return h; };
@@ -13668,7 +13671,7 @@ View in the Database & Settings tab.`);
                                 ))}
                               </div>
                               {overview.rpaTypes.includes('Custom') && (
-                                <input type="text" name="customRpaType" value={overview.customRpaType} onChange={handleOverviewChange} onBlur={(e) => { const val = e.target.value.trim(); if (val && !db.fleet[val]) updateDb('fleet', {...db.fleet, [val]: {weight: 0, area: 0.05, cd: 1.2, totalFlightTime: 0}}); }} className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 mt-2 text-sm" placeholder="Specify Custom RPAS Type & Press Enter" />
+                                <input type="text" name="customRpaType" value={overview.customRpaType} onChange={handleOverviewChange} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } }} onBlur={(e) => { const val = e.target.value.trim(); if (val && !db.fleet[val]) updateDb('fleet', {...db.fleet, [val]: {weight: 0, area: 0.05, cd: 1.2, totalFlightTime: 0}}); }} className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 mt-2 text-sm" placeholder="Specify Custom RPAS Type & Press Enter" />
                               )}
                             </div>
                           </div>
