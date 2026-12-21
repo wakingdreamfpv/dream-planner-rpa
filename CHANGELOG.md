@@ -1,5 +1,27 @@
 # Planner changelog
 
+## v8.14 — A tidier Home screen
+
+(Numbered 8.14 because 8.13 is the splash drone release that went out just before.)
+
+- **Header:** buttons now read left to right: your account, **New operation**, the yellow **Unsaved changes** tag, orange **Save draft**, purple **Export PDF**. Tools, HUD Studio and Flight log keep their icons. The job bar no longer shows a second "Unsaved" tag.
+- **One icon style everywhere**, all the same size, and each section keeps one colour wherever it shows: Preliminary blue, JSA amber, Authorisation pink, Flight log teal, Compliance calendar green, Database & settings indigo. The phone tab bar uses the same colours.
+- **One Current job card** at the top of Home: Draft/Approved tag, job ID and date, the red "mandatory items left" tag, a **Show me what's missing** link (jumps to the first one) and a big purple **Continue current job** button. Everything that was in the "Awaiting action" card is now inside this card, under "Waiting on you". Upcoming and recently worked-on jobs are listed below it.
+- **Quick actions** are five equal tiles: New operation, Log flights, **Import radio logs** (was "Add flight logs"), Plan & map, Export backup.
+- **Flying conditions:** weather, go/no-go, daylight, sun direction and Kp are now one card. Set your usual location once at the top (search or **Use my location**); tap any of the five tiles to see its detail. Go/no-go limits are under the card's settings button.
+- Labels are in normal sentence case, and nothing on Home is smaller than 12 pt (the phone tab labels are 11).
+- **Phones:** a compact header (name, your initials, orange Save and a ⋯ menu with New operation and Export PDF), with Tools / HUD Studio / Flight log on the row under it. Quick actions sit in two columns. The bottom tab bar keeps all 7 tabs with their counts.
+- Keyboard users now see a clear outline on whatever is selected.
+- Your Home layout moves to the new cards once by itself. Cards you'd hidden stay hidden.
+
+**Supabase steps:** nothing to do.
+
+### Technical notes (v8.14, for Claude Code)
+- New `src/ui/Icon.jsx`: inline SVG line icons (24 viewBox, stroke 1.9, 18 px), `SECTION` colour map shared by the side menu and phone tabs, `faToIcon` maps Awaiting-action `fa-*` names.
+- Dashboard widgets: `weather/gonogo/daylight/sunpath/kp` → `conditions`; `awaiting` → inside `nextjob` (`[data-awaiting]`). `wd_dash_v1` v3 migration puts nextjob/actions/conditions first. `d.current` now carries id, when, status, client, missing (release-stage items); `a.showMissing` → `jumpToReq`.
+- Header is a 2-column grid so the one `#wd-account-slot` serves both layouts. `transition-all` replaced with specific transitions; body `overflow-x: clip` on phones; global `:focus-visible` outline in `app.css`.
+- Tests: `harness.JS_INC` matches button text case-insensitively (labels are sentence case now). Updated t_v85, t_v744, t_v718, t_v729 for the merged cards and "Beta".
+
 ## v8.12 — Automatic reminder when flights aren't logged
 
 - **7 days after a job, any pilot who hasn't logged their flights gets an email.** It goes at 9am (Brisbane time) to the RPIC and pilots on approved jobs, once per person per job. It counts from the job's last day.
