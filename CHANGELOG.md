@@ -1,5 +1,20 @@
 # Planner changelog
 
+## v8.15 — Audit log kept small (the fix for the "database full" sign-in outage)
+
+- **Fixed for good: the audit log filled the database.** Every save of a job copied the whole plan into the audit log twice. Live sync saves often, so the log grew past 1 GB, the free Supabase project went read-only and nobody could sign in. Now a job's audit entry keeps who, when, status, title, dates and revision, but not the plan itself. To recover from the full disk, the audit log was emptied on 21/12/2026 (entries before that date are gone; jobs, plans, sign-offs and kept copies were not affected). The fix from that night is now a proper migration, so rebuilding the database can't bring the problem back.
+- Old job entries in the audit log have the plan taken out. Nothing else in them changes, and other tables are logged as before. Locked records and kept copies (record versions, plans sent to sign) aren't touched and still hold the whole plan.
+- **Backups:** the daily backup now holds the newest 20,000 audit entries, without job plans, so a big audit log can't stop the backup being built or emailed. The full audit log stays in the database.
+
+**Supabase steps:**
+1. SQL Editor › New query › paste `supabase/migrations/0023_slim_audit_log.sql` (first line says v8.15) › Run. You already ran the emergency fix on 21/12/2026, so this is harmless: the log is already empty and the new rule is already in place, so it changes nothing.
+2. Edge Functions › backup › Code › replace everything with `supabase/functions/backup/index.ts` (first line says v8.15) › Deploy. Verify JWT stays off.
+
+### Technical notes (v8.15, for Claude Code)
+- `audit_row()` drops `plan` from `before`/`after` when `tg_table_name = 'jobs'`, after the "nothing really changed" check, so plan-only saves still log who/when/rev. 0023 also runs `update audit_log set before = before - 'plan', after = after - 'plan'` for jobs rows still holding it.
+- `backup` reads `audit_log` newest first in pages of 250 up to `AUDIT_MAX` (20,000), strips `plan` from jobs rows (`slimAudit`), returns oldest first, and adds `notes.audit_log` when capped.
+- No browser change, so no e2e suite. Tests: `supabase/tests/rls21.test.mjs`, `tests/unit_backup_audit.mjs`.
+
 ## v8.12 — Automatic reminder when flights aren't logged
 
 - **7 days after a job, any pilot who hasn't logged their flights gets an email.** It goes at 9am (Brisbane time) to the RPIC and pilots on approved jobs, once per person per job. It counts from the job's last day.

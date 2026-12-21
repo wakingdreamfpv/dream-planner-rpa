@@ -1,10 +1,12 @@
-// ═══ Dream Planner RPA · edge function "backup" · last changed in v7.15 ═══
+// ═══ Dream Planner RPA · edge function "backup" · last changed in v8.15 ═══
 // Paste into: Supabase › Edge Functions › backup › Code (replace everything) › Deploy. Verify JWT: OFF.
-// Dream Planner RPA — backup (Supabase Edge Function), v7.15
+// Dream Planner RPA — backup (Supabase Edge Function), v8.15
 // A snapshot of every table the planner keeps (people, registers, sign-offs, jobs, flights, settings…) as one JSON file.
 //   { mode: 'cron' }      run daily by pg_cron: saved to the private "backups" bucket (once a day), and emailed to the
 //                         CRP as an attachment daily or weekly (Database & Settings › Email notifications › Backups)
 //   { mode: 'download' }  from the planner, signed in as the CRP: returns the snapshot now
+// audit_log: only the newest AUDIT_MAX entries go in the backup (the full log stays in the database), with any job
+// plan left out of them, so a big audit log can't make the backup too big to build or email (v8.15).
 // Deploy with Verify JWT OFF (the daily run has no login). Secrets: RESEND_API_KEY, NOTIFY_FROM (as for notify).
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 
@@ -14,12 +16,29 @@ export const TABLES = ['profiles', 'invites', 'people', 'experience', 'signoff_r
   'pilot_hours', 'fleet_types', 'shared_data', 'app_settings', 'access_grants', 'observer_tokens', 'document_access_log', 'audit_log', 'notification_prefs'];
 const todayBne = () => new Date(Date.now() + 10 * 3600e3).toISOString().slice(0, 10);
 const isoDow = (d: string) => { const w = new Date(d + 'T00:00:00Z').getUTCDay(); return w === 0 ? 7 : w; };
+export const AUDIT_MAX = 20000;
+// a job's plan is kept in the jobs table; audit rows from before v8.15 copied it in full, so leave it out here
+export const slimAudit = (r: any) => r && r.table_name === 'jobs' ? { ...r, before: dropPlan(r.before), after: dropPlan(r.after) } : r;
+const dropPlan = (o: any) => { if (!o || typeof o !== 'object' || !('plan' in o)) return o; const { plan: _p, ...rest } = o; return rest; };
 const b64 = (s: string) => { const u = new TextEncoder().encode(s); let bin = ''; for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(bin); };
 
 async function snapshot(admin: any) {
   const out: Record<string, unknown> = { app: 'Dream Planner RPA', kind: 'cloud-backup', version: 1, createdAt: new Date().toISOString(), tables: {} };
   const counts: Record<string, number> = {};
   for (const t of TABLES) {
+    if (t === 'audit_log') { // newest first in small pages, then back to oldest first
+      const rows: unknown[] = [];
+      for (let from = 0; from < AUDIT_MAX; from += 250) {
+        const { data, error } = await admin.from(t).select('*').order('id', { ascending: false }).range(from, Math.min(from + 249, AUDIT_MAX - 1));
+        if (error) { (out as any).tables[t] = { error: error.message }; break; }
+        rows.push(...(data || []).map(slimAudit));
+        if (!data || data.length < 250) break;
+      }
+      if (!(out as any).tables[t]) (out as any).tables[t] = rows.reverse();
+      counts[t] = rows.length;
+      if (rows.length >= AUDIT_MAX) (out as any).notes = { audit_log: `newest ${AUDIT_MAX} entries only; the full log stays in the database` };
+      continue;
+    }
     const rows: unknown[] = [];
     for (let from = 0; ; from += 1000) { // page through big tables
       const { data, error } = await admin.from(t).select('*').range(from, from + 999);
