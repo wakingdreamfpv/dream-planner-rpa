@@ -22,7 +22,7 @@ with sync_playwright() as p:
     pg.evaluate(SET_LOCAL, {'savedPlans': [PLAN]}); pg.reload(); pg.wait_for_timeout(8000)
     pg.evaluate(JS_INC, 'Home'); pg.wait_for_timeout(1200)
     order = pg.evaluate("()=>[...document.querySelectorAll('[data-widget]')].map(e=>e.dataset.widget)")
-    R.check('Home shows the Compliance to-do (v8.5: below Current jobs and Awaiting action)', 'todo' in order and order.index('todo') > order.index('awaiting'), order)
+    R.check('Home shows the Compliance to-do (v8.19: below the Current job card, which holds Awaiting action)', 'todo' in order and order.index('todo') > order.index('nextjob'), order)
     if pg.locator('[data-todo-more]').count(): pg.click('[data-todo-more]'); pg.wait_for_timeout(300)
     got = ids(pg)
     R.check('aircraft gaps listed (Cinelog 30: no rego, no weight, no packs)', all(('fleet:Cinelog 30:' + k) in got for k in ['norego', 'noweight', 'nopacks']), got)

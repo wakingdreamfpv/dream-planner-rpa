@@ -6,7 +6,7 @@ from playwright.sync_api import sync_playwright
 PORT = os.environ.get('WD_TEST_PORT', '4173')  # set WD_TEST_PORT to test a second checkout side by side
 URL = 'http://localhost:%s/' % PORT
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
-JS_INC = "t=>{const b=[...document.querySelectorAll('button')].find(b=>b.innerText.trim().includes(t)&&b.offsetParent);if(b)b.click();return !!b}"
+JS_INC = "t=>{const b=[...document.querySelectorAll('button')].find(b=>b.innerText.trim().toLowerCase().includes(t.toLowerCase())&&b.offsetParent);if(b)b.click();return !!b}"
 
 MOCK = r"""
 (() => {

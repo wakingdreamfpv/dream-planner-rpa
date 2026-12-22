@@ -292,8 +292,8 @@ function AccountPanel() {
   }, [sb, me]);
   const chip = (
     <button type="button" onClick={() => setOpen(true)} data-testid="account-chip"
-      className="flex items-center gap-2 bg-white/10 hover:bg-white/20 border border-white/20 text-white px-2.5 sm:px-3 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap">
-      {session ? <><span className="w-6 h-6 rounded-full bg-violet-500 flex items-center justify-center text-[10px] font-bold">{initials(me && me.full_name, session.user.email)}</span><span className="hidden sm:inline max-w-[9rem] truncate">{(me && me.full_name) || session.user.email}</span>{me && me.role && <span className="text-[10px] font-bold uppercase opacity-80">{ROLE_LABEL[me.role]}</span>}{awaiting > 0 && <span data-testid="awaiting-badge" title="Inductions and EVLOS sign-offs waiting for you" className="ml-0.5 text-[10px] font-bold bg-amber-400 text-amber-950 rounded-full px-1.5">{awaiting}</span>}</>
+      className="flex items-center gap-2 bg-white/10 hover:bg-white/20 border border-white/20 text-white px-1.5 sm:px-3 py-1.5 sm:py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap">
+      {session ? <><span className="w-7 h-7 sm:w-6 sm:h-6 rounded-full bg-violet-500 flex items-center justify-center text-xs font-bold">{initials(me && me.full_name, session.user.email)}</span><span className="hidden sm:inline max-w-[9rem] truncate">{(me && me.full_name) || session.user.email}</span>{me && me.role && <span className="hidden sm:inline text-xs font-bold opacity-80">{ROLE_LABEL[me.role]}</span>}{awaiting > 0 && <span data-testid="awaiting-badge" title="Inductions and EVLOS sign-offs waiting for you" className="ml-0.5 text-xs font-bold bg-amber-400 text-amber-950 rounded-full px-1.5">{awaiting}</span>}</>
         : <><i className="fa-solid fa-user"></i>{loading ? '…' : 'Sign in'}</>}
     </button>
   );

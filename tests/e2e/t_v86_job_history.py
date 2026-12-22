@@ -26,7 +26,7 @@ with sync_playwright() as p:
     R.check('Job history at the bottom of the job page', pg.locator('[data-job-history]:visible').count() == 1)
     # a change, saved
     pg.fill('[name="location"]', 'City Botanic Gardens'); pg.wait_for_timeout(300)
-    pg.evaluate("()=>[...document.querySelectorAll('button')].find(b=>b.innerText.trim().startsWith('Save Draft')).click()"); pg.wait_for_timeout(1500)
+    pg.evaluate("()=>[...document.querySelectorAll('button')].find(b=>b.innerText.trim().toLowerCase().startsWith('save draft')).click()"); pg.wait_for_timeout(1500)
     # ask crew for the post-flight log
     pg.evaluate("()=>window.dispatchEvent(new CustomEvent('wd-request-log',{detail:{uid:'u1',emails:['b@x.com','j@x.com'],note:'by Friday'}}))"); pg.wait_for_timeout(1500)
     pg.click('[data-job-history-toggle]'); pg.wait_for_timeout(2000)
@@ -50,7 +50,7 @@ with sync_playwright() as p:
     vis = pg.evaluate("()=>[...document.querySelectorAll('input[name],textarea[name]')].filter(e=>e.offsetParent!==null&&!e.disabled&&(e.type==='text'||e.tagName==='TEXTAREA')).map(e=>e.name)")
     fld = 'location' if 'location' in vis else [v for v in vis if v not in ('operationName',)][0]
     pg.fill(f'[name="{fld}"]', 'Roma Street Parkland'); pg.wait_for_timeout(300)
-    pg.evaluate("()=>[...document.querySelectorAll('button')].find(b=>b.innerText.trim().startsWith('Save Draft')).click()"); pg.wait_for_timeout(1500)
+    pg.evaluate("()=>[...document.querySelectorAll('button')].find(b=>b.innerText.trim().toLowerCase().startsWith('save draft')).click()"); pg.wait_for_timeout(1500)
     db = get_db(pg); pl = [x for x in db['draftPlans'] if x['overview']['uid'] == 'u1'][0]; ed = [h for h in pl['history'] if h['kind'] == 'edit']
     R.check('edits by the same person within 30 min are one line', len(ed) == 1 and 'location' in ed[0]['text'].lower(), ed)
     R.check('no page errors', not errs, errs[:3])
