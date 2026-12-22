@@ -8,7 +8,7 @@ PLAN = {'overview': {'uid': 'uid-lt', 'identifier': 'OP-2026-0775', 'operationNa
 BUILTIN = 'OONP FPV — throttle-limited, VO callouts'
 SPEED = 'Throttle limited to 60-70% in OONP zone, OSD speed display active and monitored, VO briefed on max speed limits, Hardware speed cap configured on drone'
 HEIGHT = 'OSD altitude display prominent in goggles view, Visual height markers identified, VO provides altitude callouts'
-ROW = "(r)=>{const td=document.querySelector('[data-limit-row=\"'+r+'\"]');const tr=td&&td.closest('tr');if(!tr)return null;const i=[...tr.querySelectorAll('input')].map(x=>x.value);const t=[...tr.querySelectorAll('textarea')].map(x=>x.value);return {w:i[0],s15:i[1],s34:i[2],h15:i[3],h34:i[4],avg:i[5],sp:t[0],ht:t[1],tpl:(tr.querySelector('[data-limit-tpl-used]')||{}).innerText||''}}"
+ROW = "(r)=>{const td=document.querySelector('[data-limit-row=\"'+r+'\"]');const tr=td&&td.closest('tr');if(!tr)return null;const i=[...tr.querySelectorAll('input:not([type=checkbox])')].map(x=>x.value);const t=[...tr.querySelectorAll('textarea')].map(x=>x.value);return {w:i[0],s15:i[1],s34:i[2],h15:i[3],h34:i[4],avg:i[5],sp:t[0],ht:t[1],tpl:(tr.querySelector('[data-limit-tpl-used]')||{}).innerText||''}}"
 with sync_playwright() as p:
     b = p.chromium.launch()
     pg, errs, dl = ctx_for(b, 'crp', {'crp_store': [{'key': 'settings', 'data': {'companyProfile': {'name': 'Test Co'}}, 'hash': 'h0'}]})

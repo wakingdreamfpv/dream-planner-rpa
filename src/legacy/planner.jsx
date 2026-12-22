@@ -92,7 +92,6 @@ import { mergePlans, applyChoices, samePlan, planDiffLabels, getBase, putBase, d
               <button data-allow-locked="1" type="button" data-ke-view="limits" onClick={() => onView && onView('limits')} className={`px-3 py-1.5 ${v === 'limits' ? 'bg-slate-800 text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}><i className="fa-solid fa-list-ol mr-1"></i>Limits table</button>
               <button data-allow-locked="1" type="button" data-ke-view="grid" onClick={() => onView && onView('grid')} className={`px-3 py-1.5 border-l border-slate-300 ${v === 'grid' ? 'bg-slate-800 text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}><i className="fa-solid fa-table-cells mr-1"></i>Energy grid</button>
             </div>
-            {onAdd && <button type="button" onClick={onAdd} className="flex items-center gap-1.5 text-xs font-semibold text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 px-3 py-1.5 rounded-md border border-blue-200"><i className="fa-solid fa-plus text-[10px]"></i> Add chart for new RPA</button>}
           </div>;
           const pill = (bg, bd, fg, txt) => <div style={{ display: 'inline-block', background: bg, border: '1.5px solid ' + bd, color: fg, borderRadius: '6pt', padding: '4pt 10pt', fontSize: '9pt', fontWeight: 800, margin: '3pt 0' }}>{txt}</div>;
           const ceilTxt = (E, h, col) => (h != null ? E + ' J ceiling: ' + keM(h, true) + ' m (' + keFt(h, true) + ' ft) hovering' : E + ' J: never reached by a vertical fall (terminal velocity)') + '  |  ' + keFloorTo(L[col] * 3.6, 1).toFixed(1) + ' kph (' + keFloorTo(L[col], 2).toFixed(2) + ' m/s) at ground level';
@@ -5225,7 +5224,8 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
             const h = () => { const a = window.wdAuth || { state: 'none' }; setAuth(a); if (a.state === 'in') setEditionPick(''); };
             h(); window.addEventListener('wd-auth', h);
             // a hosted page whose account panel never reports (no cloud) falls back to "not signed in"
-            const t = IS_HOSTED ? setTimeout(() => { if (!window.wdAuth) setAuth({ state: 'out' }); }, 6000) : null;
+            // v8.13: this guess is only a guess (slow sign-in after a reload) — it never switches data spaces (see below)
+            const t = IS_HOSTED ? setTimeout(() => { if (!window.wdAuth) setAuth({ state: 'out', guess: true }); }, 6000) : null;
             return () => { window.removeEventListener('wd-auth', h); if (t) clearTimeout(t); };
           }, []); // eslint-disable-line
           const signedIn = auth.state === 'in';
@@ -5261,6 +5261,8 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
           useEffect(() => {
             if (!IS_HOSTED || editionTest || window.__WD_CREW_MODE) return;
             let want = null;
+            // v8.13: a slow sign-in (the 6 s guess) used to forget the account and reload into the empty visitor copy
+            if (auth.state === 'out' && auth.guess) return;
             if (auth.state === 'out') { lsSet('wd_auth_email', ''); want = betaActiveNow() ? 'beta' : 'free'; }
             else if (auth.state === 'in' && auth.ready && auth.email) {
               const em = String(auth.email).toLowerCase();
@@ -5779,8 +5781,8 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
                 for (let h = 0; h < top; h += step) hs.push(h); [L.h15, L.h34].forEach(h => { if (isFinite(h) && !hs.some(x => Math.abs(x - h) < 0.05)) hs.push(h); }); hs.sort((x, y) => x - y);
                 return { rpa, w: L.w, aero: L.useAero, rho: parseFloat(p.rho) || 0, cd: parseFloat(p.cd) || 0, area: parseFloat(p.area) || 0, h15: isFinite(L.h15) ? keFloorTo(L.h15, 2) : null, h34: isFinite(L.h34) ? keFloorTo(L.h34, 2) : null, s15: keFloorTo(L.s15, 2), s34: keFloorTo(L.s34, 2),
                   rows: hs.map(h => { const a = keSpeedAt(L, 15, h), b = keSpeedAt(L, 34, h); return [keFloorTo(h, 2), a == null ? null : keFloorTo(a, 2), b == null ? null : keFloorTo(b, 2)]; }) }; }).filter(Boolean);
-              const bal = ballistic && ballistic.enabled ? (() => { const h = parseFloat(ballistic.height) || 0, v = parseFloat(ballistic.speed) || 0, t = Math.sqrt(2 * h / KE_G); const L = drones[0] ? computeKeLimits(keFor(drones[0].rpa)) : null;
-                return kv([['Fall height', h + ' m'], ['Speed at failure', v + ' m/s (' + Math.round(v * 3.6) + ' kph)'], ['Fall time', t.toFixed(2) + ' s'], ['Throw distance', (v * t).toFixed(1) + ' m'], ['Impact energy' + (drones[0] ? ' (' + drones[0].rpa + ')' : ''), L ? L.energy(h, v).toFixed(1) + ' J' : '']]); })() : null;
+              const bal = ballistic && ballistic.enabled ? (() => { const h = parseFloat(ballistic.height) || 0, v = parseFloat(ballistic.speed) || 0, t = Math.sqrt(2 * h / KE_G); const bRpa = (ballistic.rpa && drones.some(d => d.rpa === ballistic.rpa)) ? ballistic.rpa : (drones[0] && drones[0].rpa); const L = bRpa ? computeKeLimits(keFor(bRpa)) : null;
+                return kv([['Fall height', h + ' m'], ['Speed at failure', v + ' m/s (' + Math.round(v * 3.6) + ' kph)'], ['Fall time', t.toFixed(2) + ' s'], ['Throw distance', (v * t).toFixed(1) + ' m'], ['Impact energy' + (bRpa ? ' (' + bRpa + ')' : ''), L ? L.energy(h, v).toFixed(1) + ' J' : '']]); })() : null;
               const kb = [drones.length ? { t: 'ke', drones } : null, bal ? { t: 'sub', text: 'Ballistic splash area' } : null, bal].filter(Boolean);
               if ((oonpMode || (keData && keData.enabled) || (jsa.operationTypes || []).includes('OONP') || (extraKe || []).length || (ballistic && ballistic.enabled)) && on('ke') && kb.length) S.push({ key: 'ke', title: 'Energy transfer (KE) & ballistic splash', group: '2', blocks: kb });
             }
@@ -5930,6 +5932,7 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
               ov.rpaTypes.forEach(rpa=>{
                 const L=computeKeLimits(keSettingsFor(rpa));const w=L?L.w:0;
                 const lim=(oonp.droneSpeedLimits&&oonp.droneSpeedLimits[rpa])||{};
+                if(lim.nonOonp){t+='<tr style="border-bottom:1px solid '+S2+';background:#f8fafc;color:#64748b;"><td style="padding:3pt 5pt;font-weight:700;">'+esc(rpa)+'</td><td colspan="8" style="padding:3pt 5pt;font-style:italic;">Non-OONP — not flown over people on this job; no OONP limits apply.</td></tr>';return;}
                 t+='<tr style="border-bottom:1px solid '+S2+';">'
                   +'<td style="padding:3pt 5pt;font-weight:700;">'+esc(rpa)+'</td>'
                   +'<td style="padding:3pt 5pt;font-family:monospace;">'+(w?w+'kg':'—')+'</td>'
@@ -6520,7 +6523,7 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
               P.push('<div style="break-inside:avoid;page-break-inside:avoid;">'+sub('Ballistic Splash Area (OONP)')
                 +'<div style="border:1px solid '+S2+';border-radius:5pt;overflow:hidden;margin-bottom:10pt;">'
                 +'<div style="background:#1e293b;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;">'
-                +stat('Flight height',parseFloat(d.h).toFixed(1)+' m')
+                +(d.rpa?stat('Drone',d.rpa):'')+stat('Flight height',parseFloat(d.h).toFixed(1)+' m')
                 +stat('Ground speed',parseFloat(d.v).toFixed(1)+' m/s ('+(parseFloat(d.v)*3.6).toFixed(1)+' kph)')
                 +stat('Est. fall time',d.tfall+' s')
                 +stat('Forward throw (CPA)',d.throw+' m '+(d.aero==='1'?'(Aero)':'(Vacuum)'))
@@ -7377,8 +7380,9 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
             const num = (v) => { const n = parseFloat(String(v == null ? '' : v).replace(/[^0-9.]/g, '')); return isFinite(n) && n > 0 ? n : null; };
             return {
               planMaxFt: parseFloat(jsa.maxOperatingHeightAgl) || parseFloat(overview.maxHeightPlanned) || 0,
-              speed34Kmh: lim.maxSpeed34 !== undefined ? num(lim.maxSpeed34) : (L ? Math.floor(L.s34 * 3.6 * 10) / 10 : null),
-              height34M: lim.maxHeight34 !== undefined ? num(lim.maxHeight34) : (L && isFinite(L.h34) ? Math.floor(L.h34 * 10) / 10 : null),
+              nonOonp: !!lim.nonOonp,
+              speed34Kmh: lim.nonOonp ? null : lim.maxSpeed34 !== undefined ? num(lim.maxSpeed34) : (L ? Math.floor(L.s34 * 3.6 * 10) / 10 : null),
+              height34M: lim.nonOonp ? null : lim.maxHeight34 !== undefined ? num(lim.maxHeight34) : (L && isFinite(L.h34) ? Math.floor(L.h34 * 10) / 10 : null),
             };
           };
           const keSettingsFor = (rpa) => {
@@ -10289,7 +10293,7 @@ View in the Database & Settings tab.`);
             const id = oonp.limitTemplateDefault; if (!id || approval.flightAuthApproved) return;
             const t = findLimitTemplate(id); if (!t) return;
             const cur = oonp.droneSpeedLimits || {};
-            const todo = (overview.rpaTypes || []).filter(r => { const l = cur[r] || {}; return !l.template && !LIMIT_TPL_FIELDS.some(f => String(l[f] || '').trim()); });
+            const todo = (overview.rpaTypes || []).filter(r => { const l = cur[r] || {}; return !l.nonOonp && !l.template && !LIMIT_TPL_FIELDS.some(f => String(l[f] || '').trim()); });
             if (!todo.length) return;
             const v = cleanLimitTpl(t);
             setOonp(prev => { const all = { ...(prev.droneSpeedLimits || {}) }; todo.forEach(r => { all[r] = { ...(all[r] || {}), ...v, template: t.name }; }); return { ...prev, droneSpeedLimits: all }; });
@@ -10815,6 +10819,18 @@ View in the Database & Settings tab.`);
             setReqBypass(null);
           };
           const undoBypass = (id) => setApproval(prev => { const o = { ...(prev.reqOverrides || {}) }; delete o[id]; return { ...prev, reqOverrides: o }; });
+          // v8.13: the ballistic splash visualiser works out its numbers for one drone the user picks.
+          // Options are the drones on the KE charts and on the job; settings come from that drone's KE chart,
+          // else from the fleet (with the main chart's aero toggle). No pick yet = the main KE chart's drone.
+          const balRpaOptions = [...new Set([keData.rpa, ...extraKe.map(k => k && k.rpa).filter(t => t !== 'Custom'), ...(overview.rpaTypes || []).filter(t => t !== 'Custom')].filter(Boolean))];
+          const balRpa = (ballistic.rpa && balRpaOptions.includes(ballistic.rpa)) ? ballistic.rpa : (keData.rpa || balRpaOptions[0] || '');
+          const balKe = (() => {
+            const num = (x, d) => { const n = parseFloat(x); return n > 0 ? n : d; };
+            const k = (keData.rpa && keData.rpa === balRpa) || !balRpa ? keData : extraKe.find(x => x && x.rpa === balRpa);
+            if (k) return { weight: num(k.weight, 0), useAero: !!k.useAero, rho: num(k.rho, 1.225), cd: num(k.cd, 1.2), area: num(k.area, 0.05) };
+            const f = (db.fleet || {})[balRpa] || {};
+            return { weight: num(f.weight, 0), useAero: !!keData.useAero, rho: num(keData.rho, 1.225), cd: num(f.cd, 1.2), area: num(f.area, 0.05) };
+          })();
           const showOonpTools = (jsa.operationTypes || []).includes('OONP') || oonpMode || !!keData.enabled || !!ballistic.enabled || extraKe.length > 0 || oonpToolsOpen;
           const reqMissing = (tab) => reqItems.filter(x => !x.ok && (!tab || x.tab === tab));
           const reqWhy = (id) => { const x = reqItems.find(i => i.id === id); return x ? x.why : ''; };
@@ -14984,7 +15000,7 @@ View in the Database & Settings tab.`);
                               )}
 
                                                             {keData.weight > 0
-                                  ? <KeChartPanel settings={keData} rpa={keData.rpa || 'RPA'} view={keData.chartView || 'limits'} onView={(vw) => setKeData(prev => ({ ...prev, chartView: vw }))} onAdd={addExtraKe} />
+                                  ? <KeChartPanel settings={keData} rpa={keData.rpa || 'RPA'} view={keData.chartView || 'limits'} onView={(vw) => setKeData(prev => ({ ...prev, chartView: vw }))} />
                                   : <div className="text-sm text-slate-500 italic mt-4">Please select an RPA or enter a weight &gt; 0 to generate the impact energy chart.</div>}
                             </div>
                           )}
@@ -15082,12 +15098,19 @@ View in the Database & Settings tab.`);
                                   </div>
                                 )}
                                 {ke.weight > 0
-                                  ? <KeChartPanel settings={ke} rpa={ke.rpa || 'RPA'} view={ke.chartView || 'limits'} onView={(vw) => updateExtraKe(ke.id, { chartView: vw })} onAdd={addExtraKe} />
+                                  ? <KeChartPanel settings={ke} rpa={ke.rpa || 'RPA'} view={ke.chartView || 'limits'} onView={(vw) => updateExtraKe(ke.id, { chartView: vw })} />
                                   : <div className="text-sm text-slate-500 italic mt-4">Select an RPA or enter weight &gt; 0 to generate the chart.</div>}
                               </div>
                             </div>
                           );
                         })}
+
+                        {/* "Add chart for new RPA" sits below the lowest KE chart */}
+                        {keData.enabled && (
+                          <div data-pdf-skip="1" className="flex justify-end mt-4 print:hidden">
+                            <button type="button" onClick={addExtraKe} className="flex items-center gap-1.5 text-xs font-semibold text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 px-3 py-1.5 rounded-md border border-blue-200"><i className="fa-solid fa-plus text-[10px]"></i> Add chart for new RPA</button>
+                          </div>
+                        )}
 
                         {/* ── OONP: Per-Drone Speed & Height Limits ── */}
                         <OonpSection label="Per-Drone Speed & Height Limits (OONP Technical Specifications)" icon="fa-gauge-high" oonpMode={oonpMode && isSectionVisible('speed')}>
@@ -15113,7 +15136,7 @@ View in the Database & Settings tab.`);
                                     <optgroup label="Built-in">{list.filter(t => t.builtin).map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</optgroup>
                                     {list.some(t => !t.builtin) && <optgroup label="Your templates">{list.filter(t => !t.builtin).map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</optgroup>}
                                   </select>
-                                  <button type="button" data-limit-tpl-apply-all="1" disabled={!limitTplPick} onClick={() => applyLimitTemplate(limitTplPick, overview.rpaTypes, true)}
+                                  <button type="button" data-limit-tpl-apply-all="1" disabled={!limitTplPick} onClick={() => applyLimitTemplate(limitTplPick, (overview.rpaTypes || []).filter(r => !((oonp.droneSpeedLimits || {})[r] || {}).nonOonp), true)}
                                     className="text-sm px-3 py-1.5 rounded bg-amber-600 text-white hover:bg-amber-700 disabled:opacity-40 font-semibold" title="Fill every drone in this job, and any drone you add later">
                                     <i className="fa-solid fa-cloud-arrow-down mr-1"></i>Use for all drones
                                   </button>
@@ -15165,10 +15188,24 @@ View in the Database & Settings tab.`);
                                       setExtraKe(prev => prev.map(k => k.rpa === rpa ? { ...k, weight: num } : k));
                                     };
 
+                                    // v8.13: a drone that won't fly over people can be switched to non-OONP — no OONP limits for it
+                                    const nonOonp = !!limits.nonOonp;
+                                    const oonpSwitch = <label data-limit-oonp={rpa} className="mt-1 flex items-center gap-1.5 text-[10px] font-normal text-slate-600 cursor-pointer print:hidden" title="Switch off for a drone that won't fly over people on this job">
+                                      <input type="checkbox" checked={!nonOonp} onChange={e => updateLimit('nonOonp', !e.target.checked)} className="accent-amber-600" />
+                                      OONP
+                                    </label>;
+                                    if (nonOonp) return (
+                                      <tr key={rpa} className="bg-slate-50 align-top" data-limit-nonoonp={rpa}>
+                                        <td className="px-2 py-2 font-semibold text-slate-500 text-xs" data-limit-row={rpa}><div className="line-through decoration-slate-400">{rpa}</div>{oonpSwitch}</td>
+                                        <td colSpan={8} className="px-2 py-3 text-xs text-slate-500 italic">Non-OONP — this drone won't fly over people on this job, so no OONP speed or height limits apply.</td>
+                                      </tr>
+                                    );
+
                                     return (
                                       <tr key={rpa} className="bg-white hover:bg-amber-50 align-top">
                                         <td className="px-2 py-2 font-semibold text-slate-800 text-xs" data-limit-row={rpa}>
                                           <div>{rpa}</div>
+                                          {oonpSwitch}
                                           {(() => { const tp = limits.template ? limitTemplateList().find(t => t.name === limits.template) : null;
                                             const edited = tp && LIMIT_TPL_FIELDS.some(f => String(limits[f] || '').trim() !== cleanLimitTpl(tp)[f]);
                                             return limits.template ? <div data-limit-tpl-used="1" className="text-[9px] font-normal text-amber-700 mt-0.5" title="The template these values came from">Template: {limits.template}{edited ? ' (edited)' : ''}</div> : null; })()}
@@ -15275,7 +15312,16 @@ View in the Database & Settings tab.`);
 
                           {ballistic.enabled && (
                               <div className="space-y-5">
-                                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6 bg-white p-4 border border-slate-200 rounded-lg shadow-sm print:border-slate-300 print:shadow-none">
+                                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6 bg-white p-4 border border-slate-200 rounded-lg shadow-sm print:border-slate-300 print:shadow-none">
+                                      <div>
+                                          <label className="block text-xs font-bold text-gray-500 mb-2 uppercase tracking-wider">Drone</label>
+                                          {/* v8.13: pick which drone the splash area is worked out for */}
+                                          <select data-ballistic-rpa="1" value={balRpa} onChange={(e) => setBallistic(prev => ({...prev, rpa: e.target.value}))} className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 text-sm bg-white">
+                                              {!balRpa && <option value="">Select drone...</option>}
+                                              {balRpaOptions.map(t => <option key={`bal-${t}`} value={t}>{t}</option>)}
+                                          </select>
+                                          <div className="text-[11px] text-slate-500 mt-1">{balKe.weight > 0 ? `${balKe.weight.toFixed(3)} kg · ${balKe.useAero ? 'aerodynamic model' : 'freefall model'}` : 'No weight for this drone'}</div>
+                                      </div>
                                       <div>
                                           <label className="block text-xs font-bold text-gray-500 mb-2 uppercase tracking-wider flex justify-between">
                                               <span>Flight Height (m)</span>
@@ -15303,18 +15349,18 @@ View in the Database & Settings tab.`);
                                       let impactKE = 0;
                                       let keColor = "text-green-500";
                                       
-                                      if (keData.useAero && keData.weight > 0 && keData.rho > 0 && keData.area > 0 && keData.cd > 0) {
-                                          const c = 0.5 * keData.rho * keData.area * keData.cd;
-                                          const m = keData.weight;
+                                      if (balKe.useAero && balKe.weight > 0 && balKe.rho > 0 && balKe.area > 0 && balKe.cd > 0) {
+                                          const c = 0.5 * balKe.rho * balKe.area * balKe.cd;
+                                          const m = balKe.weight;
                                           if (v > 0) {
                                               fwdThrow = (m / c) * Math.log(1 + ((c * v * tFall) / m));
                                           }
-                                          const vt = Math.sqrt((2 * m * g) / (keData.rho * keData.area * keData.cd));
+                                          const vt = Math.sqrt((2 * m * g) / (balKe.rho * balKe.area * balKe.cd));
                                           const v_vertical_sq = Math.pow(vt, 2) * (1 - Math.exp(-(2 * g * h) / Math.pow(vt, 2)));
                                           impactKE = 0.5 * m * (Math.pow(v, 2) + v_vertical_sq);
                                           isAeroUsed = true;
-                                      } else if (keData.weight > 0) {
-                                          impactKE = 0.5 * keData.weight * (Math.pow(v, 2) + 2 * g * h);
+                                      } else if (balKe.weight > 0) {
+                                          impactKE = 0.5 * balKe.weight * (Math.pow(v, 2) + 2 * g * h);
                                       }
 
                                       if (impactKE > 15) keColor = "text-amber-500";
@@ -15364,7 +15410,7 @@ View in the Database & Settings tab.`);
                                               </div>
                                               
                                               <div className="relative w-full overflow-x-auto" style={{minHeight: '400px', backgroundColor: '#ecfdf5'}}>
-                                                  <svg viewBox={`0 0 ${viewW} ${viewH}`} className="w-full h-full min-w-[600px]" data-pdf-ballistic="1"
+                                                  <svg viewBox={`0 0 ${viewW} ${viewH}`} className="w-full h-full min-w-[600px]" data-pdf-ballistic="1" data-rpa={balRpa}
                                                       data-h={h} data-v={v} data-tfall={tFall.toFixed(2)} data-throw={fwdThrow.toFixed(1)}
                                                       data-ke={impactKE > 0 ? impactKE.toFixed(1) : ''} data-aero={isAeroUsed ? '1' : '0'}
                                                       data-buffer={(buffer*2).toFixed(1)} data-excl={(fwdThrow + buffer).toFixed(1)} data-total={(fwdThrow + buffer*2).toFixed(1)}>
