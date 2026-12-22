@@ -15,6 +15,36 @@
 - The aircraft list in Log dump merges the snapshot with a live `logDumpFleet()`.
 - Tests: `tests/e2e/t_v817_mass_aircraft.py`.
 
+## v8.16 — Easier-to-read PDFs and a tidier client link
+
+Only the look changes: same sections, same information, same PDF views and share-link choices.
+
+**PDF print-outs**
+- **Bigger text.** Nothing in the tables is smaller than 8pt now (it was 6.5pt in many places); ordinary text is 9pt. The page footer stays small.
+- **Page 1:** under the job title there's a "job at a glance" row: Client, Date, Window, RPIC, Assessor. The red "PENDING" is now an amber **Awaiting RPIC sign-off** tag (green **Authorised** once signed, as before). The big banner in Approval is amber too while it waits.
+- **Labels read normally** ("Operation ID", "Start date & time", "Section 1") instead of small grey capitals.
+- **Risk matrix:** the colour key now sits beside the matrix, in softer shades of the same red / orange / yellow / green. The "T a s k  i s …" spaced-out letters are fixed.
+- **Risk register:** when every risk has the same owner, the Owner column is dropped and one line under the table says who (for example "Owner for all risks: RPIC").
+- **Fewer half-empty pages:** JSA, Approval, Post-flight and Flight log start on the same page as the section before when they fit. New pages still start before the maps, the risk register and the KE charts. Table rows and signature boxes are never split over two pages.
+- Checklist ticks are the same tick icon as the app. Flight record cards are two to a row so their text can be bigger.
+- The sample job (Acme Corp, Suncorp Stadium): Standard PDF 13 → 12 pages, Client PDF 9 → 9 pages.
+
+**Client live link (desktop and phone)**
+- **Header:** "Company · Client view", the job title, then an **Awaiting flight approval** (amber) or **Approved for flight** (green) tag and when it was updated. On a phone the date and flying window are in the header too.
+- **Job summary once**, as one row under the header on a computer: Client, Date, Flying window, Location, Job ID.
+- **Tabs renamed** Overview & map / Safety & risk / Approval, with the Home screen's coloured icons (blue, amber, pink). No more "Section 1:" in the headings.
+- Each section has a small **Comment** button on the right of its heading (just the icon on a phone).
+- **Emergency contacts:** on a phone they're a list with a tap-to-call button; on a computer the numbers are links too.
+- Labels in normal case, no small capitals.
+
+**Supabase steps:** nothing to do.
+
+### Technical notes (v8.16, for Claude Code)
+- PDF builder (`generatePDF` in `planner.jsx`): `sc()` sentence-cases labels and headings (keeps codes like RPIC, AGL, NOTAMs); `tickSvg()`/`dotSvg()` replace glyphs; `sHd` no longer forces a page break (`break-after:avoid` instead); `RISK_BANDS_SOFT` for the PDF's ratings, matrix and legend; `riskMatrixHtml(..., {pdf:true})` lays the legend beside the matrix in Arial. Markers for tests: `data-pdf-status`, `data-pdf-glance`, `data-pdf-risk-table`, `data-pdf-risk-owner`, `data-risk-legend`, `data-pdf-tick`, `data-pdf-auth-banner`.
+- Live model (`buildLiveModel`) gains `client`, `window`, `approved` for the link header; older links fall back to the overview rows / Approval status (`planStatus`, `summary` in `PlanViewer.jsx`). `telHref` dials the first number of "000 / 112".
+- `src/collab/pvIcons.jsx` copies the few Home-screen line icons the link needs (v8.14's `src/ui/Icon.jsx` wasn't on main yet).
+- Tests: new `tests/e2e/t_v816_pdf_live_polish.py`; PDF wording updated in `t_smoke`, `t_v717`, `t_v729`, `t_v731`, `t_v784`; `t_v719` card header.
+
 ## v8.13 — Pick the drone for the splash area, non-OONP drones, and a sign-in fix
 
 - **Ballistic Splash Area Visualizer: choose the drone.** A new **Drone** menu lists every drone on the job and on the KE charts. The throw distance and impact energy use that drone's weight and settings. The drone's name is on the PDF too.

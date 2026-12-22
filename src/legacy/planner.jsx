@@ -187,7 +187,7 @@ import { mergePlans, applyChoices, samePlan, planDiffLabels, getBase, putBase, d
           ss.sort((a, b) => a.v - b.v);
           const E = (h, s) => L.energy(h, s);
           const base = { padding: '5pt 3pt', fontSize: '8.5pt', textAlign: 'center', border: '1px solid #e2e8f0', fontVariantNumeric: 'tabular-nums' };
-          const tag = (lim) => lim ? <div style={{ fontSize: '6.5pt', fontWeight: 800, marginTop: '1pt', color: lim === 15 ? '#15803d' : '#a16207' }}>{lim} J MAX</div> : null;
+          const tag = (lim) => lim ? <div style={{ fontSize: '8pt', fontWeight: 800, marginTop: '1pt', color: lim === 15 ? '#15803d' : '#a16207' }}>{lim} J MAX</div> : null;
           return (
             <div style={wrap} data-pdf-ke={rpa} data-pdf-w={L.w} data-pdf-aero={L.useAero ? '1' : '0'} data-ke-view-shown="grid">
               {toggle}{title}
@@ -195,20 +195,20 @@ import { mergePlans, applyChoices, samePlan, planDiffLabels, getBase, putBase, d
               <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed', border: '1px solid ' + C.hd }}>
                 <thead>
                   <tr>
-                    <th rowSpan={2} style={{ ...base, background: '#f1f5f9', fontWeight: 800, width: '78pt' }}>Height<br /><span style={{ fontWeight: 400, fontSize: '7.5pt', color: '#64748b' }}>m (ft)</span></th>
-                    <th colSpan={ss.length} style={{ ...base, background: C.bl, color: 'white', fontWeight: 800 }}>Ground speed <span style={{ fontWeight: 400, fontSize: '7.5pt' }}>kph (m/s)</span></th>
+                    <th rowSpan={2} style={{ ...base, background: '#f1f5f9', fontWeight: 800, width: '78pt' }}>Height<br /><span style={{ fontWeight: 400, fontSize: '8pt', color: '#64748b' }}>m (ft)</span></th>
+                    <th colSpan={ss.length} style={{ ...base, background: C.bl, color: 'white', fontWeight: 800 }}>Ground speed <span style={{ fontWeight: 400, fontSize: '8pt' }}>kph (m/s)</span></th>
                   </tr>
                   <tr>{ss.map((s, i) => (
                     <th key={i} style={{ ...base, fontWeight: 800, background: s.over ? '#fecdd3' : s.lim === 15 ? '#dcfce7' : s.lim === 34 ? '#fef3c7' : '#eff6ff', color: s.over ? C.rt : '#1e293b', borderLeft: s.lim ? '2px solid ' + (s.lim === 15 ? '#16a34a' : '#ca8a04') : base.border }}>
                       {(s.lim ? keFloorTo(s.v * 3.6, 1) : Math.round(s.v * 3.6 * 10) / 10).toFixed(1)}
-                      <div style={{ fontWeight: 400, fontSize: '7pt', color: '#64748b' }}>({(s.lim ? keFloorTo(s.v, 2) : s.v).toFixed(2)})</div>{tag(s.lim)}
+                      <div style={{ fontWeight: 400, fontSize: '8pt', color: '#64748b' }}>({(s.lim ? keFloorTo(s.v, 2) : s.v).toFixed(2)})</div>{tag(s.lim)}
                     </th>
                   ))}</tr>
                 </thead>
                 <tbody>{hs.map((h, i) => (
                   <tr key={i}>
                     <td style={{ ...base, textAlign: 'right', fontWeight: 800, background: h.over ? '#fecdd3' : h.lim === 15 ? '#dcfce7' : h.lim === 34 ? '#fef3c7' : '#f8fafc', color: h.over ? C.rt : '#1e293b', borderTop: h.lim ? '2px solid ' + (h.lim === 15 ? '#16a34a' : '#ca8a04') : base.border }}>
-                      {keM(h.v, !!h.lim)} <span style={{ fontWeight: 400, fontSize: '7pt', color: '#64748b' }}>({keFt(h.v, !!h.lim)})</span>{tag(h.lim)}
+                      {keM(h.v, !!h.lim)} <span style={{ fontWeight: 400, fontSize: '8pt', color: '#64748b' }}>({keFt(h.v, !!h.lim)})</span>{tag(h.lim)}
                     </td>
                     {ss.map((s, j) => {
                       const e = E(h.v, s.v), ok15 = e <= 15 + 1e-6, ok34 = e <= 34 + 1e-6;
@@ -1576,6 +1576,13 @@ input.seg-ht-input::-webkit-inner-spin-button,input.seg-ht-input::-webkit-outer-
           MEDIUM:  { bg: '#f2f45c', fg: '#1f2937', bd: '#c9cb2c', short: 'Med',  text: "Task may proceed, however, risk must be reduced to 'as low as reasonably practicable' (ALARP)." },
           LOW:     { bg: '#6fe35f', fg: '#1f2937', bd: '#3fb52f', short: 'Low',  text: 'Task may proceed.' },
         };
+        // v8.16: softer tints of the same four colours for the PDF (the planner keeps the strong ones)
+        const RISK_BANDS_SOFT = {
+          EXTREME: { bg: '#f8c4bf', fg: '#7f1d1d', bd: '#e8392c' },
+          HIGH:    { bg: '#fde3a1', fg: '#713f12', bd: '#e0a92a' },
+          MEDIUM:  { bg: '#fafbb4', fg: '#4a4a0f', bd: '#c9cb2c' },
+          LOW:     { bg: '#c9f3c2', fg: '#14532d', bd: '#3fb52f' },
+        };
         const RISK_L = { 5: 'Frequent', 4: 'Occasional', 3: 'Remote', 2: 'Improbable', 1: 'Extremely improbable' };
         const RISK_C = { A: 'Catastrophic', B: 'Hazardous', C: 'Moderate', D: 'Minor', E: 'Negligible' };
         const riskLevel = (l, c) => { const L = parseInt(l); if (!(L >= 1)) return 'LOW'; return (RISK_LEVELS[Math.min(5, L)] || {})[c] || 'MEDIUM'; };
@@ -1921,34 +1928,39 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
             if (r.initL && r.initC) { const k = parseInt(r.initL) + r.initC; (cnt[k] = cnt[k] || { i: 0, r: 0 }).i++; }
             if (r.resL && r.resC) { const k = parseInt(r.resL) + r.resC; (cnt[k] = cnt[k] || { i: 0, r: 0 }).r++; }
           });
-          const fs = opts.pdf ? '7.5pt' : '12px', pad = opts.pdf ? '4pt 5pt' : '8px 8px';
+          const fs = opts.pdf ? '8pt' : '12px', pad = opts.pdf ? '3pt 3pt' : '8px 8px', small = opts.pdf ? '8pt' : '.8em';
+          // v8.16 PDF: Arial with normal letter spacing (system-ui printed as "T a s k  i s …"), softer tints, legend beside the matrix
+          const band = (k) => opts.pdf ? { ...RISK_BANDS[k], ...RISK_BANDS_SOFT[k] } : RISK_BANDS[k];
           const head = 'background:#3d3d3d;color:#fff;font-weight:600;text-align:center;padding:' + pad + ';';
           const rowH = 'background:#5c5c5c;color:#fff;font-weight:600;text-align:left;padding:' + pad + ';';
-          let h = '<div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:' + fs + ';color:#1f2937;' + (opts.pdf ? 'break-inside:avoid;margin-bottom:10pt;' : '') + '">';
+          const font = opts.pdf ? 'Arial,Helvetica,sans-serif;letter-spacing:normal;word-spacing:normal' : 'system-ui,-apple-system,Segoe UI,Roboto,sans-serif';
+          let h = '<div data-risk-matrix="' + (opts.pdf ? 'pdf' : 'app') + '" style="font-family:' + font + ';font-size:' + fs + ';color:#1f2937;' + (opts.pdf ? 'break-inside:avoid;margin-bottom:10pt;display:flex;gap:10pt;align-items:flex-start;' : '') + '">';
           // Legend: band + action
-          h += '<table style="border-collapse:separate;border-spacing:0 4px;width:100%;margin-bottom:8px;">';
+          let lg = '<table style="border-collapse:separate;border-spacing:0 4px;width:100%;' + (opts.pdf ? '' : 'margin-bottom:8px;') + '">';
           ['EXTREME', 'HIGH', 'MEDIUM', 'LOW'].forEach(k => {
-            const b = RISK_BANDS[k];
-            h += '<tr><td style="width:' + (opts.pdf ? '58pt' : '92px') + ';background:' + b.bg + ';color:' + b.fg + ';font-weight:700;padding:' + pad + ';border:1px solid ' + b.bd + ';">' + k + '</td>'
-              + '<td style="padding:' + pad + ';border:1px solid #9ca3af;border-left:none;background:#fff;">' + esc(b.text) + '</td></tr>';
+            const b = band(k);
+            lg += '<tr><td style="width:' + (opts.pdf ? '42pt' : '92px') + ';background:' + b.bg + ';color:' + b.fg + ';font-weight:700;padding:' + pad + ';border:1px solid ' + b.bd + ';vertical-align:top;">' + (opts.pdf ? k.charAt(0) + k.slice(1).toLowerCase() : k) + '</td>'
+              + '<td style="padding:' + pad + ';border:1px solid #9ca3af;border-left:none;background:#fff;' + (opts.pdf ? 'font-size:8pt;line-height:1.3;' : '') + '">' + esc(b.text) + '</td></tr>';
           });
-          h += '</table>';
+          lg += '</table>';
+          if (!opts.pdf) h += lg;
           // Matrix
-          h += '<table style="border-collapse:separate;border-spacing:3px;width:100%;table-layout:fixed;">';
-          h += '<tr><td style="' + head + 'width:' + (opts.pdf ? '78pt' : '18%') + ';">Likelihood</td><td colspan="5" style="' + head + '">Consequence</td></tr>';
-          h += '<tr><td style="' + head + '"></td>' + ['A', 'B', 'C', 'D', 'E'].map(c => '<td style="' + head + 'background:#5c5c5c;">' + c + ' - ' + RISK_C[c] + '</td>').join('') + '</tr>';
+          h += (opts.pdf ? '<div style="flex:1;min-width:0;">' : '') + '<table style="border-collapse:separate;border-spacing:' + (opts.pdf ? '2px' : '3px') + ';width:100%;table-layout:fixed;">';
+          h += '<tr><td style="' + head + 'width:' + (opts.pdf ? '74pt' : '18%') + ';">Likelihood</td><td colspan="5" style="' + head + '">Consequence</td></tr>';
+          h += '<tr><td style="' + head + '"></td>' + ['A', 'B', 'C', 'D', 'E'].map(c => '<td style="' + head + 'background:#5c5c5c;">' + c + (opts.pdf ? '<br/>' : ' - ') + RISK_C[c] + '</td>').join('') + '</tr>';
           [5, 4, 3, 2, 1].forEach(L => {
-            h += '<tr><td style="' + rowH + '">' + L + ' - ' + RISK_L[L] + '</td>';
+            h += '<tr><td style="' + rowH + '">' + L + (opts.pdf ? ' ' : ' - ') + RISK_L[L] + '</td>';
             ['A', 'B', 'C', 'D', 'E'].forEach(c => {
-              const lv = RISK_LEVELS[L][c], b = RISK_BANDS[lv], n = cnt[L + c];
-              h += '<td style="background:' + b.bg + ';color:' + b.fg + ';text-align:center;padding:' + pad + ';font-weight:600;">' + L + c + ' - ' + lv
-                + (n ? '<div style="font-size:.8em;font-weight:700;margin-top:2px;">' + (n.i ? '● Initial ' + n.i : '') + (n.i && n.r ? ' · ' : '') + (n.r ? '◆ Residual ' + n.r : '') + '</div>' : '')
+              const lv = RISK_LEVELS[L][c], b = band(lv), n = cnt[L + c];
+              h += '<td style="background:' + b.bg + ';color:' + b.fg + ';text-align:center;padding:' + pad + ';font-weight:600;">' + L + c + (opts.pdf ? '<br/>' + lv.charAt(0) + lv.slice(1).toLowerCase() : ' - ' + lv)
+                + (n ? '<div style="font-size:' + small + ';font-weight:700;margin-top:2px;">' + (n.i ? '● Initial ' + n.i : '') + (n.i && n.r ? ' · ' : '') + (n.r ? '◆ Residual ' + n.r : '') + '</div>' : '')
                 + '</td>';
             });
             h += '</tr>';
           });
           h += '</table>';
-          if ((risks || []).length) h += '<div style="font-size:.85em;color:#64748b;margin-top:4px;">Counts show where this register\'s initial (●) and residual (◆) ratings fall.</div>';
+          if ((risks || []).length) h += '<div style="font-size:' + (opts.pdf ? '8pt' : '.85em') + ';color:#64748b;margin-top:4px;">Counts show where this register\'s initial (●) and residual (◆) ratings fall.</div>';
+          if (opts.pdf) h += '</div><div style="width:136pt;flex-shrink:0;" data-risk-legend="beside">' + lg + '</div>';
           return h + '</div>';
         }
         const RiskMatrixGraphic = ({ risks }) => (
@@ -5765,7 +5777,7 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
             const S = [], add = (key, title, group, blocks) => { if (on(key) && blocks.filter(Boolean).length) S.push({ key, title, group, blocks: blocks.filter(Boolean) }); };
             const kv = (rows) => { const r = rows.filter(x => x && x[1] != null && String(x[1]).trim() !== '' && String(x[1]).trim() !== '—'); return r.length ? { t: 'kv', rows: r.map(([l, v, wide]) => [l, String(v), !!wide]) } : null; };
             const pilotArn = (n) => { const p = (db.pilots || []).find(x => x.name === n && x.arn); return p ? ' (ARN ' + p.arn + ')' : ''; };
-            add('overview', 'Operations Overview', '1', [kv([['Operation ID', ov.identifier], ['Operation window', W.dur], ['Start', fd(ov.operationDate) + ' ' + (ov.startTime || '')], ['End', fd(ov.operationEndDate || ov.operationDate) + ' ' + (ov.endTime || '')],
+            add('overview', 'Operations overview', '1', [kv([['Operation ID', ov.identifier], ['Operation window', W.dur], ['Start', fd(ov.operationDate) + ' ' + (ov.startTime || '')], ['End', fd(ov.operationEndDate || ov.operationDate) + ' ' + (ov.endTime || '')],
               ['Location / site', ov.location], ['Max height planned', ov.maxHeightPlanned ? ov.maxHeightPlanned + ' ft AGL' : ''], ['RPAS fleet', (ov.rpaTypes || []).map(t => { const x = (db.fleet || {})[t] || {}; const id = [x.registrationNo, x.serial && ('S/N ' + x.serial)].filter(Boolean).join(', '); return t + (id ? ' (' + id + ')' : ''); }).join(', ')],
               ['Remote pilot station', ov.remotePilotStation], ['RPIC', (ov.rpic || '') + pilotArn(ov.rpic)], ['Crew / support', ov.supportPersonnel], ['Flight mode', (jsa.operationTypes || []).join(', ') + (jsa.timeOfDay && jsa.timeOfDay !== 'DAY' ? ' · ' + jsa.timeOfDay.toLowerCase().replace('_', ' & ') : '')], ['Client', ov.clientName],
               ['Task overview', ov.taskOverview, true]])]);
@@ -5776,7 +5788,7 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
             if (hasOpsContent(opsMap)) { const om = JSON.parse(JSON.stringify(opsMap)); if (om.overlay && String(om.overlay.src || '').length > 1500000) om.overlay = { ...om.overlay, src: '' };
               let chk = null; try { chk = opsChecks; } catch (e) { chk = null; }
               add('advmap', 'Advanced ops map (3D)', '1', [{ t: 'map3d', doc: om, checks: chk }, (om.zones || []).length ? { t: 'table', head: ['Zone', 'Type', 'Limit'], rows: om.zones.map(z => [z.name || '', opsZoneKindLabel(z), opsZoneTag(z, om.settings)]) } : null]); }
-            add('jsa', 'Job Safety Assessment (JSA)', '2', [kv([['Airspace class', (jsa.airspaceClass || '') + (jsa.airspaceSource ? ' — ' + jsa.airspaceSource : '')], ['Max height', jsa.maxOperatingHeightAgl ? jsa.maxOperatingHeightAgl + ' ft AGL' : ''], ['SUA max altitude', jsa.suaMaxAltitudeAmsl ? jsa.suaMaxAltitudeAmsl + ' ft AMSL' : ''],
+            add('jsa', 'Job safety assessment (JSA)', '2', [kv([['Airspace class', (jsa.airspaceClass || '') + (jsa.airspaceSource ? ' — ' + jsa.airspaceSource : '')], ['Max height', jsa.maxOperatingHeightAgl ? jsa.maxOperatingHeightAgl + ' ft AGL' : ''], ['SUA max altitude', jsa.suaMaxAltitudeAmsl ? jsa.suaMaxAltitudeAmsl + ' ft AMSL' : ''],
               ['Time of day', jsa.timeOfDay === 'DAY_NIGHT' ? 'Day & night' : jsa.timeOfDay], ['Operation types', (jsa.operationTypes || []).join(', ')], ['EVLOS observer', jsa.evlosObserver], ['Night observer', jsa.nvlosObserver], ['BVLOS observer', jsa.bvlosObserver], ['Radio frequencies', jsa.radioFrequencies],
               ['Nearby aerodromes', jsa.nearbyAerodromes, true], ['Airspace hazards & mitigations', jsa.airspaceHazards, true], ['Ground hazards & mitigations', jsa.groundHazards, true]])]);
             { const ec = getEmergency(jsa), rows = (ec.rows || []).filter(r => String(r.name || '').trim() || String(r.phone || '').trim());
@@ -5804,12 +5816,12 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
               return { ref: r.refNo, date: fd(r.dateAdded), iL: r.initL || '', iC: r.initC || '', rL: r.resL || '', rC: r.resC || '', hazard: r.hazard, risk: r.riskDescription, existing: r.existingControls, extra: r.additionalControls, owner: r.riskOwner, init: { code: (r.initL || '') + (r.initC || ''), label: riskLevel(r.initL, r.initC), bg: bi.bg, fg: bi.fg }, res: { code: (r.resL || '') + (r.resC || ''), label: riskLevel(r.resL, r.resC), bg: br.bg, fg: br.fg } }; }) }]);
             { const ns = summariseNotams(approval.notams, { maxNotams: 40, maxLines: 400 });
               const sig = (who, name, arn, date, signed, sg, remote, by) => ({ who, name: name || '', arn: arn || '', date: fd(date), signed: !!signed, method: remote ? (remote.signatureImage ? 'drawn' : 'typed') : (sg && sg.method) || (signed ? 'click' : ''), image: remote ? remote.signatureImage || '' : (sg && sg.image) || '', typed: remote ? remote.typedSignature || '' : (sg && sg.typed) || '', by: by && by.email ? (by.name || by.email) : '' });
-              add('approval', 'Approval & Flight Authorisation', '3', [{ t: 'status', ok: !!approval.flightAuthApproved, text: approval.flightAuthApproved ? 'Approved for flight' + (approval.approvedAt ? ' · ' + new Date(approval.approvedAt).toLocaleDateString('en-AU') : '') : 'Not yet approved for flight' },
+              add('approval', 'Approval & flight authorisation', '3', [{ t: 'status', ok: !!approval.flightAuthApproved, text: approval.flightAuthApproved ? 'Approved for flight' + (approval.approvedAt ? ' · ' + new Date(approval.approvedAt).toLocaleDateString('en-AU') : '') : 'Not yet approved for flight' },
                 kv([['Approved date(s)', approval.approvedDates], ['Approved RPA types', (approval.approvedTypes || []).join(', ')], ['Official authorisation', approval.officialAuth, true], ['Other restrictions', approval.otherRestrictions, true]]),
                 String(ns.text || '').trim() ? { t: 'mono', label: 'Active NOTAMs', text: ns.text } : null,
                 { t: 'sigs', sigs: [sig('Chief Remote Pilot (CRP)', approval.crpName, approval.crpArn, approval.crpDate, approval.crpSigned, approval.crpSig, null, approval.crpSignedBy), sig('Remote Pilot in Command (RPIC)', approval.rpName, approval.rpArn, approval.rpDate, approval.rpSigned, approval.rpSig, approval.rpRemote, approval.rpSignedBy)],
                   obs: (approval.obsSigs || []).filter(x => x.kind === 'brief').map(x => ({ name: x.name, at: x.signed_at, image: (x.signature || {}).image || '', typed: (x.signature || {}).typed || '' })) }]); }
-            add('postflight', 'Post-Flight Log', '4', [kv([['Weather meets limitations', yn(log.weatherMeetsLimitations)], ['Weather details', log.weatherDetails, true], ['Conducted as planned (Sections 1–3)', yn(log.conductedIAW)], ['RPAS serviceable at end', yn(log.serviceableAtEnd)],
+            add('postflight', 'Post-flight log', '4', [kv([['Weather meets limitations', yn(log.weatherMeetsLimitations)], ['Weather details', log.weatherDetails, true], ['Conducted as planned (Sections 1–3)', yn(log.conductedIAW)], ['RPAS serviceable at end', yn(log.serviceableAtEnd)],
                 ['Changes / deviations', log.conductedChanges, true], ['Operation summary / task outcome', log.comments, true], ['Issues or learnings', log.learnings, true], ...(log.minPeopleDist || jobIsOonp(jsa, oonpMode, log) ? [['Minimum distance from people', log.minPeopleDist ? log.minPeopleDist + ' m' : '']] : []), ['Defects', log.defects, true], ['Primary RP', log.crewRP], ['Second RP', log.crewSecondRP], ['Observer / crew', log.crewObserver]]),
               oonpMode && oonpSections.includes('onsite') ? (() => { const ot = onsiteOf(log, oonp); return { t: 'checklist', title: 'On-site pre-flight tasks (OONP)', noteLabel: 'Note', items: ((db.oonpChecklists && db.oonpChecklists.onsite) || DEFAULT_OONP_CHECKLISTS.onsite).map(it => { const st = onsiteSt(ot, it.id); return { label: it.label, st: st === 'pending' ? 'open' : st, note: st === 'na' ? '' : (ot.notes[it.id] || '') }; }) }; })() : null,
               (approval.obsSigs || []).some(x => x.kind === 'post_flight') ? { t: 'sigs', sigs: [], obs: (approval.obsSigs || []).filter(x => x.kind === 'post_flight').map(x => ({ name: x.name, at: x.signed_at, image: (x.signature || {}).image || '', typed: (x.signature || {}).typed || '', note: x.note || '' })), obsTitle: 'Observers signed after the flight' } : null]);
@@ -5818,7 +5830,9 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
               return { t: 'table', title: rpa + ' · ' + fl.length + ' flight' + (fl.length === 1 ? '' : 's') + ' · ' + fl.reduce((t, f) => t + (parseInt(f.duration) || 0), 0) + ' min', head: ['#', 'Flight', 'Minutes', 'Max height (ft)', 'Batteries'],
                 rows: fl.map((f, i) => [String(i + 1), f.label || '', String(f.duration || ''), String(Math.max(0, ...(f.segments || []).map(sg => parseFloat(sg.maxFt) || 0)) || ''), f.batteries || '']) }; }));
             add('attachments', 'Site attachments', 'A', [(siteAttachments || []).length ? { t: 'list', items: siteAttachments.map(x => x.name || 'Attachment') } : null]);
-            return { v: 2, company: co.name || (db.companyProfile && db.companyProfile.name) || '', reoc: co.reocNumber || '', title: getOpTitle(ov), opId: ov.identifier, when: [fd(W.sd), W.ed && W.ed !== W.sd ? fd(W.ed) : ''].filter(Boolean).join(' – '), location: ov.location || '', view: view ? view.name : '', sections: S, at: new Date().toISOString() };
+            return { v: 2, company: co.name || (db.companyProfile && db.companyProfile.name) || '', reoc: co.reocNumber || '', title: getOpTitle(ov), opId: ov.identifier, when: [fd(W.sd), W.ed && W.ed !== W.sd ? fd(W.ed) : ''].filter(Boolean).join(' – '), location: ov.location || '', view: view ? view.name : '', sections: S, at: new Date().toISOString(),
+              // v8.16: for the client link's header and summary row (all already in the plan)
+              client: ov.clientName || '', window: [ov.startTime, ov.endTime].filter(Boolean).join(' – ') + (W.dur ? (ov.startTime || ov.endTime ? ' (' + W.dur + ')' : W.dur) : ''), approved: !!approval.flightAuthApproved };
           };
           const generatePDF = (opts) => {
             // Capture heatmap canvas snapshot before opening new window
@@ -5829,27 +5843,40 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
             const ov=overview;
             const fmtD=(iso)=>{if(!iso)return'—';try{const[y,m,d]=iso.split('-');return d+'/'+m+'/'+y;}catch(e){return iso;}};
             const val=(v)=>(v&&String(v).trim())?String(v):'—';
-            const yn=(v)=>v===true?'✓  YES':v===false?'NO':'—';
-            const ri=(l,c)=>{const lv=riskLevel(l,c),b=RISK_BANDS[lv];return{t:lv==='MEDIUM'?'MED':lv,c:b.fg,b:b.bg,bd:b.bd};};
+            const yn=(v)=>v===true?'Yes':v===false?'No':'—';
+            const ri=(l,c)=>{const lv=riskLevel(l,c),b=RISK_BANDS_SOFT[lv];return{t:lv==='MEDIUM'?'MED':lv,c:b.fg,b:b.bg,bd:b.bd};};
             const PU='#2d0a5e',NV='#1e3a5f',S2='#e2e8f0',S5='#f8fafc',S6='#475569',S8='#1e293b';
             const esc=(s)=>String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-            const lbl=(t)=>'<div style="font-size:6.5pt;font-weight:700;color:'+S6+';text-transform:uppercase;letter-spacing:.04em;margin-bottom:1pt;">'+esc(t)+'</div>';
-            const cRow=(la,va)=>'<div style="display:grid;grid-template-columns:100px 1fr;border-bottom:1px solid '+S2+';">'
-              +'<div style="background:'+S5+';padding:4pt 6pt;font-size:6.5pt;font-weight:700;color:'+S6+';text-transform:uppercase;border-right:1px solid '+S2+';">'+esc(la)+'</div>'
-              +'<div style="padding:4pt 7pt;font-size:8.5pt;color:'+S8+';white-space:pre-wrap;">'+esc(val(va))+'</div></div>';
-            const r2=(l1,v1,l2,v2)=>'<div style="display:grid;grid-template-columns:85px 1fr 85px 1fr;border-bottom:1px solid '+S2+';">'
-              +'<div style="background:'+S5+';padding:4pt 5pt;font-size:6.5pt;font-weight:700;color:'+S6+';text-transform:uppercase;border-right:1px solid '+S2+';">'+esc(l1)+'</div>'
-              +'<div style="padding:4pt 6pt;font-size:8.5pt;color:'+S8+';border-right:1px solid '+S2+';">'+esc(val(v1))+'</div>'
-              +'<div style="background:'+S5+';padding:4pt 5pt;font-size:6.5pt;font-weight:700;color:'+S6+';text-transform:uppercase;border-right:1px solid '+S2+';">'+esc(l2)+'</div>'
-              +'<div style="padding:4pt 6pt;font-size:8.5pt;color:'+S8+';">'+esc(val(v2))+'</div></div>';
+            // v8.16: labels and headings in sentence case ("Start Date & Time" → "Start date & time"); short codes (RPIC, ARN, AGL…) kept
+            const sc=(t)=>{let first=true,afterDash=false;return String(t||'').split(/(\s+)/).map(w=>{if(/^\s+$/.test(w)||!w)return w;
+              if(w==='—'||w==='-'||w==='–'){afterDash=true;return w;}
+              const keep=w.split('-').map((p,i)=>{const core=p.replace(/[^A-Za-z]/g,'');
+                if(!core||/[0-9]/.test(p)||(core.length>1&&core===core.toUpperCase())||/[A-Z].*[A-Z]/.test(core)||(core.length===1&&core===core.toUpperCase()&&!(first&&i===0)))return p;
+                if((first||afterDash)&&i===0)return p.charAt(0).toUpperCase()+p.slice(1).toLowerCase();
+                return p.toLowerCase();}).join('-');first=false;afterDash=false;return keep;}).join('');};
+            const lbl=(t)=>'<div style="font-size:8pt;font-weight:700;color:'+S6+';margin-bottom:1pt;">'+esc(sc(t))+'</div>';
+            const LB='background:'+S5+';padding:4pt 6pt;font-size:8pt;font-weight:700;color:'+S6+';border-right:1px solid '+S2+';line-height:1.25;';
+            const cRow=(la,va)=>'<div style="display:grid;grid-template-columns:110px 1fr;border-bottom:1px solid '+S2+';break-inside:avoid;page-break-inside:avoid;">'
+              +'<div style="'+LB+'">'+esc(sc(la))+'</div>'
+              +'<div style="padding:4pt 7pt;font-size:9pt;color:'+S8+';white-space:pre-wrap;">'+esc(val(va))+'</div></div>';
+            const r2=(l1,v1,l2,v2)=>'<div style="display:grid;grid-template-columns:95px 1fr 95px 1fr;border-bottom:1px solid '+S2+';break-inside:avoid;page-break-inside:avoid;">'
+              +'<div style="'+LB+'">'+esc(sc(l1))+'</div>'
+              +'<div style="padding:4pt 6pt;font-size:9pt;color:'+S8+';border-right:1px solid '+S2+';">'+esc(val(v1))+'</div>'
+              +'<div style="'+LB+'">'+esc(sc(l2))+'</div>'
+              +'<div style="padding:4pt 6pt;font-size:9pt;color:'+S8+';">'+esc(val(v2))+'</div></div>';
             const grid=(...rows)=>'<div style="border:1px solid '+S2+';border-radius:4pt;overflow:hidden;margin-bottom:10pt;">'+rows.join('')+'</div>';
-            const sHd=(n,t)=>'<div style="background:'+PU+';color:white;padding:7pt 10pt;border-radius:4pt;margin:0 0 8pt;break-before:'+(n>1?'page':'auto')+';">'
-              +'<div style="font-size:7pt;opacity:.65;letter-spacing:.1em;">SECTION '+n+'</div>'
-              +'<div style="font-size:11pt;font-weight:700;">'+esc(t)+'</div></div>';
-            const sub=(t)=>'<div style="font-size:7.5pt;font-weight:700;color:'+S6+';text-transform:uppercase;letter-spacing:.06em;margin:10pt 0 4pt;border-bottom:1.5px solid '+NV+';padding-bottom:2pt;">'+esc(t)+'</div>';
-            const tick=(v,la)=>'<div style="display:flex;align-items:baseline;gap:5pt;padding:3pt 5pt;border-bottom:1px solid '+S2+';">'
-              +'<span style="font-size:11pt;font-weight:700;color:'+(v?'#16a34a':'#94a3b8')+';flex-shrink:0;width:12pt;">'+(v?'✓':'•')+'</span>'
-              +'<span style="font-size:8pt;">'+esc(la)+'</span></div>';
+            // v8.16: no forced page break here — a short section starts on the same page when it fits (break-after:avoid keeps the bar with its content)
+            const sHd=(n,t)=>'<div style="background:'+PU+';color:white;padding:7pt 10pt;border-radius:4pt;margin:6pt 0 8pt;break-after:avoid;page-break-after:avoid;break-inside:avoid;">'
+              +'<div style="font-size:8pt;opacity:.75;">Section '+n+'</div>'
+              +'<div style="font-size:12pt;font-weight:700;">'+esc(sc(t))+'</div></div>';
+            const sub=(t)=>'<div style="font-size:10pt;font-weight:700;color:'+NV+';margin:12pt 0 5pt;border-bottom:1.5px solid '+NV+';padding-bottom:2pt;break-after:avoid;page-break-after:avoid;">'+esc(sc(t))+'</div>';
+            // v8.16: the same tick icon as the app (an SVG, not a font glyph)
+            const tickSvg=(c)=>'<svg data-pdf-tick="1" viewBox="0 0 24 24" width="10pt" height="10pt" style="display:block;" fill="none" stroke="'+(c||'#16a34a')+'" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
+            const dotSvg=(c)=>'<svg viewBox="0 0 24 24" width="10pt" height="10pt" style="display:block;"><circle cx="12" cy="12" r="3.5" fill="'+(c||'#94a3b8')+'"/></svg>';
+            const MK='flex-shrink:0;width:12pt;padding-top:1pt;';
+            const tick=(v,la)=>'<div style="display:flex;align-items:flex-start;gap:5pt;padding:3pt 5pt;border-bottom:1px solid '+S2+';break-inside:avoid;">'
+              +'<span style="'+MK+'">'+(v?tickSvg():dotSvg())+'</span>'
+              +'<span style="font-size:9pt;">'+esc(la)+'</span></div>';
 
             // Checklist
             const CL=[['maintain30m','Min 30m from uninvolved persons'],['clearOfPopulous','Clear of populous areas / SOP mitigates'],
@@ -5860,24 +5887,26 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
             // Ticked = green ✓. Not ticked but a mitigating approval written (e.g. "EVLOS 1") = green, approved.
             // Not ticked and nothing written = grey dot (not confirmed). No red crosses.
             const clHtml=getPrelimItems().map((it,i)=>{const a=prelimAns(it.id);const v=a==='yes';const n=prelimWhy(it.id);const appr=a==='no'&&n;
-              const mark=v?'<span style="color:#16a34a;">✓</span>':appr?'<span style="color:#16a34a;">✓</span>':a==='no'?'<span style="color:#b45309;">!</span>':'<span style="color:#94a3b8;">•</span>';
-              return '<div style="display:flex;align-items:baseline;gap:5pt;padding:3pt 5pt;border-bottom:1px solid '+S2+';background:'+(appr?'#ecfdf5':(i%2?S5:'white'))+';">'
-                +'<span style="font-size:11pt;font-weight:700;flex-shrink:0;width:12pt;">'+mark+'</span>'
-                +'<div><div style="font-size:8pt;'+(!v&&!appr?'color:#64748b;':'')+'">'+esc(it.label)+'</div>'
-                +(appr?'<div style="display:inline-block;margin-top:1pt;font-size:7pt;font-weight:700;color:#166534;background:#bbf7d0;border:1px solid #4ade80;border-radius:3pt;padding:0 4pt;">Not met — covered by: '+esc(n)+'</div>':a==='no'?'<div style="font-size:7pt;font-weight:700;color:#92400e;">Not met — see JSA</div>':'')+'</div></div>';}).join('');
+              const mark=v||appr?tickSvg():a==='no'?'<span style="font-size:11pt;font-weight:700;line-height:1;color:#b45309;">!</span>':dotSvg();
+              return '<div style="display:flex;align-items:flex-start;gap:5pt;padding:3pt 5pt;border-bottom:1px solid '+S2+';break-inside:avoid;background:'+(appr?'#ecfdf5':(i%2?S5:'white'))+';">'
+                +'<span style="'+MK+'">'+mark+'</span>'
+                +'<div><div style="font-size:9pt;'+(!v&&!appr?'color:#64748b;':'')+'">'+esc(it.label)+'</div>'
+                +(appr?'<div style="display:inline-block;margin-top:1pt;font-size:8pt;font-weight:700;color:#166534;background:#bbf7d0;border:1px solid #4ade80;border-radius:3pt;padding:0 4pt;">Not met — covered by: '+esc(n)+'</div>':a==='no'?'<div style="font-size:8pt;font-weight:700;color:#92400e;">Not met — see JSA</div>':'')+'</div></div>';}).join('');
 
             // Risk rows
+            // v8.16: one owner for every risk → no Owner column, one line under the table instead
+            const rOwners=risks.map(r=>String(r.riskOwner||'').trim()), oneOwner=risks.length>0&&rOwners.every(o=>o===rOwners[0]);
             const rHtml=risks.map(r=>{const ir=ri(r.initL,r.initC);const rr=ri(r.resL,r.resC);
-              const badge=(x,l,c)=>'<div style="background:'+x.b+';color:'+x.c+';font-weight:700;font-size:6.5pt;padding:2pt 3pt;border-radius:3pt;border:1px solid '+(x.bd||x.c)+';text-align:center;">'+(l||'')+(c||'')+'<br/>'+x.t+'</div>';
+              const badge=(x,l,c)=>'<div style="background:'+x.b+';color:'+x.c+';font-weight:700;font-size:8pt;padding:2pt 3pt;border-radius:3pt;border:1px solid '+(x.bd||x.c)+';text-align:center;">'+(l||'')+(c||'')+'<br/>'+x.t+'</div>';
               return '<tr style="border-bottom:1px solid '+S2+';vertical-align:top;">'
-                +'<td style="padding:3pt 4pt;font-weight:700;font-size:7.5pt;white-space:nowrap;">'+esc(r.refNo||'')+'</td>'
-                +'<td style="padding:3pt 4pt;font-weight:700;font-size:7pt;">'+esc(r.hazard||'')+'</td>'
-                +'<td style="padding:3pt 4pt;font-size:6.5pt;">'+esc(r.riskDescription||'')+'</td>'
-                +'<td style="padding:3pt 4pt;font-size:6.5pt;">'+esc(r.existingControls||'')+'</td>'
-                +'<td style="padding:3pt;width:28pt;">'+badge(ir,r.initL,r.initC)+'</td>'
-                +'<td style="padding:3pt 4pt;font-size:6.5pt;">'+esc(r.additionalControls||'')+'</td>'
-                +'<td style="padding:3pt;width:28pt;">'+badge(rr,r.resL,r.resC)+'</td>'
-                +'<td style="padding:3pt 4pt;font-size:6.5pt;">'+esc(r.riskOwner||'')+'</td></tr>';}).join('');
+                +'<td style="padding:3pt 4pt;font-weight:700;font-size:8pt;white-space:nowrap;">'+esc(r.refNo||'')+'</td>'
+                +'<td style="padding:3pt 4pt;font-weight:700;font-size:8pt;">'+esc(r.hazard||'')+'</td>'
+                +'<td style="padding:3pt 4pt;font-size:8pt;">'+esc(r.riskDescription||'')+'</td>'
+                +'<td style="padding:3pt 4pt;font-size:8pt;">'+esc(r.existingControls||'')+'</td>'
+                +'<td style="padding:3pt;width:44pt;">'+badge(ir,r.initL,r.initC)+'</td>'
+                +'<td style="padding:3pt 4pt;font-size:8pt;">'+esc(r.additionalControls||'')+'</td>'
+                +'<td style="padding:3pt;width:44pt;">'+badge(rr,r.resL,r.resC)+'</td>'
+                +(oneOwner?'':'<td style="padding:3pt 4pt;font-size:8pt;">'+esc(r.riskOwner||'')+'</td>')+'</tr>';}).join('');
 
             // KE matrix for one drone
             const keMatrix=(rpa)=>{
@@ -5888,14 +5917,14 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
               const SP=[0,3,5,8,10,15,20,25,30];
               let t='<div style="margin-bottom:12pt;break-inside:avoid;">';
               t+='<div style="background:'+NV+';color:white;padding:5pt 8pt;border-radius:3pt 3pt 0 0;font-size:8pt;font-weight:700;">'+esc(rpa)+' — Kinetic Energy Matrix (J) · Weight: '+w+'kg · '+(L.useAero?'Aerodynamic · Vt: '+L.vt.toFixed(1)+' m/s':'Freefall model')+'</div>';
-              t+='<table style="font-size:6pt;border:1px solid '+S2+';width:100%;border-collapse:collapse;">';
+              t+='<table style="font-size:8pt;border:1px solid '+S2+';width:100%;border-collapse:collapse;">';
               t+='<thead><tr style="background:#1e293b;color:white;">';
-              t+='<th style="padding:3pt 4pt;text-align:left;font-size:6.5pt;border-right:1px solid #334155;">↓ Height / Speed →</th>';
+              t+='<th style="padding:3pt 4pt;text-align:left;font-size:8pt;border-right:1px solid #334155;">↓ Height / Speed →</th>';
               SP.forEach(s=>t+='<th style="padding:3pt 4pt;text-align:center;border-right:1px solid #334155;">'+(s*3.6).toFixed(0)+' kph</th>');
               t+='</tr></thead><tbody>';
               HS.forEach((h,hi)=>{
                 t+='<tr>';
-                t+='<td style="padding:3pt 4pt;font-weight:700;font-size:6.5pt;background:'+S5+';border-right:1px solid '+S2+';border-bottom:1px solid '+S2+';">'+h+'m</td>';
+                t+='<td style="padding:3pt 4pt;font-weight:700;font-size:8pt;background:'+S5+';border-right:1px solid '+S2+';border-bottom:1px solid '+S2+';">'+h+'m</td>';
                 SP.forEach(s=>{
                   const e=ke(h,s);
                   const bg=e<=15?'#dcfce7':e<=34?'#fef9c3':'#fee2e2';
@@ -5906,9 +5935,9 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
               });
               t+='</tbody></table>';
               t+='<div style="display:flex;gap:6pt;padding:4pt 0;">'
-               +'<span style="background:#dcfce7;color:#14532d;border:1px solid #16a34a;padding:1pt 5pt;border-radius:3pt;font-size:6.5pt;font-weight:700;">≤15J — Non-consent persons</span>'
-               +'<span style="background:#fef9c3;color:#713f12;border:1px solid #ca8a04;padding:1pt 5pt;border-radius:3pt;font-size:6.5pt;font-weight:700;">≤34J — Consenting persons</span>'
-               +'<span style="background:#fee2e2;color:#7f1d1d;border:1px solid #dc2626;padding:1pt 5pt;border-radius:3pt;font-size:6.5pt;font-weight:700;">&gt;34J — Not permitted over persons</span>'
+               +'<span style="background:#dcfce7;color:#14532d;border:1px solid #16a34a;padding:1pt 5pt;border-radius:3pt;font-size:8pt;font-weight:700;">≤15J — Non-consent persons</span>'
+               +'<span style="background:#fef9c3;color:#713f12;border:1px solid #ca8a04;padding:1pt 5pt;border-radius:3pt;font-size:8pt;font-weight:700;">≤34J — Consenting persons</span>'
+               +'<span style="background:#fee2e2;color:#7f1d1d;border:1px solid #dc2626;padding:1pt 5pt;border-radius:3pt;font-size:8pt;font-weight:700;">&gt;34J — Not permitted over persons</span>'
                +'</div></div>';
               return t;
             };
@@ -5916,7 +5945,7 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
             // Per-drone speed/height summary table
             const droneSpeedTable=()=>{
               if(!oonpMode||!ov.rpaTypes||!ov.rpaTypes.length) return '';
-              let t='<table style="width:100%;font-size:7pt;border:1px solid '+S2+';border-collapse:collapse;margin-bottom:10pt;">';
+              let t='<table style="width:100%;font-size:8pt;border:1px solid '+S2+';border-collapse:collapse;margin-bottom:10pt;">';
               t+='<thead><tr style="background:'+NV+';color:white;">'
                 +'<th style="padding:4pt 5pt;text-align:left;">Drone</th><th style="padding:4pt 5pt;">Weight</th>'
                 +'<th style="padding:4pt 5pt;text-align:center;background:#166534;">Max Speed ≤15J</th>'
@@ -5937,9 +5966,9 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
                   +'<td style="padding:3pt 5pt;text-align:center;background:#fefce8;font-weight:700;font-family:monospace;">'+esc(lim.maxSpeed34||(L?keFmtS(L.s34):'—'))+'</td>'
                   +'<td style="padding:3pt 5pt;text-align:center;background:#f0fdf4;font-weight:700;font-family:monospace;">'+esc(lim.maxHeight15||(L?keFmtH(L.h15,15):'—'))+'</td>'
                   +'<td style="padding:3pt 5pt;text-align:center;background:#fefce8;font-weight:700;font-family:monospace;">'+esc(lim.maxHeight34||(L?keFmtH(L.h34,34):'—'))+'</td>'
-                  +'<td style="padding:3pt 5pt;font-size:6.5pt;">'+(lim.avgSafe?esc(lim.avgSafe):'<span style="color:#b91c1c;">Not entered</span>')+'</td>'
-                  +'<td style="padding:3pt 5pt;font-size:6.5pt;">'+esc(lim.speedMeasures||'—')+'</td>'
-                  +'<td style="padding:3pt 5pt;font-size:6.5pt;">'+esc(lim.heightMeasures||'—')+'</td></tr>';
+                  +'<td style="padding:3pt 5pt;font-size:8pt;">'+(lim.avgSafe?esc(lim.avgSafe):'<span style="color:#b91c1c;">Not entered</span>')+'</td>'
+                  +'<td style="padding:3pt 5pt;font-size:8pt;">'+esc(lim.speedMeasures||'—')+'</td>'
+                  +'<td style="padding:3pt 5pt;font-size:8pt;">'+esc(lim.heightMeasures||'—')+'</td></tr>';
               });
               return t+'</tbody></table>';
             };
@@ -5955,33 +5984,33 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
                     r2('RC Link',oonp.rcLink,'RC Freq',oonp.rcFreq),
                     r2('Video TX',oonp.videoTx,'Video Freq',oonp.videoFreq),
                     r2('Media Format',oonp.mediaFormat,'',''))
-              +'<div style="font-size:7.5pt;font-weight:700;color:#92400e;margin:8pt 0 4pt;">INFORMED CONSENT</div>'
+              +'<div style="font-size:8pt;font-weight:700;color:#92400e;margin:8pt 0 4pt;">Informed consent</div>'
               +'<div style="display:grid;grid-template-columns:1fr 1fr;">'
               +( () => {
                   // helper: read from new checkboxes map, fall back to legacy flat key
                   const pdfCl = (db.oonpChecklists?.consent) || DEFAULT_OONP_CHECKLISTS.consent;
-                  const mk = { yes: ['✓', '#16a34a', ''], no: ['✗', '#dc2626', ''], na: ['–', '#94a3b8', 'text-decoration:line-through;color:#94a3b8;'], pending: ['•', '#94a3b8', 'color:#64748b;'] };
+                  const mk = { yes: [tickSvg(), '#16a34a', ''], no: ['✗', '#dc2626', ''], na: ['–', '#94a3b8', 'text-decoration:line-through;color:#94a3b8;'], pending: [dotSvg(), '#94a3b8', 'color:#64748b;'] };
                   return pdfCl.map(it => { const st = consentState(oonp, it.id), m = mk[st];
-                    return '<div style="display:flex;align-items:baseline;gap:5pt;padding:3pt 5pt;border-bottom:1px solid '+S2+';">'
-                      + '<span style="font-size:11pt;font-weight:700;color:'+m[1]+';flex-shrink:0;width:12pt;">'+m[0]+'</span>'
-                      + '<span style="font-size:8pt;'+m[2]+'">'+esc(it.label.split(' — ')[0].substring(0,48))+(st==='pending'?' <span style="font-size:6.5pt;color:#94a3b8;">(pending)</span>':st==='no'?' <span style="font-size:6.5pt;color:#dc2626;font-weight:700;">NO</span>':'')+'</span></div>'; }).join('');
+                    return '<div style="display:flex;align-items:flex-start;gap:5pt;padding:3pt 5pt;border-bottom:1px solid '+S2+';break-inside:avoid;">'
+                      + '<span style="'+MK+'font-size:11pt;font-weight:700;line-height:1;color:'+m[1]+';">'+m[0]+'</span>'
+                      + '<span style="font-size:8pt;'+m[2]+'">'+esc(it.label.split(' — ')[0].substring(0,48))+(st==='pending'?' <span style="font-size:8pt;color:#94a3b8;">(pending)</span>':st==='no'?' <span style="font-size:8pt;color:#dc2626;font-weight:700;">NO</span>':'')+'</span></div>'; }).join('');
                 })()
               +'</div>'
-              +(()=>{const pdfNote=(label,txt)=>String(txt||'').trim()?'<div style="margin-top:4pt;padding:4pt 6pt;background:white;border:1px solid #fcd34d;border-radius:3pt;font-size:7.5pt;color:#1f2937;white-space:pre-wrap;"><b style="color:#92400e;font-size:6.5pt;text-transform:uppercase;letter-spacing:.03em;">'+label+'</b><br/>'+esc(String(txt).trim())+'</div>':'';return pdfNote('Consent notes',oonp.performerConsentNotes);})()
+              +(()=>{const pdfNote=(label,txt)=>String(txt||'').trim()?'<div style="margin-top:4pt;padding:4pt 6pt;background:white;border:1px solid #fcd34d;border-radius:3pt;font-size:8pt;color:#1f2937;white-space:pre-wrap;"><b style="color:#92400e;font-size:8pt;">'+label+'</b><br/>'+esc(String(txt).trim())+'</div>':'';return pdfNote('Consent notes',oonp.performerConsentNotes);})()
               +( () => {
                   const cb = (id) => !!(oonp.checkboxes?.[id] ?? oonp[id] ?? false);
                   const pdfPyro = (db.oonpChecklists?.pyro) || DEFAULT_OONP_CHECKLISTS.pyro;
                   const checkedPyro = pdfPyro.filter(it => cb(it.id));
-                  const pdfNote=(label,txt)=>String(txt||'').trim()?'<div style="margin-top:4pt;padding:4pt 6pt;background:white;border:1px solid #fcd34d;border-radius:3pt;font-size:7.5pt;color:#1f2937;white-space:pre-wrap;"><b style="color:#92400e;font-size:6.5pt;text-transform:uppercase;letter-spacing:.03em;">'+label+'</b><br/>'+esc(String(txt).trim())+'</div>':'';
+                  const pdfNote=(label,txt)=>String(txt||'').trim()?'<div style="margin-top:4pt;padding:4pt 6pt;background:white;border:1px solid #fcd34d;border-radius:3pt;font-size:8pt;color:#1f2937;white-space:pre-wrap;"><b style="color:#92400e;font-size:8pt;">'+label+'</b><br/>'+esc(String(txt).trim())+'</div>':'';
                   const notes = pdfNote('SFX / pyro notes', oonp.pyroSfxNotes);
                   return (checkedPyro.length || notes)
-                    ? '<div style="margin-top:6pt;"><div style="font-size:7pt;font-weight:700;color:#92400e;margin-bottom:3pt;">SFX / PYRO PRESENT</div>'
+                    ? '<div style="margin-top:6pt;"><div style="font-size:8pt;font-weight:700;color:#92400e;margin-bottom:3pt;">SFX / pyro present</div>'
                       + (checkedPyro.length ? '<div style="display:flex;gap:5pt;flex-wrap:wrap;">'
-                        + checkedPyro.map(it => '<span style="background:#fef3c7;border:1px solid #f59e0b;color:#78350f;font-size:7pt;font-weight:700;padding:2pt 5pt;border-radius:3pt;">'
+                        + checkedPyro.map(it => '<span style="background:#fef3c7;border:1px solid #f59e0b;color:#78350f;font-size:8pt;font-weight:700;padding:2pt 5pt;border-radius:3pt;">'
                           + esc(it.label.split(' — ')[0].split(' / ')[0]) + '</span>').join('') + '</div>' : '')
                       + notes + '</div>' : '';
                 })()
-              +(()=>{const pdfNote=(label,txt)=>String(txt||'').trim()?'<div style="margin-top:4pt;padding:4pt 6pt;background:white;border:1px solid #fcd34d;border-radius:3pt;font-size:7.5pt;color:#1f2937;white-space:pre-wrap;"><b style="color:#92400e;font-size:6.5pt;text-transform:uppercase;letter-spacing:.03em;">'+label+'</b><br/>'+esc(String(txt).trim())+'</div>':'';return pdfNote('Additional OONP notes',oonp.oonpNotes);})()
+              +(()=>{const pdfNote=(label,txt)=>String(txt||'').trim()?'<div style="margin-top:4pt;padding:4pt 6pt;background:white;border:1px solid #fcd34d;border-radius:3pt;font-size:8pt;color:#1f2937;white-space:pre-wrap;"><b style="color:#92400e;font-size:8pt;">'+label+'</b><br/>'+esc(String(txt).trim())+'</div>':'';return pdfNote('Additional OONP notes',oonp.oonpNotes);})()
               +'</div>'
             ):'';
 
@@ -6004,32 +6033,33 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
                 +'<line x1="'+L+'" x2="'+(L+cw)+'" y1="'+Y(0)+'" y2="'+Y(0)+'" stroke="#94a3b8" stroke-width="0.6"/>'
                 +'<line x1="'+L+'" x2="'+(L+cw)+'" y1="'+(T+ch/2)+'" y2="'+(T+ch/2)+'" stroke="#e2e8f0" stroke-width="0.5"/>'
                 +'<line x1="'+L+'" x2="'+(L+cw)+'" y1="'+T+'" y2="'+T+'" stroke="#e2e8f0" stroke-width="0.5"/>'
-                +'<text x="'+(L-2)+'" y="'+(T+2)+'" font-size="5" text-anchor="end" fill="#64748b">'+top+'</text>'
-                +'<text x="'+(L-2)+'" y="'+(T+ch/2+2)+'" font-size="5" text-anchor="end" fill="#64748b">'+(top/2)+'</text>'
-                +'<text x="'+(L-2)+'" y="'+(Y(0)+2)+'" font-size="5" text-anchor="end" fill="#64748b">0 ft</text>'
+                +'<text x="'+(L-2)+'" y="'+(T+2)+'" font-size="7" text-anchor="end" fill="#64748b">'+top+'</text>'
+                +'<text x="'+(L-2)+'" y="'+(T+ch/2+2)+'" font-size="7" text-anchor="end" fill="#64748b">'+(top/2)+'</text>'
+                +'<text x="'+(L-2)+'" y="'+(Y(0)+2)+'" font-size="7" text-anchor="end" fill="#64748b">0 ft</text>'
                 +lim400
                 +(pts.length>1?'<polygon points="'+L+','+Y(0)+' '+pts.join(' ')+' '+X(dur).toFixed(1)+','+Y(0)+'" fill="'+col+'" fill-opacity="0.2"/><polyline points="'+pts.join(' ')+'" fill="none" stroke="'+col+'" stroke-width="1.1" stroke-linejoin="round"/>':'')
                 +(t.events||[]).map(e=>'<line x1="'+X(e.t).toFixed(1)+'" x2="'+X(e.t).toFixed(1)+'" y1="'+T+'" y2="'+(T+ch)+'" stroke="#dc2626" stroke-width="0.7"/>').join('')
-                +'<text x="'+L+'" y="'+(H-3)+'" font-size="5.2" fill="#64748b" font-weight="700">0:00</text>'
-                +'<text x="'+(L+cw/2)+'" y="'+(H-3)+'" font-size="5.2" text-anchor="middle" fill="#0e7490" font-weight="700">'+('TELEMETRY'+(t.altSmooth?' · HEIGHT SMOOTHED ('+String(t.altSmooth.level).toUpperCase()+(t.rawStats?', RAW MAX '+Math.round((t.rawStats.maxAltM||0)*3.28084)+' FT':'')+')':'')+(t.spdSmooth?' · SPEED SMOOTHED ('+String(t.spdSmooth.level).toUpperCase()+')':''))+'</text>'
-                +'<text x="'+(L+cw)+'" y="'+(H-3)+'" font-size="5.2" text-anchor="end" fill="#64748b" font-weight="700">'+mm(dur)+'</text></svg>';
+                +'<text x="'+L+'" y="'+(H-3)+'" font-size="7" fill="#64748b" font-weight="700">0:00</text>'
+                +'<text x="'+(L+cw/2)+'" y="'+(H-3)+'" font-size="7" text-anchor="middle" fill="#0e7490" font-weight="700">'+('Telemetry'+(t.altSmooth||t.spdSmooth?' (smoothed)':''))+'</text>'
+                +'<text x="'+(L+cw)+'" y="'+(H-3)+'" font-size="7" text-anchor="end" fill="#64748b" font-weight="700">'+mm(dur)+'</text></svg>';
             };
             const tlmStrip=(fl)=>{
               const t=fl.telemetry; if(!t) return '';
               const kg=parseFloat(((db.fleet||{})[fl.__rpa]||{}).weight)||0, ke=telemetryKe(t,kg);
-              const c=(l,v,w)=>'<div style="min-width:0;padding:1.5pt 4pt;border-right:1px solid '+S2+';border-bottom:1px solid '+S2+';overflow:hidden;"><div style="color:#94a3b8;font-weight:700;font-size:4.8pt;">'+l+'</div><b style="font-size:6pt;white-space:nowrap;'+(w?'color:#dc2626;':'')+'">'+v+'</b></div>';
-              return '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;font-size:5.5pt;border-top:1px solid '+S2+';background:#ecfeff;">'
+              const c=(l,v,w)=>'<div style="min-width:0;padding:1.5pt 4pt;border-right:1px solid '+S2+';border-bottom:1px solid '+S2+';overflow:hidden;"><div style="color:#94a3b8;font-weight:700;font-size:8pt;">'+l+'</div><b style="font-size:8pt;white-space:nowrap;'+(w?'color:#dc2626;':'')+'">'+v+'</b></div>';
+              const smTxt=[t.altSmooth?'Height smoothed ('+String(t.altSmooth.level).toLowerCase()+(t.rawStats?', raw max '+Math.round((t.rawStats.maxAltM||0)*3.28084)+' ft':'')+')':'',t.spdSmooth?'speed smoothed ('+String(t.spdSmooth.level).toLowerCase()+')':''].filter(Boolean).join(' · ');
+              return (smTxt?'<div style="padding:1pt 5pt;font-size:8pt;color:#0e7490;">'+esc(smTxt)+'</div>':'')+'<div style="display:grid;grid-template-columns:1fr 1fr 1fr;font-size:8pt;border-top:1px solid '+S2+';background:#ecfeff;">'
 
-                +c('MAX SPD',(t.maxSpeedKmh!=null?t.maxSpeedKmh+' km/h':'—'))
-                +c('MAX DIST',(t.maxDistM!=null?t.maxDistM+' m':'—'))
-                +c('BATT',(t.vStart!=null?t.vStart+'→'+t.vEnd+' V':'—'))
-                +c('USED',(t.mahUsed!=null?t.mahUsed+' mAh':'—'))
-                +c('LINK',(t.minRq!=null?'RQ '+t.minRq+'%':'—'),t.minRq!=null&&t.minRq<50)
-                +c('PEAK KE (EST.)',ke!=null?ke.toFixed(0)+' J':'—',ke!=null&&fl.oonp===true&&ke>34)
+                +c('Max speed',(t.maxSpeedKmh!=null?t.maxSpeedKmh+' km/h':'—'))
+                +c('Max dist',(t.maxDistM!=null?t.maxDistM+' m':'—'))
+                +c('Battery',(t.vStart!=null?t.vStart+'→'+t.vEnd+' V':'—'))
+                +c('Used',(t.mahUsed!=null?t.mahUsed+' mAh':'—'))
+                +c('Link',(t.minRq!=null?'RQ '+t.minRq+'%':'—'),t.minRq!=null&&t.minRq<50)
+                +c('Peak KE (est.)',ke!=null?ke.toFixed(0)+' J':'—',ke!=null&&fl.oonp===true&&ke>34)
                 +'</div>'
-                +((t.events||[]).length?'<div style="padding:1pt 5pt;font-size:5.3pt;color:#dc2626;font-weight:700;">'+t.events.map(e=>esc(fmtMmSs(e.t)+' '+e.text)).join(' · ')+'</div>':'')
-                +(()=>{const an=tlmAnomalies(t);return an.length?'<div data-pdf-anom="1" style="padding:1pt 5pt;font-size:5.3pt;color:#7c2d12;">'+'<b>Telemetry flags:</b> '+an.map(e=>esc(fmtMmSs(e.t)+' '+(ANOM_LABEL[e.kind]||e.kind)+': '+e.text)).join(' · ')+'</div>':'';})()
-                +(()=>{const iss=flightLimitIssues(t,{...flightLimitCtx(fl.__rpa),kg,oonp:fl.oonp});return iss.length?'<div style="padding:1.5pt 5pt;font-size:5.6pt;font-weight:700;background:#fef2f2;">'+iss.map(x=>'<span style="color:'+(x.sev==='red'?'#b91c1c':'#b45309')+';">&#9888; '+esc(x.text)+'</span>').join('<br/>')+'</div>':'';})();
+                +((t.events||[]).length?'<div style="padding:1pt 5pt;font-size:8pt;color:#dc2626;font-weight:700;">'+t.events.map(e=>esc(fmtMmSs(e.t)+' '+e.text)).join(' · ')+'</div>':'')
+                +(()=>{const an=tlmAnomalies(t);return an.length?'<div data-pdf-anom="1" style="padding:1pt 5pt;font-size:8pt;color:#7c2d12;">'+'<b>Telemetry flags:</b> '+an.map(e=>esc(fmtMmSs(e.t)+' '+(ANOM_LABEL[e.kind]||e.kind)+': '+e.text)).join(' · ')+'</div>':'';})()
+                +(()=>{const iss=flightLimitIssues(t,{...flightLimitCtx(fl.__rpa),kg,oonp:fl.oonp});return iss.length?'<div style="padding:1.5pt 5pt;font-size:8pt;font-weight:700;background:#fef2f2;">'+iss.map(x=>'<span style="color:'+(x.sev==='red'?'#b91c1c':'#b45309')+';">&#9888; '+esc(x.text)+'</span>').join('<br/>')+'</div>':'';})();
             };
             const profileSvg=(fl,peak)=>{
               if(fl.telemetry&&(fl.telemetry.trace||[]).length>1) return tlmSvg(fl);
@@ -6046,12 +6076,12 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
                 pts.push([last?x+w-ramp:x+w,y(a)]);
                 if(i%2===1) bands+='<rect x="'+x.toFixed(1)+'" y="'+T+'" width="'+w.toFixed(1)+'" height="'+ch+'" fill="#f1f5f9"/>';
                 const short={'take-off':'T/O','takeoff':'T/O','landing':'LAND','movement to ops area':'TRANSIT','movement to landing area':'TRANSIT','flight operation':'OPS'}[(sg.name||'').toLowerCase()]||(sg.name||'').slice(0,8).toUpperCase();
-                labels+='<text x="'+(x+w/2).toFixed(1)+'" y="'+(H-3)+'" font-size="5.2" text-anchor="middle" fill="#64748b" font-weight="700">'+esc(short)+'</text>';
+                labels+='<text x="'+(x+w/2).toFixed(1)+'" y="'+(H-3)+'" font-size="7" text-anchor="middle" fill="#64748b" font-weight="700">'+esc(short)+'</text>';
                 x+=w;
               });
               pts.push([L+cw,y(0)]);
               const line=pts.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ');
-              const lim400=top>=400?'<line x1="'+L+'" x2="'+(L+cw)+'" y1="'+y(400)+'" y2="'+y(400)+'" stroke="#dc2626" stroke-width="0.6" stroke-dasharray="2,1.5"/><text x="'+(L+cw-1)+'" y="'+(y(400)-1.5)+'" font-size="4.8" text-anchor="end" fill="#dc2626">400 ft</text>':'';
+              const lim400=top>=400?'<line x1="'+L+'" x2="'+(L+cw)+'" y1="'+y(400)+'" y2="'+y(400)+'" stroke="#dc2626" stroke-width="0.6" stroke-dasharray="2,1.5"/><text x="'+(L+cw-1)+'" y="'+(y(400)-1.5)+'" font-size="7" text-anchor="end" fill="#dc2626">400 ft</text>':'';
               const peakCol=peak>400?'#dc2626':'#1d76d2';
               return '<svg viewBox="0 0 '+W+' '+H+'" width="100%" style="display:block;">'
                 +'<defs><linearGradient id="ag'+fl.__i+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="'+peakCol+'" stop-opacity="0.45"/><stop offset="1" stop-color="'+peakCol+'" stop-opacity="0.05"/></linearGradient></defs>'
@@ -6059,9 +6089,9 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
                 +'<line x1="'+L+'" x2="'+(L+cw)+'" y1="'+y(0)+'" y2="'+y(0)+'" stroke="#94a3b8" stroke-width="0.6"/>'
                 +'<line x1="'+L+'" x2="'+(L+cw)+'" y1="'+y(top/2)+'" y2="'+y(top/2)+'" stroke="#e2e8f0" stroke-width="0.5"/>'
                 +'<line x1="'+L+'" x2="'+(L+cw)+'" y1="'+y(top)+'" y2="'+y(top)+'" stroke="#e2e8f0" stroke-width="0.5"/>'
-                +'<text x="'+(L-2)+'" y="'+(y(top)+2)+'" font-size="5" text-anchor="end" fill="#64748b">'+top+'</text>'
-                +'<text x="'+(L-2)+'" y="'+(y(top/2)+2)+'" font-size="5" text-anchor="end" fill="#64748b">'+(top/2)+'</text>'
-                +'<text x="'+(L-2)+'" y="'+(y(0)+2)+'" font-size="5" text-anchor="end" fill="#64748b">0 ft</text>'
+                +'<text x="'+(L-2)+'" y="'+(y(top)+2)+'" font-size="7" text-anchor="end" fill="#64748b">'+top+'</text>'
+                +'<text x="'+(L-2)+'" y="'+(y(top/2)+2)+'" font-size="7" text-anchor="end" fill="#64748b">'+(top/2)+'</text>'
+                +'<text x="'+(L-2)+'" y="'+(y(0)+2)+'" font-size="7" text-anchor="end" fill="#64748b">0 ft</text>'
                 +lim400
                 +'<polygon points="'+line+'" fill="url(#ag'+fl.__i+')"/>'
                 +'<polyline points="'+line+'" fill="none" stroke="'+peakCol+'" stroke-width="1.2" stroke-linejoin="round"/>'
@@ -6079,9 +6109,9 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
               const cyc={};flts.forEach(f=>(f.batteries||'').split(',').map(x=>x.trim()).filter(Boolean).forEach(b=>{cyc[b]=(cyc[b]||0)+1;}));
               const bk=Object.keys(cyc).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
               const maxC=Math.max(1,...bk.map(b=>cyc[b]));
-              const tile=(l,v,sub)=>'<div style="flex:1;min-width:0;padding:6pt 8pt;border-right:1px solid #1e293b;"><div style="font-size:6pt;letter-spacing:.08em;text-transform:uppercase;color:#94a3b8;font-weight:700;">'+l+'</div><div style="font-size:13pt;font-weight:800;color:white;line-height:1.2;">'+v+'</div>'+(sub?'<div style="font-size:6.5pt;color:#64748b;">'+sub+'</div>':'')+'</div>';
+              const tile=(l,v,sub)=>'<div style="flex:1;min-width:0;padding:6pt 8pt;border-right:1px solid #1e293b;"><div style="font-size:8pt;color:#94a3b8;font-weight:700;">'+l+'</div><div style="font-size:13pt;font-weight:800;color:white;line-height:1.2;">'+v+'</div>'+(sub?'<div style="font-size:8pt;color:#64748b;">'+sub+'</div>':'')+'</div>';
               let h='<div style="break-inside:avoid;margin-bottom:8pt;border-radius:5pt;overflow:hidden;border:1px solid #0f172a;">'
-                +'<div style="background:#0f172a;color:white;padding:6pt 9pt;display:flex;justify-content:space-between;align-items:center;"><span style="font-size:10pt;font-weight:800;">'+esc(rpa)+' — Flight Records</span><span style="font-size:7pt;color:#94a3b8;">'+esc(val(ov.identifier))+' · '+esc(fmtD(ov.operationDate))+'</span></div>'
+                +'<div style="background:#0f172a;color:white;padding:6pt 9pt;display:flex;justify-content:space-between;align-items:center;"><span style="font-size:10pt;font-weight:800;">'+esc(rpa)+' — Flight Records</span><span style="font-size:8pt;color:#94a3b8;">'+esc(val(ov.identifier))+' · '+esc(fmtD(ov.operationDate))+'</span></div>'
                 +'<div style="background:#111c30;display:flex;">'
                 +tile('Flights',flts.length,'')
                 +tile('Total flight time',fmtHM(tot),tot+' min')
@@ -6090,51 +6120,51 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
                 +tile('Batteries',bk.length,flts.length?Math.round(flts.reduce((s,f)=>s+(f.batteries||'').split(',').filter(x=>x.trim()).length,0))+' cycles':'')
                 +'</div>';
               if(bk.length){
-                h+='<div style="background:white;padding:6pt 9pt;"><div style="font-size:6.5pt;font-weight:800;color:'+S6+';text-transform:uppercase;letter-spacing:.06em;margin-bottom:3pt;">Battery cycles this job</div>'
+                h+='<div style="background:white;padding:6pt 9pt;"><div style="font-size:8pt;font-weight:800;color:'+S6+';margin-bottom:3pt;">Battery cycles this job</div>'
                   +'<div style="display:grid;grid-template-columns:1fr 1fr 1fr;column-gap:10pt;row-gap:2pt;">'
-                  +bk.map(b=>'<div style="display:flex;align-items:center;gap:4pt;font-size:6.5pt;"><span style="font-family:monospace;width:68pt;flex-shrink:0;white-space:nowrap;">'+esc(b)+'</span><span style="flex:1;height:5pt;background:#e2e8f0;border-radius:2pt;overflow:hidden;"><span style="display:block;height:100%;width:'+(cyc[b]/maxC*100).toFixed(0)+'%;background:#1d76d2;"></span></span><b style="width:12pt;text-align:right;">'+cyc[b]+'</b></div>').join('')
+                  +bk.map(b=>'<div style="display:flex;align-items:center;gap:4pt;font-size:8pt;"><span style="font-family:monospace;width:68pt;flex-shrink:0;white-space:nowrap;">'+esc(b)+'</span><span style="flex:1;height:5pt;background:#e2e8f0;border-radius:2pt;overflow:hidden;"><span style="display:block;height:100%;width:'+(cyc[b]/maxC*100).toFixed(0)+'%;background:#1d76d2;"></span></span><b style="width:12pt;text-align:right;">'+cyc[b]+'</b></div>').join('')
                   +'</div></div>';
               }
               h+='</div>';
               const fStyle=log.pdfFlightStyle||'auto', asTable=fStyle==='table'||(fStyle==='auto'&&flts.length>24);
               if(asTable){
-                const th=(t,al)=>'<th style="padding:3pt 4pt;text-align:'+(al||'left')+';font-size:6pt;text-transform:uppercase;letter-spacing:.04em;color:#475569;border-bottom:1.5px solid #0f172a;">'+t+'</th>';
-                const td=(t,al,st)=>'<td style="padding:2.5pt 4pt;border-bottom:1px solid '+S2+';font-size:7pt;text-align:'+(al||'left')+';vertical-align:top;'+(st||'')+'">'+t+'</td>';
+                const th=(t,al)=>'<th style="padding:3pt 4pt;text-align:'+(al||'left')+';font-size:8pt;color:#475569;border-bottom:1.5px solid #0f172a;">'+t+'</th>';
+                const td=(t,al,st)=>'<td style="padding:2.5pt 4pt;border-bottom:1px solid '+S2+';font-size:8pt;text-align:'+(al||'left')+';vertical-align:top;'+(st||'')+'">'+t+'</td>';
                 h+='<table style="width:100%;border-collapse:collapse;margin-top:4pt;"><thead><tr>'+th('#')+th('Flight')+th('Type')+th('Duration','right')+th('Max alt','right')+th('Max speed','right')+th('Battery')+th('Notes / checks')+'</tr></thead><tbody>'
                   +flts.map((fl,i)=>{
                     const pk=peakOf(fl), t=fl.telemetry, kg=parseFloat(((db.fleet||{})[rpa]||{}).weight)||0;
                     const iss=t?flightLimitIssues(t,{...flightLimitCtx(rpa),kg,oonp:fl.oonp}):[];
-                    const notes=[...iss.map(x=>'<span style="color:'+(x.sev==='red'?'#b91c1c':'#b45309')+';font-weight:700;">&#9888; '+esc(x.text)+'</span>'),...(t?tlmAnomalies(t).map(e=>'<span data-pdf-anom="1" style="color:'+(e.sev==='warn'?'#c2410c':'#7e22ce')+';">&#9873; '+esc(fmtMmSs(e.t)+' '+(ANOM_LABEL[e.kind]||e.kind))+'</span>'):[]),String(fl.notes||'').trim()?esc(String(fl.notes).trim()):'',fl.amendNote?'<span style="color:#b45309;">AMENDED — '+esc(fl.amendNote)+'</span>':''].filter(Boolean).join('<br>');
-                    return '<tr style="break-inside:avoid;">'+td(i+1,'left','color:#94a3b8;')+td(esc(fl.label||'')+(t?' <span style="background:#0e7490;color:white;padding:0 2pt;border-radius:2pt;font-size:5pt;">AUTO</span>':''))
+                    const notes=[...iss.map(x=>'<span style="color:'+(x.sev==='red'?'#b91c1c':'#b45309')+';font-weight:700;">&#9888; '+esc(x.text)+'</span>'),...(t?tlmAnomalies(t).map(e=>'<span data-pdf-anom="1" style="color:'+(e.sev==='warn'?'#c2410c':'#7e22ce')+';">&#9873; '+esc(fmtMmSs(e.t)+' '+(ANOM_LABEL[e.kind]||e.kind))+'</span>'):[]),String(fl.notes||'').trim()?esc(String(fl.notes).trim()):'',fl.amendNote?'<span style="color:#b45309;">Amended — '+esc(fl.amendNote)+'</span>':''].filter(Boolean).join('<br>');
+                    return '<tr style="break-inside:avoid;">'+td(i+1,'left','color:#94a3b8;')+td(esc(fl.label||'')+(t?' <span style="background:#0e7490;color:white;padding:0 2pt;border-radius:2pt;font-size:8pt;">AUTO</span>':''))
                       +td(fl.oonp===true?'<b style="color:#b45309;">OONP</b>':fl.oonp===false?'Non-OONP':'<span style="color:#94a3b8;">—</span>')
-                      +td(parseInt(fl.duration)>0?fl.duration+' min':'—','right')+td(pk?pk+' ft'+(t&&t.altSmooth?'<span style="color:#0e7490;font-size:5.5pt;"> sm</span>':''):'—','right',pk>400?'color:#dc2626;font-weight:700;':'')
-                      +td(t&&t.maxSpeedKmh!=null?t.maxSpeedKmh+' km/h'+(t.spdSmooth?'<span style="color:#0e7490;font-size:5.5pt;"> sm</span>':''):'—','right')+td('<span style="font-family:monospace;">'+(esc(fl.batteries||'')||'—')+'</span>')+td(notes||'')+'</tr>';
+                      +td(parseInt(fl.duration)>0?fl.duration+' min':'—','right')+td(pk?pk+' ft'+(t&&t.altSmooth?'<span style="color:#0e7490;font-size:8pt;"> sm</span>':''):'—','right',pk>400?'color:#dc2626;font-weight:700;':'')
+                      +td(t&&t.maxSpeedKmh!=null?t.maxSpeedKmh+' km/h'+(t.spdSmooth?'<span style="color:#0e7490;font-size:8pt;"> sm</span>':''):'—','right')+td('<span style="font-family:monospace;">'+(esc(fl.batteries||'')||'—')+'</span>')+td(notes||'')+'</tr>';
                   }).join('')+'</tbody></table>';
-                h+='<div style="font-size:6pt;color:#94a3b8;margin-top:3pt;">Compact flight table ('+flts.length+' flights). Max alt is the highest logged segment; telemetry heights are measured from ground level at take-off.'+(flts.some(f=>f.telemetry&&(f.telemetry.altSmooth||f.telemetry.spdSmooth))?' &ldquo;sm&rdquo; = telemetry smoothed to remove barometer or GPS spikes (raw values kept in the planner).':'')+'</div>';
+                h+='<div style="font-size:8pt;color:#94a3b8;margin-top:3pt;">Compact flight table ('+flts.length+' flights). Max alt is the highest logged segment; telemetry heights are measured from ground level at take-off.'+(flts.some(f=>f.telemetry&&(f.telemetry.altSmooth||f.telemetry.spdSmooth))?' &ldquo;sm&rdquo; = telemetry smoothed to remove barometer or GPS spikes (raw values kept in the planner).':'')+'</div>';
                 return '<div style="margin-bottom:12pt;">'+h+'</div>';
               }
-              h+='<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:5pt;">';
+              h+='<div style="display:grid;grid-template-columns:1fr 1fr;gap:6pt;">';
               flts.forEach((fl,i)=>{
                 const pk=peakOf(fl); fl=Object.assign({},fl,{__i:'f'+(++flUid),__rpa:rpa});
-                const typ=fl.oonp===true?'<span style="background:#f59e0b;color:white;">OONP</span>':fl.oonp===false?'<span style="background:#475569;color:white;">NON-OONP</span>':'<span style="background:#e2e8f0;color:#64748b;">TYPE —</span>';
+                const typ=fl.oonp===true?'<span style="background:#f59e0b;color:white;">OONP</span>':fl.oonp===false?'<span style="background:#475569;color:white;">Non-OONP</span>':'<span style="background:#e2e8f0;color:#64748b;">Type —</span>';
                 const segTxt=(fl.segments||[]).filter(sg=>sg.maxFt).map(sg=>esc(sg.name)+' '+(sg.useRange&&sg.minFt?sg.minFt+'–':'')+sg.maxFt+' ft').join(' · ');
                 h+='<div style="break-inside:avoid;page-break-inside:avoid;border:1px solid '+S2+';border-radius:4pt;overflow:hidden;background:white;">'
-                  +'<div style="background:#0f172a;color:white;padding:3pt 6pt;display:flex;justify-content:space-between;align-items:center;font-size:7pt;">'
-                  +'<b>#'+(i+1)+(fl.label?' · '+esc(fl.label):'')+(fl.telemetry?' <span style="background:#0e7490;color:white;padding:0 2pt;border-radius:2pt;font-size:5pt;">AUTO</span>':'')+'</b>'
-                  +'<span style="font-size:5.5pt;font-weight:800;letter-spacing:.04em;">'+typ.replace('<span style="','<span style="padding:1pt 3pt;border-radius:2pt;')+'</span></div>'
-                  +'<div style="display:flex;font-size:6pt;border-bottom:1px solid '+S2+';">'
-                  +'<div style="flex:1;padding:2pt 5pt;border-right:1px solid '+S2+';"><div style="color:#94a3b8;font-weight:700;">DURATION</div><b style="font-size:8pt;">'+(parseInt(fl.duration)>0?fl.duration+' min':'—')+'</b></div>'
-                  +'<div style="flex:1;padding:2pt 5pt;border-right:1px solid '+S2+';"><div style="color:#94a3b8;font-weight:700;">MAX ALT</div><b style="font-size:8pt;color:'+(pk>400?'#dc2626':'#0f172a')+';">'+(pk?pk+' ft':'—')+'</b>'+(pk?' <span style="color:#64748b;">'+(pk*FT2M).toFixed(0)+' m</span>':'')+'</div>'
-                  +'<div style="flex:1.6;padding:2pt 5pt;min-width:0;"><div style="color:#94a3b8;font-weight:700;">BATTERY</div><b style="font-size:6.5pt;font-family:monospace;">'+(esc(fl.batteries||'')||'—')+'</b></div>'
+                  +'<div style="background:#0f172a;color:white;padding:3pt 6pt;display:flex;justify-content:space-between;align-items:center;font-size:8pt;">'
+                  +'<b>#'+(i+1)+(fl.label?' · '+esc(fl.label):'')+(fl.telemetry?' <span style="background:#0e7490;color:white;padding:0 2pt;border-radius:2pt;font-size:8pt;">AUTO</span>':'')+'</b>'
+                  +'<span style="font-size:8pt;font-weight:800;">'+typ.replace('<span style="','<span style="padding:1pt 3pt;border-radius:2pt;')+'</span></div>'
+                  +'<div style="display:flex;font-size:8pt;border-bottom:1px solid '+S2+';">'
+                  +'<div style="flex:1;padding:2pt 5pt;border-right:1px solid '+S2+';"><div style="color:#94a3b8;font-weight:700;">Duration</div><b style="font-size:8pt;">'+(parseInt(fl.duration)>0?fl.duration+' min':'—')+'</b></div>'
+                  +'<div style="flex:1;padding:2pt 5pt;border-right:1px solid '+S2+';"><div style="color:#94a3b8;font-weight:700;">Max alt</div><b style="font-size:8pt;color:'+(pk>400?'#dc2626':'#0f172a')+';">'+(pk?pk+' ft':'—')+'</b>'+(pk?' <span style="color:#64748b;">'+(pk*FT2M).toFixed(0)+' m</span>':'')+'</div>'
+                  +'<div style="flex:1.6;padding:2pt 5pt;min-width:0;"><div style="color:#94a3b8;font-weight:700;">Battery</div><b style="font-size:8pt;font-family:monospace;">'+(esc(fl.batteries||'')||'—')+'</b></div>'
                   +'</div>'
                   +'<div style="padding:2pt 3pt 0;">'+profileSvg(fl,pk)+'</div>'
                   +tlmStrip(fl)
-                  +(String(fl.notes||'').trim()?'<div style="padding:2pt 5pt;font-size:5.6pt;color:#1e293b;background:#f8fafc;border-top:1px solid '+S2+';white-space:pre-wrap;"><b style="color:#475569;">NOTES — </b>'+esc(String(fl.notes).trim())+'</div>':'')
-                  +(fl.amendNote?'<div style="padding:1pt 5pt;font-size:5.3pt;color:#b45309;font-weight:700;">AMENDED — '+esc(fl.amendNote)+'</div>':'')
-                  +(segTxt?'<div style="padding:1pt 5pt 3pt;font-size:5.3pt;color:#475569;line-height:1.3;">'+segTxt+'</div>':'')
+                  +(String(fl.notes||'').trim()?'<div style="padding:2pt 5pt;font-size:8pt;color:#1e293b;background:#f8fafc;border-top:1px solid '+S2+';white-space:pre-wrap;"><b style="color:#475569;">Notes — </b>'+esc(String(fl.notes).trim())+'</div>':'')
+                  +(fl.amendNote?'<div style="padding:1pt 5pt;font-size:8pt;color:#b45309;font-weight:700;">Amended — '+esc(fl.amendNote)+'</div>':'')
+                  +(segTxt?'<div style="padding:1pt 5pt 3pt;font-size:8pt;color:#475569;line-height:1.3;">'+segTxt+'</div>':'')
                   +'</div>';
               });
-              h+='</div><div style="font-size:6pt;color:#94a3b8;margin-top:3pt;">'+(flts.some(f=>f.telemetry)?'Flights marked AUTO are drawn from the aircraft\'s radio telemetry (EdgeTX log): height is measured from ground level at take-off (smoothed; GPS-based heights are typically ±5 m), speed is GPS ground speed, and peak KE is a no-drag estimate from the fleet weight. ':'')+'Other altitude profiles are drawn from the logged maximum height of each flight segment (MOS 10.05 segment log), not from aircraft telemetry; time axis is proportional.</div>';
+              h+='</div><div style="font-size:8pt;color:#94a3b8;margin-top:3pt;">'+(flts.some(f=>f.telemetry)?'Flights marked AUTO are drawn from the aircraft\'s radio telemetry (EdgeTX log): height is measured from ground level at take-off (smoothed; GPS-based heights are typically ±5 m), speed is GPS ground speed, and peak KE is a no-drag estimate from the fleet weight. ':'')+'Other altitude profiles are drawn from the logged maximum height of each flight segment (MOS 10.05 segment log), not from aircraft telemetry; time axis is proportional.</div>';
               return '<div style="margin-bottom:12pt;">'+h+'</div>';}).join('');
 
             // Attachments — built at end of PDF as appendix
@@ -6152,7 +6182,7 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
                     + '<img src="'+a.data+'" style="width:100%;max-height:160pt;object-fit:contain;display:block;background:#f8fafc;"/>'
                     + '<div style="padding:4pt 6pt;background:#f8fafc;border-top:1px solid '+S2+';">'
                     + '<div style="font-size:8pt;font-weight:700;color:'+NV+';">'+esc(a.caption || a.name)+'</div>'
-                    + (a.caption && a.caption !== a.name ? '<div style="font-size:7pt;color:'+S6+';">'+esc(a.name)+'</div>' : '')
+                    + (a.caption && a.caption !== a.name ? '<div style="font-size:8pt;color:'+S6+';">'+esc(a.name)+'</div>' : '')
                     + '</div></div>'
                   ).join('')
                   + '</div>'
@@ -6160,24 +6190,24 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
               // PDFs: listed with icon, name, size
               + (pdfAtts.length > 0
                 ? '<div style="margin-bottom:12pt;">'
-                  + '<div style="font-size:8pt;font-weight:700;color:'+NV+';margin-bottom:4pt;text-transform:uppercase;letter-spacing:0.5pt;">PDF Documents</div>'
+                  + '<div style="font-size:8pt;font-weight:700;color:'+NV+';margin-bottom:4pt;">PDF documents</div>'
                   + pdfAtts.map(a =>
                     '<div style="display:flex;align-items:center;gap:8pt;padding:6pt 8pt;border:1px solid '+S2+';border-radius:4pt;margin-bottom:4pt;background:#fff;">'
                     + '<div style="width:22pt;height:26pt;background:#dc2626;border-radius:2pt;display:flex;align-items:center;justify-content:center;flex-shrink:0;">'
-                    + '<div style="font-size:7pt;font-weight:800;color:white;letter-spacing:-0.5pt;">PDF</div></div>'
+                    + '<div style="font-size:8pt;font-weight:800;color:white;letter-spacing:-0.5pt;">PDF</div></div>'
                     + '<div style="flex:1;">'
                     + '<div style="font-size:9pt;font-weight:700;color:'+NV+';">'+esc(a.caption || a.name)+'</div>'
-                    + (a.caption && a.caption !== a.name ? '<div style="font-size:7pt;color:'+S6+';">'+esc(a.name)+'</div>' : '')
+                    + (a.caption && a.caption !== a.name ? '<div style="font-size:8pt;color:'+S6+';">'+esc(a.name)+'</div>' : '')
                     + '</div>'
-                    + '<div style="font-size:7pt;color:'+S6+';flex-shrink:0;">'+fmtSize(a.size)+'</div>'
+                    + '<div style="font-size:8pt;color:'+S6+';flex-shrink:0;">'+fmtSize(a.size)+'</div>'
                     + '</div>'
                   ).join('')
-                  + '<div style="font-size:7pt;color:'+S6+';font-style:italic;margin-top:3pt;">PDF documents listed above were attached at time of export and should be appended to this document when distributing.</div>'
+                  + '<div style="font-size:8pt;color:'+S6+';font-style:italic;margin-top:3pt;">PDF documents listed above were attached at time of export and should be appended to this document when distributing.</div>'
                   + '</div>'
                 : '')
               // Other file types
               + (otherAtts.length > 0
-                ? '<div style="font-size:8pt;font-weight:700;color:'+NV+';margin-bottom:4pt;">Other Attachments</div>'
+                ? '<div style="font-size:8pt;font-weight:700;color:'+NV+';margin-bottom:4pt;">Other attachments</div>'
                   + otherAtts.map(a =>
                     '<div style="padding:4pt 8pt;border:1px solid '+S2+';border-radius:4pt;margin-bottom:3pt;font-size:8pt;">'+esc(a.caption||a.name)+' <span style="color:'+S6+';">('+fmtSize(a.size)+')</span></div>'
                   ).join('')
@@ -6185,31 +6215,31 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
             );
 
             // Sig block
-            const sigBlk=(title,name,arn,date,signed,remote,by,sg)=>'<div style="border:1px solid '+S2+';border-radius:4pt;padding:8pt;flex:1;">'
-              +(signed&&by&&by.email?'<div data-signed-by="1" style="font-size:6.5pt;color:#047857;margin-bottom:3pt;">&#10003; Signed in the planner by '+esc(by.name||by.email)+' ('+esc(by.email)+(by.role==='crp'?', CRP account':'')+') '+esc(new Date(by.at).toLocaleString('en-AU',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}))+'</div>':'')
+            const sigBlk=(title,name,arn,date,signed,remote,by,sg)=>'<div style="border:1px solid '+S2+';border-radius:4pt;padding:8pt;flex:1;break-inside:avoid;page-break-inside:avoid;">'
+              +(signed&&by&&by.email?'<div data-signed-by="1" style="font-size:8pt;color:#047857;margin-bottom:3pt;">&#10003; Signed in the planner by '+esc(by.name||by.email)+' ('+esc(by.email)+(by.role==='crp'?', CRP account':'')+') '+esc(new Date(by.at).toLocaleString('en-AU',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}))+'</div>':'')
               +'<div style="font-size:8pt;font-weight:700;color:'+NV+';margin-bottom:5pt;">'+esc(title)+'</div>'
               +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:6pt;margin-bottom:6pt;">'
               +'<div>'+lbl('Name')+'<div style="font-size:9pt;font-weight:700;">'+esc(val(name))+'</div></div>'
               +'<div>'+lbl('ARN')+'<div style="font-size:9pt;font-weight:700;">'+esc(val(arn))+'</div></div>'
               +'<div>'+lbl('Date')+'<div style="font-size:9pt;">'+esc(fmtD(date))+'</div></div>'
-              +'<div>'+lbl('Signed')+'<div style="font-size:10pt;font-weight:700;color:'+(signed?'#16a34a':'#dc2626')+'">'+(signed?'✓ Digitally Signed':'Unsigned')+'</div></div>'
-              +'</div><div style="font-size:7pt;color:'+S6+';margin-bottom:3pt;">Signature:</div>'
+              +'<div>'+lbl('Signed')+'<div style="font-size:10pt;font-weight:700;color:'+(signed?'#16a34a':'#b45309')+'">'+(signed?'<span style="display:inline-flex;align-items:center;gap:3pt;">'+tickSvg().replace('display:block;','')+'Digitally signed</span>':'Unsigned')+'</div></div>'
+              +'</div><div style="font-size:8pt;color:'+S6+';margin-bottom:3pt;">Signature:</div>'
               +(remote&&signed?('<div style="min-height:24pt;border-bottom:1px solid '+S2+';">'+(remote.signatureImage?'<img src="'+remote.signatureImage+'" style="max-height:34pt;max-width:100%;">':'<span style="font-family:cursive;font-size:13pt;">'+esc(remote.typedSignature||name)+'</span>')+'</div>'
-                +'<div style="font-size:6pt;color:'+S6+';margin-top:2pt;">Signed remotely '+esc(new Date(remote.signedAt).toLocaleString('en-AU',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}))+(remote.timeZone?' ('+esc(remote.timeZone)+')':'')+' · plan version '+esc(fpShort(remote.fingerprint))+'</div>'
-                +(remote.comments?'<div style="font-size:6.5pt;color:'+S8+';margin-top:2pt;"><b>RPIC comments:</b> '+esc(remote.comments)+'</div>':''))
+                +'<div style="font-size:8pt;color:'+S6+';margin-top:2pt;">Signed remotely '+esc(new Date(remote.signedAt).toLocaleString('en-AU',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}))+(remote.timeZone?' ('+esc(remote.timeZone)+')':'')+' · plan version '+esc(fpShort(remote.fingerprint))+'</div>'
+                +(remote.comments?'<div style="font-size:8pt;color:'+S8+';margin-top:2pt;"><b>RPIC comments:</b> '+esc(remote.comments)+'</div>':''))
               :(signed&&sg)?('<div data-pdf-sig="'+esc(sg.method||'click')+'" style="min-height:24pt;border-bottom:1px solid '+S2+';">'+(sg.method==='email'?'<span style="font-size:8pt;color:#047857;font-weight:700;">&#10003; Signed from the emailed link'+(sg.email?' ('+esc(sg.email)+')':'')+'</span>':sg.method==='drawn'&&sg.image?'<img src="'+sg.image+'" style="max-height:34pt;max-width:100%;">':sg.method==='typed'&&sg.typed?'<span style="font-family:\'Brush Script MT\',\'Segoe Script\',cursive;font-size:15pt;">'+esc(sg.typed)+'</span>':'<span style="font-size:8pt;color:#047857;font-weight:700;">&#10003; Digital signature (click to sign)</span>')+'</div>'
-                +'<div style="font-size:6pt;color:'+S6+';margin-top:2pt;">'+(sg.method==='email'?'Signed by email':sg.method==='drawn'?'Drawn':sg.method==='typed'?'Typed':'Clicked')+(sg.at?' '+esc(new Date(sg.at).toLocaleString('en-AU',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})):'')+(sg.declaration?' · RPIC declaration confirmed':'')+(sg.fingerprint?' · plan version '+esc(fpShort(sg.fingerprint)):'')+'</div>'
-                +(sg.comments?'<div style="font-size:6.5pt;color:'+S8+';margin-top:2pt;"><b>Comments:</b> '+esc(sg.comments)+'</div>':''))
+                +'<div style="font-size:8pt;color:'+S6+';margin-top:2pt;">'+(sg.method==='email'?'Signed by email':sg.method==='drawn'?'Drawn':sg.method==='typed'?'Typed':'Clicked')+(sg.at?' '+esc(new Date(sg.at).toLocaleString('en-AU',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})):'')+(sg.declaration?' · RPIC declaration confirmed':'')+(sg.fingerprint?' · plan version '+esc(fpShort(sg.fingerprint)):'')+'</div>'
+                +(sg.comments?'<div style="font-size:8pt;color:'+S8+';margin-top:2pt;"><b>Comments:</b> '+esc(sg.comments)+'</div>':''))
               :'<div style="height:24pt;border-bottom:1px solid '+S2+';"></div>')+'</div>';
 
             // Sites
             const sitesHtml='<div style="display:grid;grid-template-columns:1fr 1fr;gap:10pt;margin-bottom:10pt;">'
               +'<div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:4pt;padding:6pt 8pt;">'
-              +'<div style="font-size:7pt;font-weight:700;color:#1d4ed8;text-transform:uppercase;margin-bottom:4pt;">Launch / TOLZ Sites</div>'
-              +(ov.launchSites||[]).map(s=>'<div style="font-size:7.5pt;padding:2pt 0;border-bottom:1px solid #dbeafe;"><b>'+esc(s.label)+'</b> <span style="font-family:monospace;color:'+S6+';">'+esc(s.coords||'—')+'</span></div>').join('')+'</div>'
+              +'<div style="font-size:8pt;font-weight:700;color:#1d4ed8;margin-bottom:4pt;">Launch / TOLZ sites</div>'
+              +(ov.launchSites||[]).map(s=>'<div style="font-size:8pt;padding:2pt 0;border-bottom:1px solid #dbeafe;"><b>'+esc(s.label)+'</b> <span style="font-family:monospace;color:'+S6+';">'+esc(s.coords||'—')+'</span></div>').join('')+'</div>'
               +'<div style="background:#f5f3ff;border:1px solid #ddd6fe;border-radius:4pt;padding:6pt 8pt;">'
-              +'<div style="font-size:7pt;font-weight:700;color:#7c3aed;text-transform:uppercase;margin-bottom:4pt;">Recovery Sites</div>'
-              +(ov.recoverySites||[]).map(s=>'<div style="font-size:7.5pt;padding:2pt 0;border-bottom:1px solid #ede9fe;"><b>'+esc(s.label)+'</b> <span style="font-family:monospace;color:'+S6+';">'+esc(s.coords||'—')+'</span></div>').join('')+'</div></div>';
+              +'<div style="font-size:8pt;font-weight:700;color:#7c3aed;margin-bottom:4pt;">Recovery sites</div>'
+              +(ov.recoverySites||[]).map(s=>'<div style="font-size:8pt;padding:2pt 0;border-bottom:1px solid #ede9fe;"><b>'+esc(s.label)+'</b> <span style="font-family:monospace;color:'+S6+';">'+esc(s.coords||'—')+'</span></div>').join('')+'</div></div>';
 
             // ── Capture exact current map view from Leaflet instance ────────
             const lm = leafletMapRef.current;
@@ -6313,12 +6343,12 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
             { const lc = document.getElementById('wd-leaflet-css'); P.push(lc ? '<style>' + lc.textContent + '</style>' : '<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>'); }
             const cssq=(t)=>'"'+String(t||'').replace(/["\\\n\r]/g,' ')+'"';
             P.push('<style>@page{size:A4 portrait;margin:20mm 14mm 16mm 14mm;'
-              +'@bottom-left{content:'+cssq((ov.identifier||'')+' · '+(ov.operationName||'Flight Record')+' · '+(co.name||''))+';font:7pt Arial,sans-serif;color:#94a3b8;}'
-              +'@bottom-right{content:"Page " counter(page) " of " counter(pages);font:7pt Arial,sans-serif;color:#94a3b8;}}@media print{.pdfhdr{margin:0 0 14pt!important;border-radius:4pt;}}'
+              +'@bottom-left{content:'+cssq((ov.identifier||'')+' · '+(ov.operationName||'Flight Record')+' · '+(co.name||''))+';font:7.5pt Arial,sans-serif;color:#94a3b8;}'
+              +'@bottom-right{content:"Page " counter(page) " of " counter(pages);font:7.5pt Arial,sans-serif;color:#94a3b8;}}@media print{.pdfhdr{margin:0 0 14pt!important;border-radius:4pt;}}'
               +'*{box-sizing:border-box;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;}'
               +'body{font-family:Arial,Helvetica,sans-serif;font-size:9pt;color:'+S8+';margin:0;background:white;}'
-              +'table{border-collapse:collapse;width:100%;}td,th{vertical-align:top;}'
-              +'.hzt{background:transparent!important;border:none!important;box-shadow:none!important;color:#fff;font-weight:800;font-size:7pt;text-shadow:0 0 2px #000;}.hzt:before{display:none;}'
+              +'table{border-collapse:collapse;width:100%;}td,th{vertical-align:top;}tr{break-inside:avoid;page-break-inside:avoid;}thead{display:table-header-group;}'
+              +'.hzt{background:transparent!important;border:none!important;box-shadow:none!important;color:#fff;font-weight:800;font-size:8pt;text-shadow:0 0 2px #000;}.hzt:before{display:none;}'
               +'.leaflet-tooltip{background:transparent!important;border:none!important;box-shadow:none!important;padding:0!important;}'
               +'@media screen{body{max-width:210mm;margin:0 auto;padding:20mm 14mm;box-shadow:0 0 20px rgba(0,0,0,.1);}}'
                             +'</style>');
@@ -6331,19 +6361,22 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
             // Header
             P.push('<div class="pdfhdr" style="background:'+PU+';color:white;padding:10pt 14pt;margin:-20mm -14mm 14pt;display:flex;justify-content:space-between;align-items:flex-start;">');
             P.push('<div><div style="font-size:13pt;font-weight:800;">'+esc(val(co.name||'Dream Planner RPA'))+'</div>'
-              +'<div style="font-size:7pt;opacity:.7;margin-top:2pt;">RPAS Operations Planner · ReOC: '+esc(val(co.reocNumber))+' · ARN: '+esc(val(co.companyArn))+' · '+esc(val(co.email))+'</div></div>');
+              +'<div style="font-size:8pt;opacity:.7;margin-top:2pt;">RPAS Operations Planner · ReOC: '+esc(val(co.reocNumber))+' · ARN: '+esc(val(co.companyArn))+' · '+esc(val(co.email))+'</div></div>');
             P.push('<div style="text-align:right;"><div style="font-size:10pt;font-weight:700;">'+esc(val(ov.identifier))+'</div>'
-              +'<div style="font-size:7pt;opacity:.7;">'+esc(fmtD(ov.operationDate))+(ov.operationEndDate?' – '+esc(fmtD(ov.operationEndDate)):'')+'</div></div></div>');
+              +'<div style="font-size:8pt;opacity:.7;">'+esc(fmtD(ov.operationDate))+(ov.operationEndDate?' – '+esc(fmtD(ov.operationEndDate)):'')+'</div></div></div>');
 
-            // Title
-            P.push('<div style="border-bottom:3px solid '+PU+';padding-bottom:8pt;margin-bottom:12pt;">');
-            P.push('<div style="font-size:15pt;font-weight:800;color:'+NV+';">'+esc(val(ov.operationName||ov.identifier))+'</div>');
-            P.push('<div style="display:flex;gap:16pt;margin-top:6pt;flex-wrap:wrap;">');
-            [{l:'Client',v:ov.clientName},{l:'RPIC',v:ov.rpic},{l:'Start',v:fmtD(ov.operationDate)+' '+(ov.startTime||'')},
-             {l:'End',v:fmtD(ov.operationEndDate||ov.operationDate)+' '+(ov.endTime||'')},{l:'Assessor',v:ov.assessor},
-             {l:'Status',v:approval.flightAuthApproved?'✓ AUTHORISED':'⚠ PENDING',c:approval.flightAuthApproved?'#16a34a':'#dc2626'}]
-            .forEach(function(x){P.push('<span><div style="font-size:6.5pt;color:'+S6+';font-weight:700;text-transform:uppercase;">'+esc(x.l)+'</div><div style="font-size:8.5pt;font-weight:700;'+(x.c?'color:'+x.c+';':'')+'">'+esc(val(x.v))+'</div></span>');});
-            P.push('</div></div>');
+            // Title, status tag and the job at a glance (v8.16)
+            { const ok=!!approval.flightAuthApproved, OWg=opWindow(ov);
+              const tag=ok?'<span data-pdf-status="approved" style="display:inline-flex;align-items:center;gap:4pt;background:#dcfce7;color:#166534;border:1px solid #86efac;border-radius:10pt;padding:2pt 8pt;font-size:9pt;font-weight:700;white-space:nowrap;">'+tickSvg('#166534').replace(/10pt/g,'9pt')+'Authorised</span>'
+                :'<span data-pdf-status="pending" style="display:inline-flex;align-items:center;gap:4pt;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;border-radius:10pt;padding:2pt 8pt;font-size:9pt;font-weight:700;white-space:nowrap;">Awaiting RPIC sign-off</span>';
+              const dd=fmtD(ov.operationDate)+(ov.operationEndDate&&ov.operationEndDate!==ov.operationDate?' – '+fmtD(ov.operationEndDate):'');
+              const win=[ov.startTime,ov.endTime].filter(Boolean).join(' – ')+(OWg.dur?(ov.startTime||ov.endTime?' ('+OWg.dur+')':OWg.dur):'');
+              P.push('<div style="border-bottom:3px solid '+PU+';padding-bottom:8pt;margin-bottom:12pt;">');
+              P.push('<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10pt;"><div style="font-size:15pt;font-weight:800;color:'+NV+';">'+esc(val(ov.operationName||ov.identifier))+'</div><div style="padding-top:3pt;">'+tag+'</div></div>');
+              P.push('<div data-pdf-glance="1" style="display:grid;grid-template-columns:repeat(5,1fr);gap:0;margin-top:8pt;border:1px solid '+S2+';border-radius:4pt;overflow:hidden;">');
+              [['Client',ov.clientName],['Date',dd],['Window',win],['RPIC',ov.rpic],['Assessor',ov.assessor]].forEach(function(x,i){
+                P.push('<div style="padding:4pt 7pt;background:'+S5+';'+(i?'border-left:1px solid '+S2+';':'')+'min-width:0;"><div style="font-size:8pt;color:'+S6+';font-weight:700;">'+esc(x[0])+'</div><div style="font-size:9pt;font-weight:700;color:'+S8+';">'+esc(val(x[1]))+'</div></div>');});
+              P.push('</div></div>'); }
 
             // S1
             P.push('<!--S:overview-->');
@@ -6367,7 +6400,7 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
             // Map — always rendered using exact Leaflet view
             {
               // Map gets its own full page (portrait works in every browser's print)
-              P.push('<div style="break-before:page;page-break-before:always;break-after:page;page-break-after:always;">');
+              P.push('<div style="break-before:page;page-break-before:always;">');
               P.push(sub('Operations Area Map — Satellite'));
               // Full portrait content width; tall enough to fill the page under the heading + legend
               const opmapW = 182; // mm
@@ -6375,7 +6408,7 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
               P.push('<div id="opmap" style="width:'+opmapW+'mm;height:'+opmapH+'mm;border:1px solid '+S2+';border-radius:4pt;overflow:hidden;margin-bottom:4pt;"></div>');
               const hasLegend = pdfLaunches.length || pdfRecoveries.length || pdfSignage.length || pdfPolygon.length > 2;
               if(hasLegend){
-                P.push('<div style="display:flex;gap:12pt;margin-bottom:10pt;font-size:7pt;">');
+                P.push('<div style="display:flex;gap:12pt;margin-bottom:10pt;font-size:8pt;">');
                 if(pdfPolygon.length>2) P.push('<div style="display:flex;align-items:center;gap:4pt;"><div style="width:10pt;height:10pt;background:rgba(59,130,246,0.3);border:1.5px solid #1d4ed8;border-radius:2pt;flex-shrink:0;"></div>Operations Area</div>');
                 if(pdfLaunches.length) P.push('<div style="display:flex;align-items:center;gap:4pt;"><div style="width:10pt;height:10pt;background:#2563eb;border-radius:50%;border:1.5px solid white;box-shadow:0 0 3px rgba(0,0,0,.4);flex-shrink:0;"></div>Launch / TOLZ</div>');
                 if(pdfRecoveries.length) P.push('<div style="display:flex;align-items:center;gap:4pt;"><div style="width:10pt;height:10pt;background:#7c3aed;border-radius:50%;border:1.5px solid white;box-shadow:0 0 3px rgba(0,0,0,.4);flex-shrink:0;"></div>Recovery</div>');
@@ -6395,14 +6428,14 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
               P.push(sub('Advanced Operations Map' + (mo.mode === 'plan' ? ' — Floor Plan' : '') + (mo.overlay ? ' · overlay: ' + esc(mo.overlay.name || '') : '')));
               P.push('<div id="opsadv" style="width:182mm;height:200mm;border:1px solid '+S2+';border-radius:4pt;overflow:hidden;margin-bottom:4pt;background:#f8fafc;"></div>');
               const sw = (bg, bd, rad) => '<span style="display:inline-block;width:9pt;height:9pt;background:'+bg+';border:1.5px '+(bd||'solid transparent')+';border-radius:'+(rad||'2pt')+';vertical-align:-1pt;margin-right:3pt;"></span>';
-              P.push('<div style="display:flex;flex-wrap:wrap;gap:4pt 12pt;font-size:7pt;margin-bottom:8pt;">'
+              P.push('<div style="display:flex;flex-wrap:wrap;gap:4pt 12pt;font-size:8pt;margin-bottom:8pt;">'
                 + sw('#dc2626') + 'Exclusion &nbsp;' + sw(opsKindStyle('oonp', mo.settings).color) + 'Over people (direct) &nbsp;' + sw('#fff7e6', 'dashed #b45309') + 'Near people &nbsp;' + sw('#b9a6f2') + 'Clear of people &nbsp;' + opsExtraLegend(mo, sw) + sw('transparent', 'dashed #d97706') + 'Buffer &nbsp;' + sw('#ea580c', null, '50%') + 'Emergency LZ &nbsp;' + sw('#0f172a') + 'TLZ &nbsp;' + sw('#facc15') + 'Caution &nbsp;<span style="color:#d97706;font-weight:700">- -</span> path to check &nbsp;<span style="color:#dc2626;font-weight:700">—</span> path to fix</div>');
-              const th = 'padding:3pt 5pt;text-align:left;background:'+PU+';color:#fff;font-size:7pt;', td = 'padding:3pt 5pt;border-bottom:1px solid '+S2+';font-size:7.5pt;vertical-align:top;';
+              const th = 'padding:3pt 5pt;text-align:left;background:'+PU+';color:#fff;font-size:8pt;', td = 'padding:3pt 5pt;border-bottom:1px solid '+S2+';font-size:8pt;vertical-align:top;';
               if ((mo.zones || []).length) {
                 P.push('<table style="width:100%;border-collapse:collapse;margin-bottom:8pt;"><tr><th style="'+th+'">Zone</th><th style="'+th+'">Type</th><th style="'+th+'">Drone · energy</th><th style="'+th+'">Max height</th><th style="'+th+'">Max speed</th><th style="'+th+'">Buffer / ground</th><th style="'+th+'">Notes</th></tr>');
                 mo.zones.forEach(z => { const lim = OPS_KINDS[z.kind] && OPS_KINDS[z.kind].limits;
                   const buf = z.kind === 'exclusion' ? (z.shielded ? 'Shielded: ' + opsZoneBuffer(z) + ' m (' + esc(z.shieldNote || 'not stated') + ')' : opsZoneBuffer(z) + ' m') : ((Number(z.ground) || 0) ? 'ground +' + z.ground + ' m' : '—');
-                  P.push('<tr><td style="'+td+'font-weight:700;">'+esc(z.name)+'</td><td style="'+td+'">'+esc(opsZoneKindLabel(z))+'</td><td style="'+td+'">'+(lim ? esc(z.drone || '—') + ' · ≤' + (Number(z.energy) === 15 ? 15 : 34) + ' J' : '—')+'</td><td style="'+td+'">'+(z.h != null && z.h !== '' ? z.h + ' m' + (z.autoLimit ? '<div style="font-size:6.5pt;color:'+S6+';">from the '+(z.autoLimit.energy||34)+' J table'+(z.limitReviewed ? ', reviewed by '+esc(z.limitReviewed.by || 'pilot') : ', not yet reviewed')+'</div>' : '') : '—')+'</td><td style="'+td+'">'+(z.v != null && z.v !== '' ? opsFmtSpeed(z.v) : '—')+'</td><td style="'+td+'">'+buf+'</td><td style="'+td+'">'+esc(z.note || '')+'</td></tr>'); });
+                  P.push('<tr><td style="'+td+'font-weight:700;">'+esc(z.name)+'</td><td style="'+td+'">'+esc(opsZoneKindLabel(z))+'</td><td style="'+td+'">'+(lim ? esc(z.drone || '—') + ' · ≤' + (Number(z.energy) === 15 ? 15 : 34) + ' J' : '—')+'</td><td style="'+td+'">'+(z.h != null && z.h !== '' ? z.h + ' m' + (z.autoLimit ? '<div style="font-size:8pt;color:'+S6+';">from the '+(z.autoLimit.energy||34)+' J table'+(z.limitReviewed ? ', reviewed by '+esc(z.limitReviewed.by || 'pilot') : ', not yet reviewed')+'</div>' : '') : '—')+'</td><td style="'+td+'">'+(z.v != null && z.v !== '' ? opsFmtSpeed(z.v) : '—')+'</td><td style="'+td+'">'+buf+'</td><td style="'+td+'">'+esc(z.note || '')+'</td></tr>'); });
                 P.push('</table>');
               }
               if ((mo.paths || []).length) {
@@ -6416,24 +6449,24 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
                 notes.forEach(p => P.push('<tr><td style="'+td+'font-weight:700;">'+esc((OPS_POINT_KINDS[p.kind] || {}).label || p.kind)+': '+esc(p.title || '')+'</td><td style="'+td+'white-space:pre-wrap;">'+esc(p.text || '')+'</td></tr>')); P.push('</table>'); }
               // v7.12: the views kept for the plan (2D map areas re-drawn here, 3D as the picture taken)
               (mo.views || []).forEach((v, i) => { if (v.shot) return;
-                P.push('<div style="break-inside:avoid;margin:10pt 0 8pt;"><div style="font-size:9pt;font-weight:800;color:'+PU+';margin-bottom:3pt;">'+esc(v.title || ('View ' + (i + 1)))+' <span style="font-weight:400;color:'+S6+';font-size:7pt;">'+(v.kind === '3d' ? '3D view' : 'map view')+'</span></div>');
+                P.push('<div style="break-inside:avoid;margin:10pt 0 8pt;"><div style="font-size:9pt;font-weight:800;color:'+PU+';margin-bottom:3pt;">'+esc(v.title || ('View ' + (i + 1)))+' <span style="font-weight:400;color:'+S6+';font-size:8pt;">'+(v.kind === '3d' ? '3D view' : 'map view')+'</span></div>');
                 if (v.kind === '2d' && v.bounds) P.push('<div id="opsv'+i+'" style="width:182mm;height:120mm;border:1px solid '+S2+';border-radius:4pt;overflow:hidden;background:#f8fafc;"></div>');
                 else if (opsViewImages[v.id]) P.push('<img src="'+opsViewImages[v.id]+'" style="width:182mm;max-height:130mm;object-fit:contain;border:1px solid '+S2+';border-radius:4pt;background:#e2e8f0;" alt="">');
-                else P.push('<div style="font-size:7.5pt;color:'+S6+';">(picture not saved on this device)</div>');
+                else P.push('<div style="font-size:8pt;color:'+S6+';">(picture not saved on this device)</div>');
                 P.push('</div>');
               });
               // v7.56: drone camera shots, each with its settings
               const shots = (mo.views || []).filter(v => v.shot);
               if (shots.length) {
                 P.push('<div style="break-before:page;font-size:11pt;font-weight:800;color:'+PU+';margin:6pt 0 2pt;">Planned perspectives</div>');
-                P.push('<div style="font-size:7.5pt;color:'+S6+';margin-bottom:6pt;">Pictures from a virtual drone camera placed in Google\'s 3D imagery. Indicative only: the imagery may be out of date and does not show stages, crowds or other temporary structures. Heights are above the ground under the drone.</div>');
+                P.push('<div style="font-size:8pt;color:'+S6+';margin-bottom:6pt;">Pictures from a virtual drone camera placed in Google\'s 3D imagery. Indicative only: the imagery may be out of date and does not show stages, crowds or other temporary structures. Heights are above the ground under the drone.</div>');
                 shots.forEach((v, n) => { const h = v.shot, f1 = (x) => Math.round((Number(x) || 0) * 10) / 10;
                   P.push('<div style="break-inside:avoid;margin:0 0 10pt;"><div style="font-size:9pt;font-weight:800;color:'+PU+';margin-bottom:3pt;">'+(n + 1)+'. '+esc(v.title || ('Shot ' + (n + 1)))+'</div>');
                   if (opsViewImages[v.id]) P.push('<img src="'+opsViewImages[v.id]+'" style="width:182mm;max-height:115mm;object-fit:contain;border:1px solid '+S2+';border-radius:4pt;background:#0f172a;" alt="">');
-                  else P.push('<div style="font-size:7.5pt;color:'+S6+';">(picture not saved on this device)</div>');
+                  else P.push('<div style="font-size:8pt;color:'+S6+';">(picture not saved on this device)</div>');
                   const cells = [['From', h.from || '—'], ['Position', mo.mode === 'plan' ? '—' : (Number(h.lat).toFixed(6) + ', ' + Number(h.lng).toFixed(6))], ['Height', f1(h.agl) + ' m above ground' + (h.raised > 0 ? ' (+' + f1(h.raised) + ' m over a roof or tree)' : '')],
                     ['Heading', Math.round(h.heading) + '°'], ['Gimbal tilt', Math.round(h.tilt) + '°'], ['Drone', h.drone || '—'], ['Lens', (h.lens || '—') + ' · ' + (h.aspect || '')], ['Field of view', Math.round(h.hfov) + '° across'], ['Taken', v.at ? new Date(v.at).toLocaleString('en-AU', { dateStyle: 'medium', timeStyle: 'short' }) : '—']];
-                  P.push('<table style="width:182mm;border-collapse:collapse;margin-top:3pt;"><tr>' + cells.slice(0, 5).map(c => '<td style="'+td+'"><span style="color:'+S6+';font-size:6.5pt;display:block;">'+c[0]+'</span>'+esc(c[1])+'</td>').join('') + '</tr><tr>' + cells.slice(5).map(c => '<td style="'+td+'"><span style="color:'+S6+';font-size:6.5pt;display:block;">'+c[0]+'</span>'+esc(c[1])+'</td>').join('') + '<td style="'+td+'"><span style="color:'+S6+';font-size:6.5pt;display:block;">Imagery</span>'+esc(h.credit ? 'Google · ' + h.credit : 'Satellite and terrain (Google 3D city off)')+'</td></tr></table></div>');
+                  P.push('<table style="width:182mm;border-collapse:collapse;margin-top:3pt;"><tr>' + cells.slice(0, 5).map(c => '<td style="'+td+'"><span style="color:'+S6+';font-size:8pt;display:block;">'+c[0]+'</span>'+esc(c[1])+'</td>').join('') + '</tr><tr>' + cells.slice(5).map(c => '<td style="'+td+'"><span style="color:'+S6+';font-size:8pt;display:block;">'+c[0]+'</span>'+esc(c[1])+'</td>').join('') + '<td style="'+td+'"><span style="color:'+S6+';font-size:8pt;display:block;">Imagery</span>'+esc(h.credit ? 'Google · ' + h.credit : 'Satellite and terrain (Google 3D city off)')+'</td></tr></table></div>');
                 });
               }
               // v7.32: the map's own checks never print (they're for the pilot in the planner, not the client's PDF)
@@ -6458,8 +6491,8 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
               const rows=(ec.rows||[]).filter(r=>(r.name||'').trim()||(r.phone||'').trim());
               if(ec.enabled&&(rows.length||ec.notes)){
                 P.push(sub('Emergency Contacts'));
-                P.push('<table style="width:100%;border-collapse:collapse;font-size:7.5pt;break-inside:avoid;">'+rows.map(r=>'<tr><td style="padding:2.5pt 4pt;border-bottom:1px solid '+S2+';color:'+S6+';width:40%;">'+esc(r.role)+'</td><td style="padding:2.5pt 4pt;border-bottom:1px solid '+S2+';color:'+S8+';">'+esc(r.name)+'</td><td style="padding:2.5pt 4pt;border-bottom:1px solid '+S2+';color:'+S8+';font-weight:700;white-space:nowrap;text-align:right;">'+esc(r.phone)+'</td></tr>').join('')+'</table>');
-                if(ec.notes) P.push('<div style="font-size:7pt;color:'+S6+';margin-top:3pt;white-space:pre-wrap;">'+esc(ec.notes)+'</div>');
+                P.push('<table style="width:100%;border-collapse:collapse;font-size:8pt;break-inside:avoid;">'+rows.map(r=>'<tr><td style="padding:2.5pt 4pt;border-bottom:1px solid '+S2+';color:'+S6+';width:40%;">'+esc(r.role)+'</td><td style="padding:2.5pt 4pt;border-bottom:1px solid '+S2+';color:'+S8+';">'+esc(r.name)+'</td><td style="padding:2.5pt 4pt;border-bottom:1px solid '+S2+';color:'+S8+';font-weight:700;white-space:nowrap;text-align:right;">'+esc(r.phone)+'</td></tr>').join('')+'</table>');
+                if(ec.notes) P.push('<div style="font-size:8pt;color:'+S6+';margin-top:3pt;white-space:pre-wrap;">'+esc(ec.notes)+'</div>');
               }
             }
             {
@@ -6468,10 +6501,10 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
               if(rf.enabled!==false&&(rf.items||[]).some(i=>rfRanges(i.mhz).length)){
                 P.push('<div style="break-inside:avoid;">'+sub('RF Coordination — Radio & Video Bands'));
                 P.push('<div style="border:1px solid '+S2+';border-radius:3pt;padding:3pt;">'+rfChartSvg(rf.items, true)+'</div>');
-                P.push('<table style="width:100%;border-collapse:collapse;font-size:7pt;margin-top:3pt;">'+rf.items.filter(i=>rfRanges(i.mhz).length).map(i=>'<tr><td style="padding:2pt 4pt;border-bottom:1px solid '+S2+';color:'+(i.side==='us'?'#0e7490':'#b45309')+';font-weight:700;width:12%;">'+(i.side==='us'?'OURS':'OTHERS')+'</td><td style="padding:2pt 4pt;border-bottom:1px solid '+S2+';">'+esc(i.label)+(i.ch!=null?' (CH'+i.ch+(i.bw&&i.plan!=='uhfcb'?', '+i.bw+' MHz':'')+')':'')+(i.power?' · '+esc(i.power):'')+(i.who?' <span style="color:'+S6+';">· '+esc(i.who)+'</span>':'')+'</td><td style="padding:2pt 4pt;border-bottom:1px solid '+S2+';font-family:monospace;white-space:nowrap;text-align:right;">'+esc(rfFmt(rfRanges(i.mhz)))+'</td></tr>').join('')+'</table>');
+                P.push('<table style="width:100%;border-collapse:collapse;font-size:8pt;margin-top:3pt;">'+rf.items.filter(i=>rfRanges(i.mhz).length).map(i=>'<tr><td style="padding:2pt 4pt;border-bottom:1px solid '+S2+';color:'+(i.side==='us'?'#0e7490':'#b45309')+';font-weight:700;width:12%;">'+(i.side==='us'?'Ours':'Others')+'</td><td style="padding:2pt 4pt;border-bottom:1px solid '+S2+';">'+esc(i.label)+(i.ch!=null?' (CH'+i.ch+(i.bw&&i.plan!=='uhfcb'?', '+i.bw+' MHz':'')+')':'')+(i.power?' · '+esc(i.power):'')+(i.who?' <span style="color:'+S6+';">· '+esc(i.who)+'</span>':'')+'</td><td style="padding:2pt 4pt;border-bottom:1px solid '+S2+';font-family:monospace;white-space:nowrap;text-align:right;">'+esc(rfFmt(rfRanges(i.mhz)))+'</td></tr>').join('')+'</table>');
                 const cf=rfConflicts(rf.items);
-                P.push('<div style="font-size:6.8pt;margin-top:3pt;">'+(cf.length?cf.map(c=>'<div style="color:#854d0e;background:#fefce8;border-left:3px solid #eab308;padding:1.5pt 4pt;margin-bottom:1.5pt;font-weight:700;">'+(c.sev==='clash'?'&#9888; ':c.sev==='pyro'?'&#128293; ':'&#9888; ')+esc(rfConflictText(c))+'</div>').join(''):'<div style="color:#15803d;font-weight:700;">&#10003; No overlaps between our systems and the others listed.</div>')+'</div>');
-                if(String(rf.notes||'').trim()) P.push('<div style="margin-top:5pt;border:2px solid #16a34a;background:#f0fdf4;border-radius:5pt;padding:6pt 9pt;color:#14532d;"><div style="font-size:9pt;font-weight:900;text-transform:uppercase;letter-spacing:.5pt;">&#10004; RF plan agreed</div><div style="font-size:9.5pt;font-weight:700;white-space:pre-wrap;margin-top:2pt;">'+esc(rf.notes)+'</div></div>');
+                P.push('<div style="font-size:8pt;margin-top:3pt;">'+(cf.length?cf.map(c=>'<div style="color:#854d0e;background:#fefce8;border-left:3px solid #eab308;padding:1.5pt 4pt;margin-bottom:1.5pt;font-weight:700;">'+(c.sev==='clash'?'&#9888; ':c.sev==='pyro'?'&#128293; ':'&#9888; ')+esc(rfConflictText(c))+'</div>').join(''):'<div style="color:#15803d;font-weight:700;">&#10003; No overlaps between our systems and the others listed.</div>')+'</div>');
+                if(String(rf.notes||'').trim()) P.push('<div style="margin-top:5pt;border:2px solid #16a34a;background:#f0fdf4;border-radius:5pt;padding:6pt 9pt;color:#14532d;"><div style="font-size:9pt;font-weight:900;">&#10004; RF plan agreed</div><div style="font-size:9.5pt;font-weight:700;white-space:pre-wrap;margin-top:2pt;">'+esc(rf.notes)+'</div></div>');
                 P.push('</div>');
               }
             }
@@ -6492,15 +6525,15 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
                 c.querySelectorAll('[data-pdf-skip]').forEach(b=>b.remove());
                 c.style.marginTop='0';
                 const w=parseFloat(el.getAttribute('data-pdf-w'))||0;
-                P.push('<div style="break-inside:avoid;page-break-inside:avoid;margin-bottom:12pt;">'
+                P.push('<div style="break-inside:avoid;page-break-inside:avoid;margin-bottom:12pt;'+(ki===0?'break-before:page;page-break-before:always;':'')+'">'
                   +(ki===0?sub('Kinetic Energy Charts'):'')
-                  +'<div style="background:'+NV+';color:white;padding:5pt 8pt;border-radius:4pt 4pt 0 0;font-size:8.5pt;font-weight:700;display:flex;justify-content:space-between;">'
+                  +'<div style="background:'+NV+';color:white;padding:5pt 8pt;border-radius:4pt 4pt 0 0;font-size:9pt;font-weight:700;display:flex;justify-content:space-between;">'
                   +'<span>'+esc(el.getAttribute('data-pdf-ke'))+'</span>'
                   +'<span style="font-weight:500;opacity:.85;">Gross weight '+(w?w.toFixed(3):'—')+' kg · '+(el.getAttribute('data-pdf-aero')==='1'?'Aerodynamic model':'Freefall model (no drag)')+'</span></div>'
                   +c.outerHTML+'</div>');
               });
             } else if(oonpMode&&ov.rpaTypes&&ov.rpaTypes.length>0){
-              P.push(sub('OONP Kinetic Energy Tables'));
+              P.push('<div style="break-before:page;page-break-before:always;"></div>'+sub('OONP Kinetic Energy Tables'));
               ov.rpaTypes.forEach(rpa=>P.push(keMatrix(rpa)));
             }
 
@@ -6512,7 +6545,7 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
               const keCol=!(keN>0)?S6:keN>34?'#dc2626':keN>15?'#d97706':'#16a34a';
               const sv=bal.cloneNode(true);
               sv.removeAttribute('class');sv.setAttribute('width','100%');sv.style.display='block';
-              const stat=(l,v)=>'<div style="padding:4pt 8pt;"><div style="font-size:6pt;text-transform:uppercase;letter-spacing:.06em;color:#94a3b8;font-weight:700;">'+l+'</div><div style="font-size:9pt;font-weight:800;color:#f1f5f9;">'+v+'</div></div>';
+              const stat=(l,v)=>'<div style="padding:4pt 8pt;"><div style="font-size:8pt;color:#94a3b8;font-weight:700;">'+l+'</div><div style="font-size:9pt;font-weight:800;color:#f1f5f9;">'+v+'</div></div>';
               P.push('<div style="break-inside:avoid;page-break-inside:avoid;">'+sub('Ballistic Splash Area (OONP)')
                 +'<div style="border:1px solid '+S2+';border-radius:5pt;overflow:hidden;margin-bottom:10pt;">'
                 +'<div style="background:#1e293b;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;">'
@@ -6520,15 +6553,15 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
                 +stat('Ground speed',parseFloat(d.v).toFixed(1)+' m/s ('+(parseFloat(d.v)*3.6).toFixed(1)+' kph)')
                 +stat('Est. fall time',d.tfall+' s')
                 +stat('Forward throw (CPA)',d.throw+' m '+(d.aero==='1'?'(Aero)':'(Vacuum)'))
-                +'<div style="padding:4pt 8pt;"><div style="font-size:6pt;text-transform:uppercase;letter-spacing:.06em;color:#94a3b8;font-weight:700;">Total impact energy</div><div style="font-size:11pt;font-weight:900;color:'+keCol+';">'+(keN>0?keN.toFixed(1)+' J':'N/A')+'</div></div>'
+                +'<div style="padding:4pt 8pt;"><div style="font-size:8pt;color:#94a3b8;font-weight:700;">Total impact energy</div><div style="font-size:11pt;font-weight:900;color:'+keCol+';">'+(keN>0?keN.toFixed(1)+' J':'N/A')+'</div></div>'
                 +'</div>'
                 +'<div style="background:#ecfdf5;">'+sv.outerHTML+'</div>'
-                +'<div style="display:flex;gap:12pt;flex-wrap:wrap;padding:5pt 8pt;background:#f8fafc;border-top:1px solid '+S2+';font-size:7pt;font-weight:600;color:'+S8+';">'
+                +'<div style="display:flex;gap:12pt;flex-wrap:wrap;padding:5pt 8pt;background:#f8fafc;border-top:1px solid '+S2+';font-size:8pt;font-weight:600;color:'+S8+';">'
                 +'<span><span style="display:inline-block;width:10pt;height:10pt;background:#fca5a5;border:1px solid #ef4444;border-radius:2pt;vertical-align:middle;margin-right:3pt;"></span>High probability impact zone</span>'
                 +'<span><span style="display:inline-block;width:10pt;height:10pt;background:#fef08a;border:1px dashed #eab308;border-radius:2pt;vertical-align:middle;margin-right:3pt;"></span>Unlikely zone (1:1 lateral buffer) — width '+d.buffer+' m</span>'
                 +'<span style="margin-left:auto;">Exclusion forward: <strong>'+d.excl+' m</strong> · Total length: <strong>'+d.total+' m</strong></span>'
                 +'</div>'
-                +'<div style="padding:3pt 8pt 5pt;background:#f8fafc;font-size:6.5pt;color:'+S6+';">Mass and model from the KE chart'+(keData.rpa?' ('+esc(keData.rpa)+', '+(parseFloat(keData.weight)||0).toFixed(3)+' kg)':'')+'.</div>'
+                +'<div style="padding:3pt 8pt 5pt;background:#f8fafc;font-size:8pt;color:'+S6+';">Mass and model from the KE chart'+(keData.rpa?' ('+esc(keData.rpa)+', '+(parseFloat(keData.weight)||0).toFixed(3)+' kg)':'')+'.</div>'
                 +'</div></div>');
             }
 
@@ -6536,11 +6569,12 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
             P.push('<div style="break-before:page;page-break-before:always;"></div>');
             P.push(sub('Risk Assessment Register'));
             P.push(riskMatrixHtml(risks,{pdf:true}));
-            P.push('<table style="font-size:7pt;border:1px solid '+S2+';overflow:hidden;margin-bottom:6pt;width:100%;border-collapse:collapse;">');
+            P.push('<table data-pdf-risk-table="'+(oneOwner?'one-owner':'owners')+'" style="font-size:8pt;border:1px solid '+S2+';overflow:hidden;margin-bottom:6pt;width:100%;border-collapse:collapse;">');
             P.push('<thead><tr style="background:'+NV+';color:white;">');
-            ['REF','HAZARD','RISK DESCRIPTION','EXISTING CONTROLS','INIT','ADDITIONAL CONTROLS','RES','OWNER']
-              .forEach(function(h){P.push('<th style="padding:4pt 4pt;text-align:left;">'+h+'</th>');});
+            ['Ref','Hazard','Risk description','Existing controls','Initial','Additional controls','Residual'].concat(oneOwner?[]:['Owner'])
+              .forEach(function(h){P.push('<th style="padding:4pt 4pt;text-align:left;font-size:8pt;">'+h+'</th>');});
             P.push('</tr></thead><tbody>'+rHtml+'</tbody></table>');
+            if(oneOwner&&rOwners[0]) P.push('<div data-pdf-risk-owner="1" style="font-size:9pt;color:'+S8+';margin:0 0 10pt;">Owner for all risks: <b>'+esc(rOwners[0])+'</b></div>');
 
             // S3
             P.push('<!--S:approval-->');
@@ -6553,19 +6587,20 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
               ...(()=>{const bp=reqItems.filter(x=>x.overridden);return bp.length?['<div data-pdf-bypass="1">'+cRow('Mandatory items bypassed by RPIC declaration',bp.map(x=>'• '+x.label+': '+x.overridden.reason+' (declared by '+((x.overridden.by&&x.overridden.by.name)||'the RPIC')+(x.overridden.by&&x.overridden.by.at?', '+new Date(x.overridden.by.at).toLocaleString('en-AU',{day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'}):'')+')').join('\n'))+'</div>']:[];})(),
               (()=>{const ns=summariseNotams(approval.notams);
                 return '<div style="display:grid;grid-template-columns:100px 1fr;border-bottom:1px solid '+S2+';">'
-                  +'<div style="background:'+S5+';padding:4pt 6pt;font-size:6.5pt;font-weight:700;color:'+S6+';text-transform:uppercase;border-right:1px solid '+S2+';">Active NOTAMs</div>'
-                  +'<div style="padding:4pt 7pt;font-size:7.5pt;color:'+S8+';white-space:pre-wrap;font-family:monospace;">'+esc(ns.text||'—')
-                  +(ns.truncated?'<div style="margin-top:4pt;font-family:system-ui,sans-serif;font-size:7pt;font-weight:700;color:#b45309;">'+esc(NOTAM_FULL_NOTE)+'</div>':'')
+                  +'<div style="background:'+S5+';padding:4pt 6pt;font-size:8pt;font-weight:700;color:'+S6+';border-right:1px solid '+S2+';">Active NOTAMs</div>'
+                  +'<div style="padding:4pt 7pt;font-size:8pt;color:'+S8+';white-space:pre-wrap;font-family:monospace;">'+esc(ns.text||'—')
+                  +(ns.truncated?'<div style="margin-top:4pt;font-family:system-ui,sans-serif;font-size:8pt;font-weight:700;color:#b45309;">'+esc(NOTAM_FULL_NOTE)+'</div>':'')
                   +'</div></div>';})()));
-            if((approval.amendLog||[]).length) P.push('<div style="font-size:7pt;color:'+S6+';margin:4pt 0;border:1px solid '+S2+';border-radius:3pt;padding:4pt 6pt;"><b>Amended after approval:</b> '+approval.amendLog.map(a=>esc(new Date(a.at).toLocaleString('en-AU',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}))+(a.reason?' — '+esc(a.reason):'')).join(' · ')+(approval.flightAuthApproved?' · re-approved'+(approval.approvedAt?' '+esc(new Date(approval.approvedAt).toLocaleString('en-AU',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})):''):'')+'</div>');
-            P.push('<div style="background:'+(approval.flightAuthApproved?'#dcfce7':'#fee2e2')+';border:2px solid '+(approval.flightAuthApproved?'#16a34a':'#dc2626')+';border-radius:4pt;padding:10pt;text-align:center;font-size:11pt;font-weight:700;color:'+(approval.flightAuthApproved?'#15803d':'#dc2626')+';margin:10pt 0;">'+(approval.flightAuthApproved?'✓  FLIGHT AUTHORISED':'FLIGHT NOT YET AUTHORISED — Pending RPIC sign-off')+'</div>');
-            P.push('<div style="display:flex;gap:12pt;margin-top:10pt;">');
+            if((approval.amendLog||[]).length) P.push('<div style="font-size:8pt;color:'+S6+';margin:4pt 0;border:1px solid '+S2+';border-radius:3pt;padding:4pt 6pt;"><b>Amended after approval:</b> '+approval.amendLog.map(a=>esc(new Date(a.at).toLocaleString('en-AU',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}))+(a.reason?' — '+esc(a.reason):'')).join(' · ')+(approval.flightAuthApproved?' · re-approved'+(approval.approvedAt?' '+esc(new Date(approval.approvedAt).toLocaleString('en-AU',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})):''):'')+'</div>');
+            P.push('<div style="break-inside:avoid;page-break-inside:avoid;">');
+            P.push('<div data-pdf-auth-banner="'+(approval.flightAuthApproved?'approved':'pending')+'" style="background:'+(approval.flightAuthApproved?'#dcfce7':'#fef3c7')+';border:1.5px solid '+(approval.flightAuthApproved?'#16a34a':'#f59e0b')+';border-radius:4pt;padding:9pt;display:flex;justify-content:center;align-items:center;gap:6pt;font-size:11pt;font-weight:700;color:'+(approval.flightAuthApproved?'#15803d':'#92400e')+';margin:10pt 0;">'+(approval.flightAuthApproved?tickSvg('#15803d').replace(/10pt/g,'12pt')+'Flight authorised':'Flight not yet authorised — awaiting RPIC sign-off')+'</div>');
+            P.push('<div style="display:flex;gap:12pt;margin-top:10pt;break-inside:avoid;page-break-inside:avoid;">');
             P.push(sigBlk('Chief Remote Pilot (CRP) / Delegate',approval.crpName,approval.crpArn,approval.crpDate,approval.crpSigned,null,approval.crpSignedBy,approval.crpSig));
             P.push(sigBlk('Remote Pilot in Command (RPIC)',approval.rpName,approval.rpArn,approval.rpDate,approval.rpSigned,approval.rpRemote,approval.rpRemote?null:approval.rpSignedBy,approval.rpRemote?null:approval.rpSig)
-              +(approval.rpOverride&&!approval.rpSigned?'<div data-pdf-rp-override="1" style="margin-top:4pt;border:1px solid #f59e0b;background:#fffbeb;border-radius:4pt;padding:5pt 7pt;font-size:7pt;color:#78350f;"><b>RPIC signature: CRP override.</b> '+esc(approval.rpOverride.reason)+' <span style="color:#92400e;">(recorded by '+esc((approval.rpOverride.by&&approval.rpOverride.by.name)||'the CRP')+', '+esc(new Date(approval.rpOverride.at).toLocaleString('en-AU',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}))+')</span></div>':''));
-            P.push('</div>');
+              +(approval.rpOverride&&!approval.rpSigned?'<div data-pdf-rp-override="1" style="margin-top:4pt;border:1px solid #f59e0b;background:#fffbeb;border-radius:4pt;padding:5pt 7pt;font-size:8pt;color:#78350f;"><b>RPIC signature: CRP override.</b> '+esc(approval.rpOverride.reason)+' <span style="color:#92400e;">(recorded by '+esc((approval.rpOverride.by&&approval.rpOverride.by.name)||'the CRP')+', '+esc(new Date(approval.rpOverride.at).toLocaleString('en-AU',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}))+')</span></div>':''));
+            P.push('</div></div>'); // sig blocks, then the banner wrapper (kept on one page)
             const obsRow=(k,t)=>{const L=(approval.obsSigs||[]).filter(x=>x.kind===k);if(!L.length)return'';return '<div data-pdf-obs-sigs="'+k+'" style="margin-top:8pt;border:1px solid '+S2+';border-radius:4pt;padding:6pt 8pt;break-inside:avoid;"><div style="font-size:8pt;font-weight:700;color:'+NV+';margin-bottom:3pt;">'+esc(t)+'</div>'
-              +L.map(x=>'<div style="display:flex;gap:10pt;align-items:center;border-top:1px solid '+S2+';padding:3pt 0;"><div style="width:110pt;">'+(x.signature&&x.signature.image?'<img src="'+x.signature.image+'" style="max-height:24pt;max-width:110pt;">':'<span style="font-family:\'Brush Script MT\',cursive;font-size:13pt;">'+esc((x.signature&&x.signature.typed)||x.name)+'</span>')+'</div><div style="font-size:7pt;"><b>'+esc(x.name)+'</b> · EVLOS observer · '+esc(new Date(x.signed_at).toLocaleString('en-AU',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}))+'<div style="color:'+S6+';">'+esc(x.declaration||'')+(x.note?' · '+esc(x.note):'')+'</div></div></div>').join('')+'</div>';};
+              +L.map(x=>'<div style="display:flex;gap:10pt;align-items:center;border-top:1px solid '+S2+';padding:3pt 0;"><div style="width:110pt;">'+(x.signature&&x.signature.image?'<img src="'+x.signature.image+'" style="max-height:24pt;max-width:110pt;">':'<span style="font-family:\'Brush Script MT\',cursive;font-size:13pt;">'+esc((x.signature&&x.signature.typed)||x.name)+'</span>')+'</div><div style="font-size:8pt;"><b>'+esc(x.name)+'</b> · EVLOS observer · '+esc(new Date(x.signed_at).toLocaleString('en-AU',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}))+'<div style="color:'+S6+';">'+esc(x.declaration||'')+(x.note?' · '+esc(x.note):'')+'</div></div></div>').join('')+'</div>';};
             P.push(obsRow('brief','Observers signed on for this job'));
 
             // S4
@@ -6577,12 +6612,12 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
             if(oonpMode&&oonpSections.includes('onsite')){ // v7.82 on-site pre-flight tasks, in Part A from v7.84
               const its=(db.oonpChecklists?.onsite)||DEFAULT_OONP_CHECKLISTS.onsite, ot=onsiteOf(log,oonp);
               if(its.length){
-                const mk={yes:['✓','#16a34a','',''],na:['–','#94a3b8','text-decoration:line-through;color:#94a3b8;',' <span style="font-size:6.5pt;color:#94a3b8;">(not needed)</span>'],pending:['•','#94a3b8','color:#64748b;',' <span style="font-size:6.5pt;color:#94a3b8;">(to do)</span>']};
-                P.push('<div style="break-inside:avoid;margin-top:6pt;"><div style="font-size:7.5pt;font-weight:700;color:#92400e;margin:6pt 0 3pt;">ON-SITE PRE-FLIGHT TASKS (OONP)</div><div data-pdf-onsite="1">'
+                const mk={yes:[tickSvg(),'#16a34a','',''],na:['–','#94a3b8','text-decoration:line-through;color:#94a3b8;',' <span style="font-size:8pt;color:#94a3b8;">(not needed)</span>'],pending:[dotSvg(),'#94a3b8','color:#64748b;',' <span style="font-size:8pt;color:#94a3b8;">(to do)</span>']};
+                P.push('<div style="break-inside:avoid;margin-top:6pt;"><div style="font-size:8pt;font-weight:700;color:#92400e;margin:6pt 0 3pt;">On-site pre-flight tasks (OONP)</div><div data-pdf-onsite="1">'
                   +its.map(it=>{const st=onsiteSt(ot,it.id),m=mk[st],note=st==='na'?'':String(ot.notes[it.id]||'').trim();
-                    return '<div style="display:flex;align-items:baseline;gap:5pt;padding:3pt 5pt;border-bottom:1px solid '+S2+';">'
-                      +'<span style="font-size:11pt;font-weight:700;color:'+m[1]+';flex-shrink:0;width:12pt;">'+m[0]+'</span>'
-                      +'<span style="font-size:8pt;'+m[2]+'">'+esc(it.label)+m[3]+(note?' <span style="font-size:7pt;color:#475569;">— '+esc(note)+'</span>':'')+'</span></div>';}).join('')
+                    return '<div style="display:flex;align-items:flex-start;gap:5pt;padding:3pt 5pt;border-bottom:1px solid '+S2+';break-inside:avoid;">'
+                      +'<span style="'+MK+'font-size:11pt;font-weight:700;line-height:1;color:'+m[1]+';">'+m[0]+'</span>'
+                      +'<span style="font-size:8pt;'+m[2]+'">'+esc(it.label)+m[3]+(note?' <span style="font-size:8pt;color:#475569;">— '+esc(note)+'</span>':'')+'</span></div>';}).join('')
                   +'</div></div>');
               }
             }
@@ -6590,13 +6625,13 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
               const pf=log.preflightChecks||{};
               if(pf.enabled){
                 const its=pf.items||{};
-                P.push('<div style="break-inside:avoid;margin-top:6pt;"><div style="font-size:7.5pt;font-weight:700;color:'+NV+';margin:6pt 0 3pt;">Pre-Flight Checklist</div>');
+                P.push('<div style="break-inside:avoid;margin-top:6pt;"><div style="font-size:8pt;font-weight:700;color:'+NV+';margin:6pt 0 3pt;">Pre-Flight Checklist</div>');
                 PREFLIGHT_CHECKS.forEach(g=>{
-                  P.push('<div style="font-size:6.5pt;font-weight:700;color:'+S6+';text-transform:uppercase;letter-spacing:.05em;margin:5pt 0 2pt;">'+esc(g.title)+'</div>');
-                  P.push('<table style="width:100%;border-collapse:collapse;font-size:7pt;">');
+                  P.push('<div style="font-size:8pt;font-weight:700;color:'+S6+';margin:5pt 0 2pt;">'+esc(g.title)+'</div>');
+                  P.push('<table style="width:100%;border-collapse:collapse;font-size:8pt;">');
                   g.items.forEach(it=>{
                     const st=its[g.id+'.'+it.id];
-                    const badge=st==='done'?'<span style="display:inline-block;min-width:34pt;text-align:center;background:#dcfce7;color:#166534;border:1px solid #86efac;border-radius:3pt;padding:1pt 3pt;font-weight:700;">✓ DONE</span>'
+                    const badge=st==='done'?'<span style="display:inline-block;min-width:34pt;text-align:center;background:#dcfce7;color:#166534;border:1px solid #86efac;border-radius:3pt;padding:1pt 3pt;font-weight:700;"><span style="display:inline-block;vertical-align:-1pt;margin-right:2pt;">'+tickSvg('#166534').replace('display:block;','display:inline-block;').replace(/10pt/g,'8pt')+'</span>Done</span>'
                       :st==='na'?'<span style="display:inline-block;min-width:34pt;text-align:center;background:'+S5+';color:'+S6+';border:1px solid '+S2+';border-radius:3pt;padding:1pt 3pt;font-weight:700;">N/A</span>'
                       :'<span style="display:inline-block;min-width:34pt;text-align:center;color:#94a3b8;border:1px dashed #cbd5e1;border-radius:3pt;padding:1pt 3pt;">—</span>';
                     P.push('<tr style="break-inside:avoid;"><td style="width:44pt;vertical-align:top;padding:2.5pt 4pt 2.5pt 0;border-bottom:1px solid '+S2+';">'+badge+'</td><td style="vertical-align:top;padding:2.5pt 0;border-bottom:1px solid '+S2+';color:'+S8+';"><b>'+esc(it.title)+'</b>'+(it.text?'<span style="color:'+S6+';"> — '+esc(it.text)+'</span>':'')+'</td></tr>');
@@ -6615,27 +6650,25 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
             P.push('<!--S:amendments-->');
             const amends=amendmentsRef.current||[];
             if(amends.length){
-              P.push('<div style="break-before:page;page-break-before:always;"></div>');
               P.push(sub('Record of Amendments'));
-              P.push('<p style="font-size:7pt;color:'+S6+';margin:0 0 6pt;">Changes made to this record after it was first saved. Original values are shown for each change.</p>');
+              P.push('<p style="font-size:8pt;color:'+S6+';margin:0 0 6pt;">Changes made to this record after it was first saved. Original values are shown for each change.</p>');
               amends.forEach((a,ai)=>{
                 P.push('<div style="border:1px solid '+S2+';border-radius:4pt;margin-bottom:8pt;overflow:hidden;">'
                   +'<div style="background:#78350f;color:white;padding:4pt 8pt;font-size:8pt;font-weight:700;display:flex;justify-content:space-between;"><span>Amendment '+(ai+1)+(a.id?' · '+esc(a.id):'')+'</span><span>'+esc(fmtD(a.date))+(a.by?' · '+esc(a.by):'')+'</span></div>'
-                  +(a.summary?'<div style="padding:4pt 8pt;font-size:7.5pt;background:#fffbeb;border-bottom:1px solid '+S2+';white-space:pre-wrap;">'+esc(a.summary)+'</div>':'')
-                  +'<table style="width:100%;border-collapse:collapse;font-size:6.5pt;"><thead><tr style="background:#f1f5f9;">'
+                  +(a.summary?'<div style="padding:4pt 8pt;font-size:8pt;background:#fffbeb;border-bottom:1px solid '+S2+';white-space:pre-wrap;">'+esc(a.summary)+'</div>':'')
+                  +'<table style="width:100%;border-collapse:collapse;font-size:8pt;"><thead><tr style="background:#f1f5f9;">'
                   +['#','Field','Was','Now','Reason'].map(h=>'<th style="text-align:left;padding:2pt 4pt;border-bottom:1px solid '+S2+';">'+h+'</th>').join('')+'</tr></thead><tbody>'
                   +(a.changes||[]).map((c,ci)=>'<tr style="break-inside:avoid;"><td style="padding:2pt 4pt;border-bottom:1px solid '+S2+';vertical-align:top;">'+(ci+1)+'</td><td style="padding:2pt 4pt;border-bottom:1px solid '+S2+';vertical-align:top;font-weight:700;">'+esc(c.field)+'</td><td style="padding:2pt 4pt;border-bottom:1px solid '+S2+';vertical-align:top;color:#64748b;">'+esc(c.from)+'</td><td style="padding:2pt 4pt;border-bottom:1px solid '+S2+';vertical-align:top;">'+esc(c.to)+'</td><td style="padding:2pt 4pt;border-bottom:1px solid '+S2+';vertical-align:top;">'+esc(c.reason||'')+'</td></tr>').join('')
                   +'</tbody></table></div>');
               });
             }
             P.push('<!--S:flightlog-->');
-            P.push('<div style="break-before:page;page-break-before:always;"></div>');
             P.push(sub('Flight Log by RPA'));
             P.push(flightLog||'<p style="font-size:8pt;color:'+S6+';">No RPA types selected.</p>');
             P.push('<!--S:attachments-->');
             // Attachments appendix — images inline, PDFs listed
             if (siteAttachments.length > 0) {
-              P.push('<div style="background:'+PU+';color:white;padding:7pt 10pt;border-radius:4pt;margin:0 0 8pt;break-before:page;"><span style="opacity:0.7;font-size:8pt;">Appendix A</span><span style="font-size:13pt;font-weight:800;margin-left:8pt;">Site Attachments</span></div>');
+              P.push('<div style="background:'+PU+';color:white;padding:7pt 10pt;border-radius:4pt;margin:12pt 0 8pt;break-after:avoid;"><span style="opacity:0.75;font-size:8pt;">Appendix A</span><span style="font-size:12pt;font-weight:700;margin-left:8pt;">Site attachments</span></div>');
               P.push(attHtml);
             }
             // v7.4: copies of the instruments attached to this job
@@ -6645,14 +6678,14 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
               const inst = officialAuthList(db).filter(x => authAttached(x, approval, authNeedFor(x).some(k => need.includes(k)), authSelected(approval.officialAuth, x)));
               if (inst.length) {
                 const ex = (t) => String(t || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
-                P.push('<div data-pdf-instruments="1" style="background:'+PU+';color:white;padding:7pt 10pt;border-radius:4pt;margin:0 0 8pt;break-before:page;"><span style="opacity:0.7;font-size:8pt;">Appendix ' + (siteAttachments.length > 0 ? 'B' : 'A') + '</span><span style="font-size:13pt;font-weight:800;margin-left:8pt;">Authorisation Instruments</span></div>');
+                P.push('<div data-pdf-instruments="1" style="background:'+PU+';color:white;padding:7pt 10pt;border-radius:4pt;margin:12pt 0 8pt;break-after:avoid;"><span style="opacity:0.75;font-size:8pt;">Appendix ' + (siteAttachments.length > 0 ? 'B' : 'A') + '</span><span style="font-size:12pt;font-weight:700;margin-left:8pt;">Authorisation instruments</span></div>');
                 inst.forEach((x, i) => {
                   const f = x.file, es = authExpiryState(x, ov.operationDate);
                   P.push('<div style="' + (i ? 'break-before:page;' : '') + 'border:1px solid '+S2+';border-radius:4pt;padding:6pt 8pt;margin-bottom:6pt;background:#f8fafc;"><div style="font-size:10pt;font-weight:800;color:'+NV+';">' + ex(x.code) + '</div><div style="font-size:8pt;color:'+S6+';">' + ex(x.title) + (es ? ' · ' + ex(es.bad ? 'EXPIRED ' + x.expiry : es.label) : '') + ' · copy: ' + ex(f.name) + '</div></div>');
                   const imgs = f.type && f.type.startsWith('image/') ? [f.data] : (f.pages || []);
                   imgs.forEach((src, k) => P.push('<div data-pdf-instrument-page="1" style="' + (k ? 'break-before:page;' : '') + 'text-align:center;"><img src="' + src + '" style="max-width:100%;max-height:245mm;object-fit:contain;border:1px solid '+S2+';"/></div>'));
                   if (!imgs.length) P.push('<div style="font-size:8pt;color:'+S6+';font-style:italic;">The PDF copy of this instrument (' + ex(f.name) + ') is held in the planner and should be appended when distributing.</div>');
-                  else if (f.pageCount > imgs.length) P.push('<div style="font-size:7pt;color:'+S6+';font-style:italic;">First ' + imgs.length + ' of ' + f.pageCount + ' pages shown.</div>');
+                  else if (f.pageCount > imgs.length) P.push('<div style="font-size:8pt;color:'+S6+';font-style:italic;">First ' + imgs.length + ' of ' + f.pageCount + ' pages shown.</div>');
                 });
               }
             }
@@ -6661,9 +6694,9 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
             if (hasHeatContent) {
               P.push('<div style="break-before:page;margin-bottom:12pt;">');
               P.push('<div style="background:'+PU+';color:white;padding:7pt 10pt;border-radius:4pt;margin-bottom:8pt;display:flex;justify-content:space-between;align-items:center;">');
-              P.push('<span style="font-size:11pt;font-weight:800;">Crowd Density &amp; Exclusion Zone Map</span>');
+              P.push('<span style="font-size:12pt;font-weight:700;">Crowd density &amp; exclusion zone map</span>');
               P.push('<span style="font-size:8pt;opacity:0.8;">'+esc(val(ov.identifier))+'</span></div>');
-              P.push('<p style="font-size:7.5pt;color:#475569;margin-bottom:8pt;">Crowd density painted over the operational layout — ops area, launch/recovery sites, signage and exclusion zones.</p>');
+              P.push('<p style="font-size:8pt;color:#475569;margin-bottom:8pt;">Crowd density painted over the operational layout — ops area, launch/recovery sites, signage and exclusion zones.</p>');
               {
                 P.push('<div style="position:relative;width:182mm;height:205mm;border:1px solid #cbd5e1;border-radius:4pt;overflow:hidden;background:#e5e7eb;">');
                 P.push('<div id="heatmapbase" style="position:absolute;inset:0;"></div>');
@@ -6680,7 +6713,7 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
               ];
               densityItems.forEach(d => {
                 P.push('<div style="display:flex;align-items:center;gap:5pt;"><div style="width:12pt;height:12pt;border-radius:2pt;background:'+d.color+';border:1px solid rgba(0,0,0,0.15);flex-shrink:0;"></div>');
-                P.push('<span style="font-size:7.5pt;font-weight:700;color:#334155;">'+d.label+'</span><span style="font-size:7pt;color:#64748b;">'+d.sub+'</span></div>');
+                P.push('<span style="font-size:8pt;font-weight:700;color:#334155;">'+d.label+'</span><span style="font-size:8pt;color:#64748b;">'+d.sub+'</span></div>');
               });
               P.push('</div></div>');
             }
@@ -6689,15 +6722,15 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
             { const wc=window.wdComments, cl=(wc&&wc.list)||[];
               if(cl.length&&cloudJobIdFor(ov.uid)===wc.jobId){
                 const roots=cl.filter(c=>!c.parent_id);
-                P.push('<div style="break-before:page;page-break-before:always;"></div>'+sub('Comments & suggested edits'));
-                P.push('<table style="width:100%;border-collapse:collapse;font-size:7pt;"><tr><th style="text-align:left;padding:3pt;border-bottom:1px solid '+S2+';width:16%;">Section</th><th style="text-align:left;padding:3pt;border-bottom:1px solid '+S2+';width:20%;">From</th><th style="text-align:left;padding:3pt;border-bottom:1px solid '+S2+';">Comment / suggestion and replies</th><th style="text-align:left;padding:3pt;border-bottom:1px solid '+S2+';width:12%;">Status</th></tr>');
+                P.push(sub('Comments & suggested edits'));
+                P.push('<table style="width:100%;border-collapse:collapse;font-size:8pt;"><tr><th style="text-align:left;padding:3pt;border-bottom:1px solid '+S2+';width:16%;">Section</th><th style="text-align:left;padding:3pt;border-bottom:1px solid '+S2+';width:20%;">From</th><th style="text-align:left;padding:3pt;border-bottom:1px solid '+S2+';">Comment / suggestion and replies</th><th style="text-align:left;padding:3pt;border-bottom:1px solid '+S2+';width:12%;">Status</th></tr>');
                 roots.forEach(c=>{const reps=cl.filter(r=>r.parent_id===c.id);const sg=c.kind==='suggestion'&&c.suggestion?('<div style="color:#92400e;">Suggested: '+esc(c.suggestion.kind==='new_risk'?'add a risk: '+((c.suggestion.risk||{}).hazard||''):(c.suggestion.label||'change')+' → '+(c.suggestion.to||''))+'</div>'):'';
                   P.push('<tr style="break-inside:avoid;"><td style="padding:3pt;border-bottom:1px solid '+S2+';vertical-align:top;">'+esc((PDF_SECTIONS.find(x=>x[0]===c.section)||[0,c.section])[1])+'</td><td style="padding:3pt;border-bottom:1px solid '+S2+';vertical-align:top;">'+esc(c.author_name)+'<br><span style="color:'+S6+';">'+esc(new Date(c.created_at).toLocaleString('en-AU',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}))+'</span></td><td style="padding:3pt;border-bottom:1px solid '+S2+';vertical-align:top;white-space:pre-wrap;">'+esc(c.body)+sg+reps.map(r=>'<div style="margin-top:2pt;padding-left:5pt;border-left:2px solid '+S2+';"><b>'+esc(r.author_name)+':</b> '+esc(r.body)+'</div>').join('')+'</td><td style="padding:3pt;border-bottom:1px solid '+S2+';vertical-align:top;">'+esc({open:'Open',resolved:'Resolved',accepted:'Accepted',declined:'Declined'}[c.status]||c.status)+(c.decided_by?'<br><span style="color:'+S6+';">'+esc(c.decided_by)+'</span>':'')+'</td></tr>');});
                 P.push('</table>');
               } }
             P.push('<!--S:end-->');
-            P.push('<div style="margin-top:20pt;padding-top:8pt;border-top:1px solid '+S2+';font-size:7pt;color:'+S6+';text-align:center;">RPAS Operations Planner — Confidential — '+esc(val(co.name))+' · '+esc(val(co.email))+' · Generated '+new Date().toLocaleString('en-AU')+' · Planner v'+APP_VERSION+'</div>');
-            if (isFree || isBeta) P.push('<div data-free-credit="1" style="margin-top:6pt;font-size:7pt;color:#7c3aed;text-align:center;">Planned with Dream Flight RPA Planner · planner.wakingdreamfpv.com</div>');
+            P.push('<div style="margin-top:20pt;padding-top:8pt;border-top:1px solid '+S2+';font-size:8pt;color:'+S6+';text-align:center;">RPAS Operations Planner — Confidential — '+esc(val(co.name))+' · '+esc(val(co.email))+' · Generated '+new Date().toLocaleString('en-AU')+' · Planner v'+APP_VERSION+'</div>');
+            if (isFree || isBeta) P.push('<div data-free-credit="1" style="margin-top:6pt;font-size:8pt;color:#7c3aed;text-align:center;">Planned with Dream Flight RPA Planner · planner.wakingdreamfpv.com</div>');
             P.push('</body></html>');
 
             let html=P.join('\n');
@@ -6708,7 +6741,7 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
               const parts=html.split(/<!--S:(\w+)-->/);let out=parts[0];
               for(let i=1;i<parts.length;i+=2){const k=parts[i],body=parts[i+1]||'';if(k==='end'||(k==='comments'?vw[k]===true:vw[k]!==false))out+='<!--S:'+k+'-->'+body;}
               html=out;
-              if(opts.view.name) html=html.replace('<body onload="initMap()">','<body onload="initMap()"><div data-pdf-view="'+esc(opts.view.id||'')+'" style="position:fixed;top:-14mm;right:0;font-size:7pt;color:#7c3aed;font-weight:700;">'+esc(opts.view.name)+'</div>');
+              if(opts.view.name) html=html.replace('<body onload="initMap()">','<body onload="initMap()"><div data-pdf-view="'+esc(opts.view.id||'')+'" style="position:fixed;top:-14mm;right:0;font-size:8pt;color:#7c3aed;font-weight:700;">'+esc(opts.view.name)+'</div>');
             }
             if(opts&&opts.capture) return html;
             const win=window.open('','_blank');

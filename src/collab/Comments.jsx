@@ -6,7 +6,8 @@ import { BackClose } from '../nav/backNav.js'; // v8.8
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { getSupabase } from '../cloud/client.js';
 import qrcode from 'qrcode-generator';
-import PlanViewer from './PlanViewer.jsx';
+import PlanViewer, { planStatus } from './PlanViewer.jsx';
+import PvIcon from './pvIcons.jsx';
 
 export const SECTIONS = [
   ['overview', 'Operation overview'], ['sites', 'Launch, recovery & sites'], ['map', 'Operations area map'], ['advmap', 'Advanced ops map'],
@@ -348,14 +349,22 @@ export function PlanLinkApp({ token }) {
     setSt((s) => ({ ...s, d: { ...s.d, comments: data.comments } })); return true;
   };
   const here = th.filter((t) => t.section === section);
+  const approved = planStatus(model);
   return (
     <div className="h-[100dvh] flex flex-col bg-slate-100" data-plan-link-app="1">
-      <div className="text-white px-4 py-3 flex items-center gap-3" style={{ background: 'linear-gradient(135deg,#1a0533 0%,#2d0a5e 60%,#4c1d95 100%)' }}>
-        <div className="flex-1 min-w-0"><div className="text-[11px] uppercase tracking-widest opacity-75">{d.company || 'Flight plan'}{d.view_name ? ' · ' + d.view_name : ''}</div>
-          <div className="font-bold truncate">{d.title || 'Flight plan'}</div>
-          {d.snapshot_at && <div className="text-[11px] opacity-75">Updated {fmtT(d.snapshot_at)}</div>}</div>
-        {!d.error && !st.loading && <button type="button" data-plan-comments-open="1" onClick={() => setPanel(!panel)} className="px-3 py-2 rounded-lg bg-white/15 hover:bg-white/25 text-sm font-semibold"><i className="fa-solid fa-comments mr-1"></i>Comments{th.length ? ' (' + th.length + ')' : ''}</button>}
-      </div>
+      {/* v8.16: company · view, the job title, then the approval tag and when it was updated (date and window too on a phone) */}
+      <div className="text-white" style={{ background: 'linear-gradient(135deg,#1a0533 0%,#2d0a5e 60%,#4c1d95 100%)' }} data-plan-head="1"><div className={`${model ? 'max-w-7xl mx-auto px-4 sm:px-6 lg:px-8' : 'px-4'} py-3 flex items-start gap-3`}>
+        <div className="flex-1 min-w-0"><div className="text-xs opacity-80 truncate">{d.company || 'Flight plan'}{d.view_name ? ' · ' + d.view_name : ''}</div>
+          <h1 className="font-bold text-base sm:text-lg leading-snug truncate">{(model && model.title) || d.title || 'Flight plan'}</h1>
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 mt-1 text-xs">
+            {approved != null && <span data-plan-status={approved ? 'approved' : 'pending'} className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-semibold ${approved ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900'}`}>
+              <PvIcon name={approved ? 'check' : 'hourglass'} size={13} />{approved ? 'Approved for flight' : 'Awaiting flight approval'}</span>}
+            {model && (model.when || model.window) && <span className="md:hidden opacity-90" data-plan-when="1">{[model.when, model.window].filter(Boolean).join(' · ')}</span>}
+            {d.snapshot_at && <span className="opacity-75">Updated {fmtT(d.snapshot_at)}</span>}
+          </div></div>
+        {!d.error && !st.loading && <button type="button" data-plan-comments-open="1" onClick={() => setPanel(!panel)} aria-label={'Comments' + (th.length ? ' (' + th.length + ')' : '')} className="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/15 hover:bg-white/25 text-sm font-semibold">
+          <PvIcon name="message" size={17} /><span className="hidden sm:inline">Comments</span>{th.length ? <span className="sm:hidden text-xs">{th.length}</span> : null}{th.length ? <span className="hidden sm:inline">({th.length})</span> : null}</button>}
+      </div></div>
       {st.loading ? <p className="p-6 text-slate-500">Loading the plan…</p> : d.error ? <div className="p-6"><div className="bg-white rounded-2xl p-6 text-center text-slate-700" data-plan-link-error="1">{d.error}</div></div> :
         <div className="flex-1 flex min-h-0 relative">
           {model ? <div className="flex-1 min-w-0 overflow-y-auto" data-plan-scroll="1"><PlanViewer model={model} counts={counts} onComment={(k) => { setSection(k); setPanel(true); }} /></div>
