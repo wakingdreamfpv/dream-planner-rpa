@@ -3,6 +3,7 @@
 
 import { setAddress, BackClose, usePlace, useSubTab } from '../nav/backNav.js'; // v8.8
 import Dashboard, { Access as CrewAccess, Shared as CrewShared } from '../dashboard/Dashboard.jsx';
+import Icon, { SECTION } from '../ui/Icon.jsx';
 import crewFormScript from '../crew/crewFormScript.js?raw';
 import qrcode from 'qrcode-generator';
 import { ObserverPanel, CrpObserverReview, CrewObserverBar, ObserverRegister, useJobSignatures, SigList } from '../observer/Observer.jsx';
@@ -229,7 +230,7 @@ import { mergePlans, applyChoices, samePlan, planDiffLabels, getBase, putBase, d
         const keFmtS = (s) => keFloor1(s * 3.6) + ' kph';
 
         // --- APP VERSION (written into every save and backup) ---
-        const APP_VERSION = '8.18';
+        const APP_VERSION = '8.19';
         // Today's date (or a given date) in the device's own time zone, as YYYY-MM-DD.
         // toISOString() is UTC, which gives yesterday's date before 10 am in Queensland.
         const localISODate = (d) => { const x = d ? new Date(d) : new Date(); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
@@ -2989,7 +2990,7 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
                 <span className="flex-1 truncate">{p.title}</span>
                 <span className="font-mono text-xs text-slate-500">{pct}%</span>
               </div>
-              <div className="h-2 bg-slate-100 rounded-full mt-2 overflow-hidden"><div className={`h-full ${col} transition-all duration-200`} style={{ width: pct + '%' }}></div></div>
+              <div className="h-2 bg-slate-100 rounded-full mt-2 overflow-hidden"><div className={`h-full ${col} transition-[width] duration-200`} style={{ width: pct + '%' }}></div></div>
               <div className="text-[11px] text-slate-500 mt-1.5 flex gap-2">
                 <span className="truncate flex-1">{p.state === 'run' ? (p.phase === 'Reading' ? 'Reading ' : p.phase + (p.name ? ': ' : '')) + (p.name || '') : p.phase}</span>
                 {p.total > 1 && <span className="whitespace-nowrap">{p.state === 'run' ? 'File ' + Math.min(p.i + 1, p.total) : p.total} of {p.total}</span>}
@@ -5772,6 +5773,7 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
           const liveModelRef = React.useRef(null);
           React.useEffect(() => { generatePDFRef2.current = (o) => generatePDF(o); dbRef2.current = db; liveModelRef.current = (v) => buildLiveModel(v); });
           const [pdfMenu, setPdfMenu] = useState(null); // v7.17: { custom: null | { name, sections } }
+          const [headMenu, setHeadMenu] = useState(false); // v8.19: phone header ⋯ menu (New operation, Export PDF)
           // v7.19: the live link's data — the plan as a view (same sections as the PDF view), shown in the app's own look
           const buildLiveModel = (view) => {
             const on = (k) => pdfSecOn(view && view.sections, k), ov = overview, co = companyFor(ov), W = opWindow(ov);
@@ -12210,7 +12212,7 @@ View in the Database & Settings tab.`);
             const aw = [];
             if (isCrpCloud) aw.push(...cloudAwaiting());
             if (awaitingInd > 0) aw.push({ kind: 'induction', icon: 'fa-id-card', color: 'text-violet-600', label: `${awaitingInd} induction${awaitingInd === 1 ? '' : 's'} or spotter sign-off${awaitingInd === 1 ? '' : 's'} to review`, sub: 'Pilot inductions and EVLOS spotter training: check and certify', cta: 'Review', act: () => window.dispatchEvent(new Event('wd-open-crew')) });
-            if (curStarted && curMissing > 0) aw.push({ icon: 'fa-asterisk', color: 'text-rose-500', label: `${curMissing} mandatory item${curMissing === 1 ? '' : 's'} left on “${cur.name}”`, cta: 'Fix', act: () => setActiveTab('preliminary') });
+            // v8.19: the open job's mandatory items show in the Current job card, not again in this list
             drafts.forEach(x => { const u = x.plan ? uidOf(x.plan) : (x.cloudJob && x.cloudJob.plan_uid); x.otherReoc = !!otherReocOf(u); });
             drafts.forEach(x => { if (x.approved && x.rpName && !x.rpSigned) aw.push({ icon: 'fa-signature', color: 'text-sky-600', label: `RPIC signature pending: ${x.name}`, sub: x.rpName, act: () => openDashJob(x) }); });
             drafts.forEach(x => { if (x.date && x.date < todayIso && !x.otherReoc) aw.push({ icon: 'fa-clipboard-list', color: 'text-amber-500', label: `Flown? Log and complete: ${x.name}`, sub: fmtDate(x.date), cta: 'Log', act: () => { openDashJob(x); setTimeout(() => setActiveTab('log'), 300); } }); });
@@ -12261,7 +12263,9 @@ View in the Database & Settings tab.`);
               crewMode: !!isCrewRole, crew: isCrewRole ? (crewCloud ? { ...crewCloud, induction: myInd } : null) : null,
               free: isFree, greeting: (hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening') + (first ? ', ' + first : ''),
               company: isFree ? ((overview.operatorProfile || {}).name || '') : isCrewRole ? (((crewCloud || {}).company || {}).name || '') : ((db.companyProfile || {}).name || ''),
-              current: { started: curStarted, name: String(overview.operationName || '').trim() },
+              current: (() => { const w = opWindow(overview), f = (iso) => { const [y, m, dd] = String(iso || '').split('-'); return dd && m && y ? dd + '/' + m + '/' + y : (iso || ''); }; // v8.19: the Current job card
+                return { started: curStarted, name: String(overview.operationName || '').trim(), id: overview.identifier || '', client: overview.clientName || '',
+                  when: w.sd ? (w.ed && w.ed !== w.sd ? f(w.sd) + '–' + f(w.ed) : f(w.sd)) : '', status: approval.flightAuthApproved ? 'Approved' : 'Draft', missing: curMissing }; })(),
               jobLoc: jl ? { ...jl, label: (String(overview.operationName || '').trim() || 'Current job') + ' site' } : null,
               nextJob: upcoming[0] || null, upcoming, drafts, completed, todo, pilots, fleet: fleetRows, compliance: comp, awaiting: aw, batteries, monthly,
               personal: { flights: db.personalFlights || [], fleet: Object.keys(db.fleet || {}).filter(k => k && !(db.fleet[k] || {}).sample && !(db.fleet[k] || {}).suggested),
@@ -12280,6 +12284,7 @@ View in the Database & Settings tab.`);
           const dashActions = {
             newJob: () => { if (isFree) handleResetForm(); else { if (!guardAutoDraft(() => latestRef.current.startNewOperation())) return; if (!dirty || window.confirm('Start a new operation? Unsaved changes to the open job will be lost.')) startNewOperation(); } },
             continueJob: () => setActiveTab('preliminary'),
+            showMissing: () => { const m = reqItems.filter(i => !i.ok && i.stage === 'release'); if (m.length) jumpToReq(m[0].id); else setActiveTab('preliminary'); }, // v8.19: the first item the Current job card counts
             goTab: (t) => setActiveTab(t),
             todoIgnore: (id, on) => { const m = { ...(db.todoDismissed || {}) }; if (on) m[id] = new Date().toISOString(); else delete m[id]; updateDb('todoDismissed', m); },
             exportBackup: () => handleExportDb(),
@@ -13270,42 +13275,52 @@ View in the Database & Settings tab.`);
                 </div>
               )}
               <header className="print:hidden" style={{background:"linear-gradient(135deg,#1a0533 0%,#2d0a5e 50%,#1a0533 100%)",boxShadow:"0 4px 24px rgba(139,92,246,0.3)"}}>
-                <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-3 md:py-6 flex flex-col md:flex-row justify-between md:items-center gap-2.5 md:gap-4" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
+                {/* v8.19: one grid: title + tools on the left, actions on the right; on phones a compact title row (avatar, Save, ⋯) with the tools underneath */}
+                <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5 md:py-5 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 md:gap-y-1" style={{ paddingTop: 'max(0.625rem, env(safe-area-inset-top))' }}>
                   <div className="min-w-0">
-                    <h1 className="text-lg sm:text-2xl font-bold flex items-center gap-2 text-white min-w-0">
-                      <i className="fa-solid fa-plane-departure text-lg sm:text-2xl shrink-0" style={{color:"#c084fc"}}></i>
+                    <h1 className="text-base sm:text-2xl font-bold flex items-center gap-2 text-white min-w-0">
+                      <i className="hidden sm:inline fa-solid fa-plane-departure text-2xl shrink-0" style={{color:"#c084fc"}}></i>
                       <span className="truncate" data-head-company="1">{(isFree ? (overview.operatorProfile || {}).name : isCrewRole ? ((crewCloud && crewCloud.company) || {}).name : (db.companyProfile && db.companyProfile.name)) || 'Dream Planner RPA'}</span>
-                      <span data-beta-badge="1" title="Beta: the planner is still being improved. Keep your exported PDFs." className="shrink-0 px-2 py-0.5 rounded-md bg-amber-400 text-amber-950 text-[10px] sm:text-xs font-extrabold tracking-wider leading-none" style={{ transform: 'rotate(-4deg)' }}>BETA</span>
+                      <span data-beta-badge="1" title="Beta: the planner is still being improved. Keep your exported PDFs." className="shrink-0 px-2 py-0.5 rounded-md bg-amber-400 text-amber-950 text-xs font-bold leading-none" style={{ transform: 'rotate(-4deg)' }}>Beta</span>
                     </h1>
-                    <p className="hidden sm:block text-slate-400 text-xs mt-0.5">Dream Flight RPA — Operations Planner — Form F.1{(() => { const co = isCrewRole ? ((crewCloud && crewCloud.company) || {}) : (db.companyProfile || {}); return co.reocNumber ? ` · ReOC: ${co.reocNumber}` : ''; })()} <span className="ml-1 px-1.5 py-0.5 rounded bg-white/10 text-slate-300 font-mono text-[10px]">v{APP_VERSION}</span></p>
-                    {/* v7.52: the Dream Flight tools on the same website (their own pages, same tab) */}
-                    <nav aria-label="Dream Flight tools" data-head-tools="1" className="flex items-center gap-3 mt-1 text-[11px] sm:text-xs">
-                      <a href="/tools/" data-head-tool="tools" className="text-violet-200 hover:text-white font-semibold"><i className="fa-solid fa-toolbox mr-1"></i>Tools</a>
-                      <a href="/hud/" data-head-tool="hud" className="text-violet-200 hover:text-white font-semibold"><i className="fa-solid fa-display mr-1"></i>HUD Studio</a>
-                      <a href="/log/" data-head-tool="log" className="text-violet-200 hover:text-white font-semibold"><i className="fa-solid fa-book mr-1"></i>Flight Log</a>
-                    </nav>
+                    <p className="hidden md:block text-slate-300 text-xs mt-0.5">Dream Flight RPA · Operations planner · Form F.1{(() => { const co = isCrewRole ? ((crewCloud && crewCloud.company) || {}) : (db.companyProfile || {}); return co.reocNumber ? ` · ReOC: ${co.reocNumber}` : ''; })()} <span className="ml-1 px-1.5 py-0.5 rounded bg-white/10 text-slate-300 font-mono text-xs">v{APP_VERSION}</span></p>
                   </div>
-                  <div className="flex flex-nowrap md:flex-wrap items-center md:justify-end gap-1.5 sm:gap-2 md:gap-3" data-header-actions="1">
+                  <div className="flex flex-nowrap items-center justify-end gap-1.5 sm:gap-2 md:row-span-2" data-header-actions="1">
                     <span id="wd-account-slot" className="self-center min-w-0 shrink"></span>
-                    <span className="flex-1 md:hidden"></span>
-                    <button onClick={handleResetForm} className="shrink-0 flex items-center gap-2 bg-slate-800 hover:bg-slate-700 px-3 sm:px-4 py-2 rounded-lg text-sm font-medium transition-colors border border-slate-700 text-slate-300 hover:text-white">
-                      <i className="fa-solid fa-rotate-left"></i> <span className="hidden sm:inline">New Operation</span><span className="sm:hidden">New</span>
+                    <button onClick={handleResetForm} data-head-new="1" className="hidden md:flex shrink-0 items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-semibold text-white border border-white/40 hover:bg-white/10 hover:border-white/60 transition-colors">
+                      <Icon name="plus" /> New operation
                     </button>
-                    {liveIsOn && <span data-live-sync={liveState || (dirty ? 'pending' : 'synced')} title="Live sync: this job saves to your account by itself and stays the same on every device" className={`hidden sm:inline-flex self-center items-center text-xs font-semibold px-2 py-1 rounded-full whitespace-nowrap ${liveState === 'offline' || liveState === 'error' ? 'bg-slate-600 text-white' : liveState === 'review' ? 'bg-amber-400 text-amber-950' : 'bg-emerald-600/90 text-white'}`}>
+                    {liveIsOn && <span data-live-sync={liveState || (dirty ? 'pending' : 'synced')} title="Live sync: this job saves to your account by itself and stays the same on every device" className={`hidden md:inline-flex self-center items-center text-xs font-semibold px-2 py-1 rounded-full whitespace-nowrap ${liveState === 'offline' || liveState === 'error' ? 'bg-slate-600 text-white' : liveState === 'review' ? 'bg-amber-400 text-amber-950' : 'bg-emerald-600/90 text-white'}`}>
                       <i className={`fa-solid ${liveState === 'offline' ? 'fa-plane-slash' : liveState === 'review' ? 'fa-code-merge' : liveState === 'saving' || dirty ? 'fa-rotate' : 'fa-cloud'} mr-1`}></i>{liveState === 'offline' ? 'Offline: saved here' : liveState === 'error' ? 'Not synced' : liveState === 'review' ? 'Changes to review' : liveState === 'saving' || dirty ? 'Syncing…' : 'Live · synced'}</span>}
-                    <span data-save-state={dirty ? 'dirty' : 'clean'} className={`${(dirty || lastSavedAt) ? 'hidden sm:inline-flex' : 'hidden'} self-center items-center text-xs font-semibold px-2 py-1 rounded-full whitespace-nowrap ${dirty ? 'bg-amber-400 text-amber-950' : 'bg-white/10 text-slate-300'}`} title={dirty ? 'Changes since the last save are kept in an autosaved working copy until you Save Draft' : ''}>
-                      {dirty ? <><i className="fa-solid fa-circle text-[7px] mr-1 align-middle"></i>Unsaved changes</> : lastSavedAt ? <><i className="fa-solid fa-check mr-1"></i>Saved {new Date(lastSavedAt).toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit' })}</> : null}
+                    <span data-save-state={dirty ? 'dirty' : 'clean'} className={`${(dirty || lastSavedAt) ? 'hidden md:inline-flex' : 'hidden'} self-center items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full whitespace-nowrap ${dirty ? 'bg-amber-400 text-amber-950' : 'bg-white/10 text-slate-300'}`} title={dirty ? 'Changes since the last save are kept in an autosaved working copy until you Save draft' : ''}>
+                      {dirty ? <><span className="w-1.5 h-1.5 rounded-full bg-amber-950"></span>Unsaved changes</> : lastSavedAt ? <><Icon name="check" />Saved {new Date(lastSavedAt).toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit' })}</> : null}
                     </span>
-                    <button onClick={handleSaveDraftPlan} className="shrink-0 relative flex items-center gap-2 bg-amber-700 hover:bg-amber-600 px-3 sm:px-4 py-2 rounded-lg text-sm font-medium transition-colors border border-amber-600 text-white print:hidden">
-                      <i className="fa-solid fa-pen-to-square"></i> <span className="hidden sm:inline">Save Draft</span><span className="sm:hidden">Save</span>{dirty && <span data-save-dot="1" className="sm:hidden absolute -top-1 -right-1 w-3 h-3 rounded-full bg-amber-300 ring-2 ring-[#2d0a5e]" title="Unsaved changes"></span>}
+                    <button onClick={handleSaveDraftPlan} data-head-save="1" className="shrink-0 relative flex items-center gap-1.5 sm:gap-2 bg-amber-700 hover:bg-amber-600 px-2.5 sm:px-4 py-2 rounded-lg text-sm font-semibold transition-colors border border-amber-600 text-white print:hidden">
+                      <Icon name="save" /> <span className="hidden md:inline">Save draft</span><span className="md:hidden">Save</span>{dirty && <span data-save-dot="1" className="md:hidden absolute -top-1 -right-1 w-3 h-3 rounded-full bg-amber-300 ring-2 ring-[#2d0a5e]" title="Unsaved changes"></span>}
                     </button>
-                    <div className="shrink-0 flex print:hidden relative">
-                    <button onClick={() => generatePDF()} style={{background:"#7c3aed",border:"1px solid #7c3aed"}} className="flex items-center gap-2 px-3 sm:px-4 py-2 rounded-l-lg text-sm font-medium text-white transition-colors">
-                      <i className="fa-solid fa-file-pdf"></i> <span className="hidden sm:inline">Export PDF</span><span className="sm:hidden">PDF</span>
+                    <div className="hidden md:flex shrink-0 print:hidden relative">
+                    <button onClick={() => generatePDF()} data-head-pdf="1" style={{background:"#7c3aed",border:"1px solid #7c3aed"}} className="flex items-center gap-2 px-3 sm:px-4 py-2 rounded-l-lg text-sm font-semibold text-white transition-colors hover:brightness-110">
+                      <Icon name="file-text" /> Export PDF
                     </button>
-                    <button type="button" data-pdf-views-open="1" aria-label="PDF views" title="PDF views: client, my record, WHS, CASA…" onClick={() => setPdfMenu(pdfMenu ? null : { custom: null })} style={{background:"#6d28d9",border:"1px solid #7c3aed"}} className="px-2 py-2 rounded-r-lg text-sm text-white border-l border-violet-400"><i className="fa-solid fa-caret-down"></i></button>
+                    <button type="button" data-pdf-views-open="1" aria-label="PDF views" title="PDF views: client, my record, WHS, CASA…" onClick={() => setPdfMenu(pdfMenu ? null : { custom: null })} style={{background:"#6d28d9",border:"1px solid #7c3aed"}} className="px-2 py-2 rounded-r-lg text-sm text-white border-l border-violet-400"><Icon name="chevron-down" /></button>
+                    </div>
+                    <div className="md:hidden relative shrink-0 print:hidden">
+                      <button type="button" data-head-more="1" aria-label="More actions" aria-haspopup="menu" aria-expanded={headMenu} onClick={() => setHeadMenu(v => !v)} className="w-10 h-10 flex items-center justify-center rounded-lg text-white border border-white/30 hover:bg-white/10 transition-colors"><Icon name="more" /></button>
+                      {headMenu && <>
+                        <div className="fixed inset-0 z-[1290]" onClick={() => setHeadMenu(false)}></div>
+                        <div role="menu" data-head-menu="1" className="absolute right-0 top-full mt-2 z-[1300] w-56 bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 text-sm">
+                          <button type="button" role="menuitem" data-head-menu-new="1" onClick={() => { setHeadMenu(false); handleResetForm(); }} className="w-full flex items-center gap-3 px-4 py-2.5 text-left text-slate-800 hover:bg-slate-50"><span className="text-violet-600"><Icon name="plus" /></span>New operation</button>
+                          <button type="button" role="menuitem" data-head-menu-pdf="1" onClick={() => { setHeadMenu(false); generatePDF(); }} className="w-full flex items-center gap-3 px-4 py-2.5 text-left text-slate-800 hover:bg-slate-50"><span className="text-violet-600"><Icon name="file-text" /></span>Export PDF</button>
+                          <button type="button" role="menuitem" data-head-menu-views="1" onClick={() => { setHeadMenu(false); setPdfMenu({ custom: null }); }} className="w-full flex items-center gap-3 px-4 py-2.5 text-left text-slate-800 hover:bg-slate-50"><span className="text-violet-600"><Icon name="chevron-down" /></span>PDF views…</button>
+                        </div></>}
                     </div>
                   </div>
+                  {/* v7.52: the Dream Flight tools on the same website (their own pages, same tab) */}
+                  <nav aria-label="Dream Flight tools" data-head-tools="1" className="col-span-2 md:col-span-1 flex items-center gap-4 text-sm">
+                    <a href="/tools/" data-head-tool="tools" className="inline-flex items-center gap-1.5 text-violet-200 hover:text-white font-semibold transition-colors"><Icon name="wrench" />Tools</a>
+                    <a href="/hud/" data-head-tool="hud" className="inline-flex items-center gap-1.5 text-violet-200 hover:text-white font-semibold transition-colors"><Icon name="monitor" />HUD Studio</a>
+                    <a href="/log/" data-head-tool="log" className="inline-flex items-center gap-1.5 text-violet-200 hover:text-white font-semibold transition-colors"><Icon name="book" />Flight log</a>
+                  </nav>
                 </div>
               </header>
               {isBeta && (
@@ -13337,12 +13352,12 @@ View in the Database & Settings tab.`);
                 const w = opWindow(overview);
                 const f = (iso) => { if (!iso) return ''; const [y, m, d] = String(iso).split('-'); return d && m && y ? d + '/' + m + '/' + y : iso; };
                 const when = w.sd ? (w.ed && w.ed !== w.sd ? f(w.sd) + '–' + f(w.ed) : f(w.sd)) : '';
-                const status = approval.flightAuthApproved ? ['Approved', 'bg-emerald-100 text-emerald-800'] : dirty ? ['Unsaved', 'bg-amber-100 text-amber-900'] : lastSavedAt ? ['Saved', 'bg-slate-100 text-slate-600'] : null;
+                const status = approval.flightAuthApproved ? ['Approved', 'bg-emerald-100 text-emerald-800'] : (!dirty && lastSavedAt) ? ['Saved', 'bg-slate-100 text-slate-600'] : null; // v8.19: "Unsaved" shows once, in the header
                 const goName = () => { setActiveTab('preliminary'); setTimeout(() => { const el = document.querySelector('input[name="operationName"]'); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.focus({ preventScroll: true }); } }, 250); };
                 return (
                   <div data-job-bar="1" className="print:hidden sticky top-0 z-[1100] bg-white/95 backdrop-blur border-b border-slate-200 shadow-sm">
                     <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-11 flex items-center gap-2 sm:gap-3 min-w-0">
-                      <i className="fa-solid fa-clipboard-list text-violet-600 shrink-0"></i>
+                      <span className="text-violet-600"><Icon name="clipboard-list" /></span>
                       <button type="button" data-allow-locked="1" onClick={goName} title={name ? 'Operation / event name' : 'Add the operation / event name'} className="min-w-0 flex-1 sm:flex-none text-left truncate font-semibold text-sm sm:text-[15px] text-slate-800 hover:text-violet-700" data-job-bar-name="1">
                         {name || <span className="text-slate-400 font-normal italic">Untitled job, tap to name it</span>}
                       </button>
@@ -13350,9 +13365,9 @@ View in the Database & Settings tab.`);
                       <span className="hidden sm:inline text-xs font-mono text-slate-400 shrink-0">{overview.identifier}</span>
                       {when && <span className="text-xs text-slate-500 shrink-0" data-job-bar-date="1">{when}</span>}
                       <span className="hidden sm:block flex-1"></span>
-                      {status && <span className={`shrink-0 text-[11px] font-bold px-2 py-0.5 rounded-full ${status[1]}`} data-job-bar-status={status[0]}>{status[0]}</span>}
-                      {IS_HOSTED && signedIn && <button type="button" data-allow-locked="1" data-job-comments="1" onClick={() => openCollab('comments', 'all')} title="Comments & suggested edits" className="shrink-0 text-xs font-semibold px-2 py-1 rounded-md border border-slate-200 text-slate-700 hover:bg-violet-50"><i className="fa-regular fa-comments"></i><span className="hidden sm:inline ml-1">Comments</span>{commentCount ? <span className="ml-1 px-1.5 rounded-full bg-amber-500 text-white" data-job-comments-n={commentCount}>{commentCount}</span> : null}</button>}
-                      {isCrpCloud && <button type="button" data-allow-locked="1" data-job-share="1" onClick={() => openCollab('share')} title="Share a live link with your client or crew" className="shrink-0 text-xs font-semibold px-2 py-1 rounded-md bg-violet-600 text-white hover:bg-violet-700"><i className="fa-solid fa-link"></i><span className="hidden sm:inline ml-1">Share</span></button>}
+                      {status && <span className={`shrink-0 text-xs font-semibold px-2 py-0.5 rounded-full ${status[1]}`} data-job-bar-status={status[0]}>{status[0]}</span>}
+                      {IS_HOSTED && signedIn && <button type="button" data-allow-locked="1" data-job-comments="1" onClick={() => openCollab('comments', 'all')} title="Comments & suggested edits" className="shrink-0 inline-flex items-center gap-1 text-xs font-semibold px-2 py-1 rounded-md border border-slate-200 text-slate-700 hover:bg-violet-50 transition-colors"><Icon name="message" /><span className="hidden sm:inline">Comments</span>{commentCount ? <span className="ml-1 px-1.5 rounded-full bg-amber-500 text-white" data-job-comments-n={commentCount}>{commentCount}</span> : null}</button>}
+                      {isCrpCloud && <button type="button" data-allow-locked="1" data-job-share="1" onClick={() => openCollab('share')} title="Share a live link with your client or crew" className="shrink-0 inline-flex items-center gap-1 text-xs font-semibold px-2 py-1 rounded-md bg-violet-600 text-white hover:bg-violet-700 transition-colors"><Icon name="share" /><span className="hidden sm:inline">Share</span></button>}
                     </div>
                   </div>
                 );
@@ -13362,39 +13377,18 @@ View in the Database & Settings tab.`);
                 <div className="hidden md:block md:col-span-1 print:hidden">
                   <div className={`md:sticky md:top-16 ${activeTab === 'database' ? 'flex flex-col gap-3 max-h-[calc(100dvh-5rem)]' : 'space-y-3'}`}>
                   <nav data-side-nav="1" className={`${activeTab === 'database' ? 'wd-nav-compact shrink-0' : 'space-y-1'} bg-white p-3 rounded-xl shadow-sm border border-slate-200`}>
-                    <button data-allow-locked="1" data-nav-home="1" onClick={() => setActiveTab('home')} className={`w-full flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-lg transition-colors ${activeTab === 'home' ? 'bg-violet-700 text-white' : 'text-slate-600 hover:bg-slate-50'}`}>
-                      <i className={`fa-solid fa-house text-lg w-6 ${activeTab === 'home' ? '' : 'text-violet-600'}`}></i> Home
-                    </button>
-                    <div className="border-t border-slate-100 my-2"></div>
-                    <button data-allow-locked="1" onClick={() => setActiveTab('preliminary')} className={`w-full flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-lg transition-colors ${activeTab === 'preliminary' ? 'bg-blue-50 text-blue-700' : 'text-slate-600 hover:bg-slate-50'}`}>
-                      <i className="fa-solid fa-circle-check text-lg w-6"></i> Preliminary
-                      {reqMissing('preliminary').length > 0 && <span data-sidebar-left="preliminary" className="ml-auto bg-rose-100 text-rose-700 py-0.5 px-2 rounded-full text-xs font-bold" title="Mandatory items still to record">{reqMissing('preliminary').length} left</span>}
-                    </button>
-                    <button data-allow-locked="1" onClick={() => setActiveTab('jsa')} className={`w-full flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-lg transition-colors ${activeTab === 'jsa' ? 'bg-blue-50 text-blue-700' : 'text-slate-600 hover:bg-slate-50'}`}>
-                      <i className={`fa-solid fa-triangle-exclamation text-lg w-6 ${isJsaRequired ? 'text-amber-500' : ''}`}></i> JSA & Risk
-{reqMissing('jsa').length > 0 && <span data-sidebar-left="jsa" className="ml-auto bg-rose-100 text-rose-700 py-0.5 px-2 rounded-full text-xs font-bold" title="Mandatory items still to record">{reqMissing('jsa').length} left</span>}
-                    </button>
-                    <button data-allow-locked="1" onClick={() => setActiveTab('approval')} className={`w-full flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-lg transition-colors ${activeTab === 'approval' ? 'bg-blue-50 text-blue-700' : 'text-slate-600 hover:bg-slate-50'}`}>
-                      <i className="fa-solid fa-file-signature text-lg w-6"></i> Authorisation
-                      {reqMissing('approval').length > 0 && <span data-sidebar-left="approval" className="ml-auto bg-rose-100 text-rose-700 py-0.5 px-2 rounded-full text-xs font-bold" title="Mandatory items still to record">{reqMissing('approval').length} left</span>}
-                    </button>
-                    <button data-allow-locked="1" onClick={() => setActiveTab('log')} className={`w-full flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-lg transition-colors ${activeTab === 'log' ? 'bg-blue-50 text-blue-700' : 'text-slate-600 hover:bg-slate-50'}`}>
-                      <i className="fa-solid fa-clipboard-list text-lg w-6"></i> Flight Log
-                      {reqMissing('log').length > 0 && <span data-sidebar-left="log" className="ml-auto bg-rose-100 text-rose-700 py-0.5 px-2 rounded-full text-xs font-bold" title="Mandatory items still to record">{reqMissing('log').length} left</span>}
-                    </button>
-                    <div className="border-t border-slate-100 my-2"></div>
-                    <button data-allow-locked="1" onClick={() => setActiveTab('compliance')} className={`w-full flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-lg transition-colors ${activeTab === 'compliance' ? 'bg-teal-700 text-white' : 'text-slate-600 hover:bg-slate-50'}`}>
-                      <i className={`fa-solid fa-calendar-check text-lg w-6 ${activeTab === 'compliance' ? '' : 'text-teal-600'}`}></i> Compliance Calendar
-                      {complianceCalendarAlerts && complianceCalendarAlerts.total > 0 && (
-                        <span className="ml-auto text-xs font-bold bg-amber-400 text-amber-900 px-1.5 py-0.5 rounded-full">{complianceCalendarAlerts.total}</span>
-                      )}
-                    </button>
-                    <button data-allow-locked="1" onClick={() => setActiveTab('database')} className={`w-full flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-lg transition-colors ${activeTab === 'database' ? 'bg-purple-800 text-white' : 'text-slate-600 hover:bg-slate-50'}`}>
-                      <i className="fa-solid fa-database text-lg text-indigo-600 w-6"></i> Database & Settings
-                      {complianceAlerts && complianceAlerts.length > 0 && (
-                        <span className="ml-auto text-xs font-bold bg-red-500 text-white px-1.5 py-0.5 rounded-full">{complianceAlerts.length}</span>
-                      )}
-                    </button>
+                    {/* v8.19: line icons, one colour per section (the same in the phone tab bar) */}
+                    {[['home', 'Home'], null, ['preliminary', 'Preliminary', reqMissing('preliminary').length], ['jsa', 'JSA & risk', reqMissing('jsa').length], ['approval', 'Authorisation', reqMissing('approval').length], ['log', 'Flight log', reqMissing('log').length], null,
+                      ['compliance', 'Compliance calendar', (complianceCalendarAlerts && complianceCalendarAlerts.total) || 0, 'amber'], ['database', 'Database & settings', (complianceAlerts && complianceAlerts.length) || 0, 'red']].map((it, i) => {
+                      if (!it) return <div key={'d' + i} className="border-t border-slate-100 my-2"></div>;
+                      const [k, label, n, badge] = it, S = SECTION[k], on = activeTab === k;
+                      return <button key={k} data-allow-locked="1" data-nav-home={k === 'home' ? '1' : undefined} data-nav={k} aria-current={on ? 'page' : undefined} onClick={() => setActiveTab(k)}
+                        className={`w-full flex items-center gap-3 px-3.5 py-2.5 text-sm font-medium rounded-lg transition-colors ${on ? S.on : 'text-slate-700 hover:bg-slate-50'}`}>
+                        <span className={`w-6 flex justify-center ${on && k === 'home' ? 'text-white' : S.text}`}><Icon name={S.icon} /></span><span className="text-left">{label}</span>
+                        {n > 0 && (badge === 'amber' ? <span className="ml-auto text-xs font-bold bg-amber-400 text-amber-950 px-1.5 py-0.5 rounded-full">{n}</span>
+                          : badge === 'red' ? <span className="ml-auto text-xs font-bold bg-red-500 text-white px-1.5 py-0.5 rounded-full">{n}</span>
+                          : <span data-sidebar-left={k} className="ml-auto bg-rose-100 text-rose-700 py-0.5 px-2 rounded-full text-xs font-bold whitespace-nowrap" title="Mandatory items still to record">{n} left</span>)}
+                      </button>; })}
                   </nav>
                   {/* v6.1: Database & Settings section menu (scrolls on its own) */}
                   {activeTab === 'database' && dbSections.length > 0 && (
@@ -13420,20 +13414,20 @@ View in the Database & Settings tab.`);
                 {!tour && (
                   <nav data-mobile-tabs="1" className="md:hidden fixed bottom-0 inset-x-0 z-[1200] bg-white/95 backdrop-blur border-t border-slate-200 shadow-[0_-4px_16px_rgba(15,23,42,0.08)] print:hidden" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
                     <div className="grid grid-cols-7">
-                      {[['home', 'fa-house', 'Home', 0, 'rose'],
-                        ['preliminary', 'fa-circle-check', 'Plan', reqMissing('preliminary').length, 'rose'],
-                        ['jsa', 'fa-triangle-exclamation', 'JSA', reqMissing('jsa').length, 'rose'],
-                        ['approval', 'fa-file-signature', 'Approve', reqMissing('approval').length, 'rose'],
-                        ['log', 'fa-clipboard-list', 'Log', reqMissing('log').length, 'rose'],
-                        ['compliance', 'fa-calendar-check', 'Calendar', (complianceCalendarAlerts && complianceCalendarAlerts.total) || 0, 'amber'],
-                        ['database', 'fa-database', 'Settings', (complianceAlerts && complianceAlerts.length) || 0, 'red']].map(([k, ic, label, n, col]) => (
+                      {[['home', 'Home', 0, 'rose'],
+                        ['preliminary', 'Plan', reqMissing('preliminary').length, 'rose'],
+                        ['jsa', 'JSA', reqMissing('jsa').length, 'rose'],
+                        ['approval', 'Approve', reqMissing('approval').length, 'rose'],
+                        ['log', 'Log', reqMissing('log').length, 'rose'],
+                        ['compliance', 'Calendar', (complianceCalendarAlerts && complianceCalendarAlerts.total) || 0, 'amber'],
+                        ['database', 'Settings', (complianceAlerts && complianceAlerts.length) || 0, 'red']].map(([k, label, n, col]) => (
                         <button key={k} type="button" data-allow-locked="1" data-mtab={k} aria-label={label} aria-current={activeTab === k ? 'page' : undefined}
                           onClick={() => { setActiveTab(k); try { window.scrollTo({ top: 0 }); } catch (e) {} }}
-                          className={`relative flex flex-col items-center justify-center gap-0.5 pt-2 pb-1.5 min-h-[56px] text-[10px] font-semibold ${activeTab === k ? 'text-violet-700' : 'text-slate-500'}`}>
-                          {activeTab === k && <span className="absolute top-0 left-2 right-2 h-0.5 rounded-full bg-violet-600"></span>}
-                          <i className={`fa-solid ${ic} text-[17px]`}></i>
+                          className={`relative flex flex-col items-center justify-center gap-1 pt-2 pb-1.5 min-h-[56px] text-[11px] font-semibold ${activeTab === k ? 'text-slate-900' : 'text-slate-500'}`}>
+                          {activeTab === k && <span className={`absolute top-0 left-2 right-2 h-0.5 rounded-full ${SECTION[k].bar}`}></span>}
+                          <span className={SECTION[k].text}><Icon name={SECTION[k].icon} /></span>
                           <span className="leading-none">{label}</span>
-                          {n > 0 && <span data-mtab-left={k} className={`absolute top-1 left-1/2 ml-1.5 min-w-[17px] h-[17px] px-1 rounded-full text-[10px] leading-[17px] text-center font-bold ${col === 'amber' ? 'bg-amber-400 text-amber-950' : col === 'red' ? 'bg-red-500 text-white' : 'bg-rose-500 text-white'}`}>{n}</span>}
+                          {n > 0 && <span data-mtab-left={k} className={`absolute top-1 left-1/2 ml-1.5 min-w-[17px] h-[17px] px-1 rounded-full text-[11px] leading-[17px] text-center font-bold ${col === 'amber' ? 'bg-amber-400 text-amber-950' : col === 'red' ? 'bg-red-500 text-white' : 'bg-rose-500 text-white'}`}>{n}</span>}
                         </button>
                       ))}
                     </div>
@@ -13989,7 +13983,7 @@ View in the Database & Settings tab.`);
                                 style={{left:`${p.x}%`, top:`${p.y}%`, zIndex:20, cursor:'grab'}}
                                 onMouseDown={e => { e.stopPropagation(); const rect=opsMapRef.current?.getBoundingClientRect(); if(rect) setDraggingMarker({type:'vertex',id:i,rect}); }}
                                 onClick={e => { e.stopPropagation(); if(!draggingMarker) setMapData(prev=>({...prev,areaPolygon:prev.areaPolygon.filter((_,idx)=>idx!==i)})); }}>
-                                <div className={`w-3 h-3 rounded-full border-2 border-blue-700 shadow-md transition-all ${draggingMarker?.type==='vertex'&&draggingMarker?.id===i?'bg-yellow-300':'bg-white hover:bg-blue-100'}`}></div>
+                                <div className={`w-3 h-3 rounded-full border-2 border-blue-700 shadow-md transition-[background-color,transform,box-shadow] ${draggingMarker?.type==='vertex'&&draggingMarker?.id===i?'bg-yellow-300':'bg-white hover:bg-blue-100'}`}></div>
                               </div>
                             ))}
 
@@ -14001,7 +13995,7 @@ View in the Database & Settings tab.`);
                                 onMouseDown={e => mapInteraction==='pan' && handleMarkerMouseDown(e,'launches',m.id)}
                                 onClick={e => { e.stopPropagation(); if(!draggingMarker) setSelectedMarker(s=>s?.id===m.id?null:{type:'launches',id:m.id}); }}>
                                 <div className="flex flex-col items-center select-none">
-                                  <div className={`flex items-center justify-center w-8 h-8 rounded-full shadow-lg border-2 transition-all ${selectedMarker?.id===m.id?'bg-blue-400 border-yellow-300 ring-2 ring-yellow-300 scale-110':'bg-blue-600 border-white'}`}>
+                                  <div className={`flex items-center justify-center w-8 h-8 rounded-full shadow-lg border-2 transition-[background-color,border-color,transform,box-shadow] ${selectedMarker?.id===m.id?'bg-blue-400 border-yellow-300 ring-2 ring-yellow-300 scale-110':'bg-blue-600 border-white'}`}>
                                     <i className="fa-solid fa-plane-departure text-white text-[11px]"></i>
                                   </div>
                                   <div className="w-0 h-0" style={{borderLeft:'5px solid transparent',borderRight:'5px solid transparent',borderTop:`8px solid ${selectedMarker?.id===m.id?'#60a5fa':'#2563eb'}`}}></div>
@@ -14025,7 +14019,7 @@ View in the Database & Settings tab.`);
                                 onMouseDown={e => mapInteraction==='pan' && handleMarkerMouseDown(e,'recoveries',m.id)}
                                 onClick={e => { e.stopPropagation(); if(!draggingMarker) setSelectedMarker(s=>s?.id===m.id?null:{type:'recoveries',id:m.id}); }}>
                                 <div className="flex flex-col items-center select-none">
-                                  <div className={`flex items-center justify-center w-8 h-8 rounded-full shadow-lg border-2 transition-all ${selectedMarker?.id===m.id?'bg-purple-400 border-yellow-300 ring-2 ring-yellow-300 scale-110':'bg-purple-600 border-white'}`}>
+                                  <div className={`flex items-center justify-center w-8 h-8 rounded-full shadow-lg border-2 transition-[background-color,border-color,transform,box-shadow] ${selectedMarker?.id===m.id?'bg-purple-400 border-yellow-300 ring-2 ring-yellow-300 scale-110':'bg-purple-600 border-white'}`}>
                                     <i className="fa-solid fa-plane-arrival text-white text-[11px]"></i>
                                   </div>
                                   <div className="w-0 h-0" style={{borderLeft:'5px solid transparent',borderRight:'5px solid transparent',borderTop:`8px solid ${selectedMarker?.id===m.id?'#a855f7':'#7c3aed'}`}}></div>
@@ -14047,7 +14041,7 @@ View in the Database & Settings tab.`);
                                 style={{left:`${sign.x||50}%`, top:`${sign.y||50}%`, zIndex:selectedMarker?.id===`s${i}`?50:10, cursor:mapInteraction==='pan'?(draggingMarker?.id===i&&draggingMarker?.type==='signage'?'grabbing':'grab'):'default'}}
                                 onMouseDown={e => { e.stopPropagation(); if(mapInteraction==='pan') handleMarkerMouseDown(e,'signage',i); }}
                                 onClick={e => { e.stopPropagation(); if(!draggingMarker) setSelectedMarker(s=>s?.id===`s${i}`?null:{type:'signage',id:`s${i}`}); }}>
-                                <div className={`flex items-center justify-center w-8 h-8 rounded-full shadow-lg border-2 select-none transition-all ${selectedMarker?.id===`s${i}`?'bg-amber-300 border-yellow-300 ring-2 ring-yellow-300 scale-110':'bg-amber-500 border-white'}`}>
+                                <div className={`flex items-center justify-center w-8 h-8 rounded-full shadow-lg border-2 select-none transition-[background-color,border-color,transform,box-shadow] ${selectedMarker?.id===`s${i}`?'bg-amber-300 border-yellow-300 ring-2 ring-yellow-300 scale-110':'bg-amber-500 border-white'}`}>
                                   <i className="fa-solid fa-triangle-exclamation text-slate-900 text-sm"></i>
                                 </div>
                                 {selectedMarker?.id===`s${i}` && (
@@ -16761,7 +16755,7 @@ View in the Database & Settings tab.`);
                                 {approveBlocked && <div data-approve-locked="1" className="basis-full text-xs text-slate-500"><i className="fa-solid fa-lock mr-1"></i>{approveBlocked}</div>}
                                 <button type="button" role="switch" aria-checked={on} data-approve-toggle="1" onClick={flip} disabled={!can || !!approveBlocked}
                                   className={`relative w-24 h-12 rounded-full transition-colors flex-shrink-0 ${on ? 'bg-emerald-600' : can ? 'bg-slate-300 hover:bg-slate-400' : 'bg-slate-200 cursor-not-allowed'}`}>
-                                  <span className={`absolute top-1 w-10 h-10 bg-white rounded-full shadow transition-all flex items-center justify-center text-xs font-bold ${on ? 'left-[3.25rem] text-emerald-700' : 'left-1 text-slate-400'}`}>{on ? 'ON' : 'OFF'}</span>
+                                  <span className={`absolute top-1 w-10 h-10 bg-white rounded-full shadow transition-[left,right,background-color] flex items-center justify-center text-xs font-bold ${on ? 'left-[3.25rem] text-emerald-700' : 'left-1 text-slate-400'}`}>{on ? 'ON' : 'OFF'}</span>
                                 </button>
                               </div>
                             );

@@ -10,7 +10,7 @@ with sync_playwright() as p:
     pg.goto(URL); pg.wait_for_timeout(7500)
     R.check('a new visitor gets the free planner, not the sign-in screen', pg.locator('[data-testid=gate]').count() == 0 and pg.locator('[data-free-banner]').count() == 1)
     R.check('a new visitor sees the free welcome', pg.locator('[data-free-intro-close]').count() == 1)
-    R.check('BETA sticker shows for visitors', pg.locator('header [data-beta-badge]').count() == 1 and pg.locator('header [data-beta-badge]').inner_text() == 'BETA')
+    R.check('BETA sticker shows for visitors', pg.locator('header [data-beta-badge]').count() == 1 and pg.locator('header [data-beta-badge]').inner_text().lower() == 'beta')
     R.check('Sign in is on the free bar', pg.locator('[data-free-banner] button', has_text='Sign in').count() == 1)
     pg.click('[data-free-intro-close]'); pg.wait_for_timeout(300)
     pg.evaluate(CAPTURE_PDF)

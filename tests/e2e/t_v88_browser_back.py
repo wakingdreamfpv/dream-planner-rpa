@@ -2,7 +2,7 @@
 import sys, os; sys.path.insert(0, os.path.dirname(__file__))
 from harness import *
 R = Run(); ensure_server()
-TAB = "()=>{const m={'Home':'home','Preliminary':'preliminary','JSA':'jsa','Authorisation':'approval','Flight Log':'log','Compliance':'compliance','Database':'database'};const b=[...document.querySelectorAll('[data-side-nav] button')].find(b=>/bg-violet-700|bg-blue-50 |bg-teal-700|bg-purple-800/.test(b.className));if(!b)return '';const t=b.innerText.trim();return m[Object.keys(m).find(k=>t.startsWith(k))]||t}"
+TAB = "()=>{const b=document.querySelector('[data-side-nav] [aria-current=page]');return b?b.dataset.nav:''}"  # v8.19: the side menu marks the open tab
 MTAB = "()=>{const b=document.querySelector('[data-mobile-tabs] [aria-current=page]');return b&&b.dataset.mtab}"
 UID = "()=>window.__wdFpState().overview.uid"
 LOAD = "()=>{const b=[...document.querySelectorAll('button')].find(x=>x.innerText.trim()==='Load'&&x.offsetParent); b&&b.click(); return !!b}"

@@ -40,7 +40,7 @@ with sync_playwright() as p:
     n = pg.locator('[data-job-comments-n]')
     R.check('job bar: Comments with the open count, and Share', n.count() == 1 and n.get_attribute('data-job-comments-n') == '5' and pg.locator('[data-job-share]').count() == 1, n.count())
     pg.evaluate(JS_INC, 'Home'); pg.wait_for_timeout(800)
-    aw = pg.inner_text('[data-widget=awaiting]') if pg.locator('[data-widget=awaiting]').count() else ''
+    aw = pg.inner_text('[data-awaiting]') if pg.locator('[data-awaiting]').count() else ''
     R.check('Awaiting action: comments and suggested edits on the job', '1 comment and 4 suggested edits on Bridge Shoot' in aw, aw[:300])
     pg.evaluate(JS_INC, 'JSA & Risk'); pg.wait_for_timeout(500)
     R.check('section chips with counts (risk register: 3)', pg.locator('[data-comment-chip=risks]').count() == 1 and '3' in pg.inner_text('[data-comment-chip=risks]'))
