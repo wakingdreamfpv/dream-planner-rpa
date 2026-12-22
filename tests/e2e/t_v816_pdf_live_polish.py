@@ -39,7 +39,7 @@ with sync_playwright() as p:
     R.check('PDF: labels in sentence case, no tracked capitals', 'text-transform:uppercase' not in std and 'SECTION 1' not in std and 'Section 1' in std and '>Operation ID<' in std and '>Start date &amp; time<' in std)
     R.check('PDF: section titles in sentence case', all(x in std for x in ['Operations overview &amp; preliminary assessment', 'Job safety assessment (JSA)', 'Risk assessment register', 'Approval &amp; flight authorisation', 'Post-flight log']))
     m = re.search(r'data-risk-matrix="pdf"(.*?)data-pdf-risk-table', std, re.S)
-    R.check('PDF: risk legend beside the matrix, Arial with normal letter spacing, soft tints', m and 'data-risk-legend="beside"' in m.group(1) and 'letter-spacing:normal' in m.group(0) and 'system-ui' not in m.group(0) and '#f8c4bf' in m.group(0) and '#e8392c;color' not in m.group(0))
+    R.check('PDF: risk legend beside the matrix, Arial with normal letter spacing, soft tints', m and 'data-risk-legend="beside"' in m.group(1) and 'letter-spacing:normal' in m.group(0) and 'system-ui' not in m.group(0) and '#ffc9c9' in m.group(0) and '#ff0000;color' not in m.group(0) and 'Accepted by' in m.group(0) and 'Extreme<' not in m.group(0))
     R.check('PDF: one owner for every risk → no Owner column, one line under the table', 'data-pdf-risk-table="one-owner"' in std and '>Owner<' not in std and 'Owner for all risks: <b>RPIC</b>' in std)
     cl = std[std.find('<!--S:prelim-->'):std.find('<!--S:map-->')]
     R.check('PDF: checklist ticks are the SVG tick icon, not a ✓ character', 'data-pdf-tick="1"' in cl and '✓' not in cl, cl.count('data-pdf-tick'))
