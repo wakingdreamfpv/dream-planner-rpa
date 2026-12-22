@@ -24,7 +24,7 @@ with sync_playwright() as p:
     txt = load(pg, 'standardVlos')
     R.check('standard VLOS softened, 30 m kept', 'soft barriers if needed' in txt and 'Increase signage density' not in txt and 'Minimum 30 m clearance' in txt)
     txt = load(pg, 'oonpP2NightEventLifter')
-    R.check('night lifter hold point kept', 'HOLD POINT' in txt and 'where the aircraft allows' in txt)
+    R.check('night lifter: Schedule 1.3 hold point gone (v8.12)', 'HOLD POINT' not in txt and 'Schedule 1.3' not in txt and 'where the aircraft allows' in txt)
     R.check('no page errors', not errs, errs[:3])
     b.close()
 R.done()

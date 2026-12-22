@@ -1,5 +1,19 @@
 # Planner changelog
 
+## v8.19 — Risk ratings match the Ops Manual
+
+- **The risk matrix now matches the Ops Manual's risk rating matrix (Table 9).** Three levels: High, Medium and Low. There's no Extreme level any more.
+- **Rated higher than before:** 3D and 2C go from Low to Medium.
+- **Rated lower than before:** 2A (improbable but catastrophic) goes from High to Medium. 5A, 5B and 4A go from Extreme to High, now the top level.
+- **The key shows who accepts each level:** High (CEO, activity suspended), Medium (chief remote pilot, reduce to ALARP), Low (chief remote pilot). In the PDF too.
+- **Removed the CASA.OONP.0079 Schedule 1.3 risk** from the Night riverside fireworks and Night outdoor event (mini-lifter) templates. Jobs that already have it keep it.
+- Ratings on saved jobs change by themselves, because they're worked out from likelihood and consequence.
+
+**Supabase steps:** nothing to do.
+
+### Technical notes (v8.19, for Claude Code)
+- From the branch `v8.12-risk-matrix-ops-manual` (never released under that number). `RISK_LEVELS` / `RISK_BANDS` / `RISK_BANDS_SOFT` (PDF) in planner.jsx are the only source of ratings; `EXTREME` is gone. Test: `tests/e2e/t_v812_risk_matrix.py`.
+
 ## v8.18 — Custom aircraft in log imports, and the audit log kept small
 
 **Custom aircraft**

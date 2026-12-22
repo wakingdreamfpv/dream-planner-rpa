@@ -11,7 +11,7 @@ with sync_playwright() as p:
     sel.select_option('oonpP2NightEventLifter'); pg.wait_for_timeout(200)
     pg.evaluate("()=>{const b=[...document.querySelectorAll('button')].find(x=>x.innerText.trim()==='Load'&&x.offsetParent); b&&b.click(); return !!b}"); pg.wait_for_timeout(1200)
     txt = pg.inner_text('body')
-    R.check('16 risks loaded, starting with the night OONP hold point', 'Schedule 1.3' in txt and 'Mini-lifter (≈1.5 kg, prop-guarded) impact with a person' in txt and 'Filming members of the public' in txt, [d for d in dl][-2:])
+    R.check('15 risks loaded, no Schedule 1.3 hold point (v8.12)', 'Schedule 1.3' not in txt and len(pg.evaluate('()=>window.__wdFpState().risks')) == 15 and 'Mini-lifter (≈1.5 kg, prop-guarded) impact with a person' in txt and 'Filming members of the public' in txt, [d for d in dl][-2:])
     risks = pg.evaluate("""()=>new Promise(r=>setTimeout(()=>r(null),10))""")
     R.check('no page errors', not errs, errs[:3])
     b.close()
