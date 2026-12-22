@@ -1,5 +1,27 @@
 # Planner changelog
 
+## v8.18 — Custom aircraft in log imports, and the audit log kept small
+
+**Custom aircraft**
+- **Fixed: a job's custom aircraft wasn't offered when importing radio logs.** If a job's aircraft was picked as **Custom** with its name typed underneath (e.g. a 2.2" custom cinewhoop), **Import flight logs** and **Log dump** skipped it. The typed name is now offered under **On this job**, and flights import against it. Importing for many jobs at once does the same.
+- Pressing **Enter** in the custom aircraft name box now saves it to the fleet, as the box says (before, only clicking away did).
+
+**Database**
+- **Fixed for good: the audit log filled the database.** Every save of a job copied the whole plan into the audit log twice, until the database was full and nobody could sign in. A job's audit entry now keeps who, when, status, title, dates and revision, but not the plan. The audit log was emptied on 21/12/2026 to recover from the full disk (entries before then are gone; jobs, plans, sign-offs and kept copies were not affected).
+- Old job entries in the audit log have the plan taken out. Locked records and kept copies aren't touched and still hold the whole plan.
+- **Backups:** the daily backup holds the newest 20,000 audit entries, without job plans. The full audit log stays in the database.
+
+**Supabase steps:**
+1. SQL Editor › New query › paste `supabase/migrations/0023_slim_audit_log.sql` (first line says v8.18) › Run. The emergency fix from 21/12/2026 already put this rule in place, so running it again is harmless.
+2. Edge Functions › backup › Code › replace everything with `supabase/functions/backup/index.ts` (first line says v8.18) › Deploy. Verify JWT stays off.
+
+### Technical notes (v8.18, for Claude Code)
+- Combines the branches `v8.14-custom-rpa-logs` and `v8.15-slim-audit-log`; 8.14 and 8.15 were never released under those numbers.
+- `jobRpaNames(ov, approval)` maps `'Custom'` to `overview.customRpaType`; used by `logJobRpas` and `bulkJobList` (`rpas`).
+- `audit_row()` drops `plan` from `before`/`after` for `jobs`, after the "nothing really changed" check, so plan-only saves still log who/when/rev.
+- `backup` reads `audit_log` newest first in pages of 250 up to `AUDIT_MAX`, strips `plan` (`slimAudit`), returns oldest first, and adds `notes.audit_log` when capped.
+- Tests: `tests/e2e/t_v814_custom_rpa_logs.py`, `supabase/tests/rls21.test.mjs`, `tests/unit_backup_audit.mjs`.
+
 ## v8.17 — Set one drone for many flights when importing logs
 
 - **Import logs: one menu sets the drone for every flight.** At the top of the window, pick a drone in **Set all flights to** and every flight changes at once.
