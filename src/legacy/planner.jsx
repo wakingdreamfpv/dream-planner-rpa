@@ -75,6 +75,31 @@ import { mergePlans, applyChoices, samePlan, planDiffLabels, getBase, putBase, d
         const keSpd = (v) => keFloorTo(v * 3.6, 1).toFixed(1) + ' kph · ' + keFloorTo(v, 2).toFixed(2) + ' m/s';
         const keM = (h, exact) => exact ? keFloorTo(h, 2).toFixed(2) : String(parseFloat(h.toFixed(2)));
         const keFt = (h, exact) => (exact ? keFloorTo(h * 3.28084, 1) : Math.round(h * 3.28084 * 10) / 10).toFixed(1);
+        // ── v8.17: one aircraft for many flights ── shared by Log dump (Flight Log) and the bulk import on Home.
+        // Nothing picked: the menu sets every flight being added. Some picked: it sets just those, then clears the picks
+        // so the next group can be done. onJob / rest: aircraft names; lab: how a name reads in the menu.
+        function LogMassPick({ items, onJob, rest, lab, onSet, onPick }) {
+          const live = items.filter(it => it.include), picked = live.filter(it => it.pick), target = picked.length ? picked : live, n = target.length;
+          if (live.length < 2) return null;
+          const all = picked.length === live.length;
+          return (
+            <div data-mass-pick="1" className="px-4 sm:px-5 py-2.5 border-b border-indigo-100 bg-indigo-50 flex items-center gap-x-3 gap-y-2 flex-wrap text-sm text-slate-800">
+              <label className="flex items-center gap-2 cursor-pointer font-semibold"><input type="checkbox" data-mass-all="1" checked={all} ref={el => { if (el) el.indeterminate = picked.length > 0 && !all; }} onChange={() => onPick(live.map(it => it.key), !all)} />Select all</label>
+              <label className="flex items-center gap-2 flex-wrap flex-1 min-w-[14rem]"><span data-mass-label="1">{picked.length ? `Set the ${n} selected flight${n === 1 ? '' : 's'} to` : `Set all ${n} flights to`}</span>
+                <select data-mass-rpa="1" value="" onChange={e => { const r = e.target.value; if (r) onSet(target.map(it => it.key), r); }} className="flex-1 min-w-[10rem] max-w-[18rem] px-2 py-1.5 border border-indigo-300 rounded bg-white text-sm">
+                  <option value="">Choose aircraft…</option>
+                  {onJob.length > 0 && <optgroup label="On this job">{onJob.map(r => <option key={r} value={r}>{lab(r)}</option>)}</optgroup>}
+                  {rest.length > 0 && <optgroup label={onJob.length ? 'Rest of the fleet' : 'Fleet'}>{rest.map(r => <option key={r} value={r}>{lab(r)}</option>)}</optgroup>}
+                </select></label>
+              <span className="text-xs text-slate-600">{picked.length ? 'Shift-click selects a run of flights.' : 'More than one drone? Tick the box beside Aircraft on its flights first.'}</span>
+            </div>
+          );
+        }
+        // tick handler with shift-click ranges; order: the rows as shown on screen
+        const massPickKeys = (order, lastKey, key, shift) => {
+          const a = order.indexOf(lastKey), b = order.indexOf(key);
+          return shift && a >= 0 && b >= 0 ? order.slice(Math.min(a, b), Math.max(a, b) + 1) : [key];
+        };
         function KeChartPanel({ settings, rpa, view, onView, onAdd }) {
           const L = computeKeLimits(settings || {});
           if (!L) return <div className="text-sm text-slate-500 italic mt-4">Select an RPA or enter a weight &gt; 0 to generate the impact energy chart.</div>;
@@ -204,7 +229,7 @@ import { mergePlans, applyChoices, samePlan, planDiffLabels, getBase, putBase, d
         const keFmtS = (s) => keFloor1(s * 3.6) + ' kph';
 
         // --- APP VERSION (written into every save and backup) ---
-        const APP_VERSION = '8.16';
+        const APP_VERSION = '8.17';
         // Today's date (or a given date) in the device's own time zone, as YYYY-MM-DD.
         // toISOString() is UTC, which gives yesterday's date before 10 am in Queensland.
         const localISODate = (d) => { const x = d ? new Date(d) : new Date(); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
@@ -5494,6 +5519,7 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
           // Drop a stack of radio logs (EdgeTX CSV). Each flight goes to the job flown that day (by the job's dates) and to an
           // aircraft (radio model in the file name, then battery cells). You check the matches, then they're saved into the
           // jobs. Battery used and OONP / Non-OONP are left for you to fill in.
+          const massLast = useRef(null); // v8.17: last ticked flight, for shift-click
           const [bulkLogs, setBulkLogs] = useState(null); // { items, jobs, dupes, empty, clock, done }
           const bulkJobKey = (p) => ((p && p.overview) || {}).uid || ('op:' + ((p && p.id) || ''));
           const bulkLocalDay = (ms) => { const d = new Date(ms); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
@@ -13034,11 +13060,16 @@ View in the Database & Settings tab.`);
               {bulkLogs && (() => {
                 const d = bulkLogs, fleetNames = Object.keys(logFleet()).sort((a, b) => a.localeCompare(b));
                 const setItem = (key, patch) => setBulkLogs(prev => ({ ...prev, items: prev.items.map(it => it.key === key ? { ...it, ...patch } : it) }));
+                const setMany = (keys, patch) => setBulkLogs(prev => ({ ...prev, items: prev.items.map(it => keys.includes(it.key) ? { ...it, ...patch } : it) }));
+                const many = d.items.filter(it => it.include).length > 1;
+                const tickPick = (it, e) => { const live = days.flatMap(g => g.items).filter(x => x.include).map(x => x.key); setMany(massPickKeys(live, massLast.current, it.key, e.nativeEvent && e.nativeEvent.shiftKey), { pick: e.target.checked }); massLast.current = it.key; };
+                const massJob = [...new Set(d.items.flatMap(it => { const j = d.jobs.find(x => x.key === it.job); return j ? j.rpas : []; }))].filter(r => r && r !== 'Custom').sort((a, b) => a.localeCompare(b));
+                const massLab = (r) => { const c = parseInt(((db.fleet || {})[r] || {}).cells) || 0; return r + (c ? ' · ' + c + 'S' : ''); };
                 const jobsBy = {}; d.jobs.forEach(j => { jobsBy[j.key] = j; });
                 const nReady = d.items.filter(it => it.include && it.rpa && it.job).length, nOpen = d.items.filter(it => it.include && (!it.rpa || !it.job)).length;
                 const fmtT = (ms) => new Date(ms).toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit', hour12: false });
                 const days = []; d.items.forEach(it => { const day = bulkLocalDay(it.t.startMs); let g = days.find(x => x.day === day); if (!g) days.push(g = { day, items: [] }); g.items.push(it); });
-                const setDayJob = (day, job) => setBulkLogs(prev => ({ ...prev, items: prev.items.map(it => { if (bulkLocalDay(it.t.startMs) !== day) return it; const j = d.jobs.find(x => x.key === job); const g = guessAircraft(it.t, it.file, db.fleet, j ? j.rpas : []); return { ...it, job, jobSet: true, rpa: it.rpa && it.rpa !== it.g.rpa ? it.rpa : (g.rpa || it.rpa), g }; }) }));
+                const setDayJob = (day, job) => setBulkLogs(prev => ({ ...prev, items: prev.items.map(it => { if (bulkLocalDay(it.t.startMs) !== day) return it; const j = d.jobs.find(x => x.key === job); const g = guessAircraft(it.t, it.file, db.fleet, j ? j.rpas : []); return { ...it, job, jobSet: true, rpa: it.rpa && (it.rpaSet || it.rpa !== it.g.rpa) ? it.rpa : (g.rpa || it.rpa), g }; }) }));
                 const jobLabel = (j) => j.title + (j.op ? ' · ' + j.op : '') + (j.from ? ' · ' + new Date(j.from + 'T00:00').toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }) + (j.to !== j.from ? '–' + new Date(j.to + 'T00:00').toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }) : '') : ' · no date');
                 return (
                   <div className="fixed inset-0 z-[3000] bg-slate-900/60 flex items-center justify-center p-2 sm:p-3 print:hidden" data-testid="bulk-logs"><BackClose onBack={() => setBulkLogs(null)} />
@@ -13068,6 +13099,7 @@ View in the Database & Settings tab.`);
                           <div className="text-xs text-slate-500">A copy from before is in Database &amp; Settings → Restore safety copy.</div>
                         </div>
                       ) : (
+                      <><LogMassPick items={d.items} onJob={massJob} rest={fleetNames.filter(r => !massJob.includes(r))} lab={massLab} onSet={(keys, rpa) => setMany(keys, { rpa, rpaSet: true, pick: false })} onPick={(keys, pick) => setMany(keys, { pick })} />
                       <div className="overflow-auto flex-1 p-3 sm:p-4 space-y-4">
                         {days.map(g => {
                           const dayJobs = [...new Set(g.items.map(it => it.job))];
@@ -13086,18 +13118,19 @@ View in the Database & Settings tab.`);
                                 const lc = likelyCells(it.t.vStart), j = jobsBy[it.job];
                                 return (
                                 <div key={it.key} data-bulk-row={it.key} className={`px-3 py-2 grid grid-cols-[auto_1fr] sm:grid-cols-[auto_10rem_1fr_1fr] gap-x-3 gap-y-1.5 items-center text-xs ${!it.include ? 'opacity-40' : (!it.rpa || !it.job) ? 'bg-amber-50' : ''}`}>
-                                  <input type="checkbox" checked={it.include} onChange={e => setItem(it.key, { include: e.target.checked })} />
+                                  <input type="checkbox" checked={it.include} onChange={e => setItem(it.key, { include: e.target.checked, pick: false })} />
                                   <div><div className="font-mono font-semibold text-slate-800">{fmtT(it.t.startMs)} · {fmtMmSs(it.t.durationSec)}</div>
                                     <div className="text-[10px] text-slate-400 truncate" title={it.file}>{it.file}{lc ? ' · ' + lc + 'S' : ''}{it.t.maxAltM != null ? ' · ' + Math.round(it.t.maxAltM * 3.28084) + ' ft' : ''}</div></div>
                                   <div className="col-span-2 sm:col-span-1">
-                                    <select data-bulk-job={it.key} value={it.job} onChange={e => { const jj = d.jobs.find(x => x.key === e.target.value); const g2 = guessAircraft(it.t, it.file, logFleet(), jj ? jj.rpas : []); setItem(it.key, { job: e.target.value, jobSet: true, g: g2, rpa: it.rpa && it.rpa !== it.g.rpa ? it.rpa : (g2.rpa || it.rpa) }); }}
+                                    <select data-bulk-job={it.key} value={it.job} onChange={e => { const jj = d.jobs.find(x => x.key === e.target.value); const g2 = guessAircraft(it.t, it.file, logFleet(), jj ? jj.rpas : []); setItem(it.key, { job: e.target.value, jobSet: true, g: g2, rpa: it.rpa && (it.rpaSet || it.rpa !== it.g.rpa) ? it.rpa : (g2.rpa || it.rpa) }); }}
                                       className={`w-full px-1.5 py-1 border rounded bg-white ${it.job ? 'border-slate-300' : 'border-amber-400'}`}>
                                       <option value="">Choose job… ({it.jobWhy})</option>
                                       {d.jobs.map(jj => <option key={jj.key} value={jj.key}>{jobLabel(jj)}</option>)}
                                     </select>
                                     {j && j.approved && <div className="text-[10px] text-emerald-700 mt-0.5">approved plan</div>}
                                   </div>
-                                  <div className="col-span-2 sm:col-span-1">
+                                  <div className="col-span-2 sm:col-span-1 flex items-center gap-2">
+                                    {many && <input type="checkbox" data-mass-tick={it.key} aria-label={'Select ' + it.file} title="Select, then set the aircraft for all selected flights at once" checked={!!it.pick} disabled={!it.include} onChange={e => tickPick(it, e)} />}
                                     <select data-bulk-rpa={it.key} value={it.rpa} onChange={e => setItem(it.key, { rpa: e.target.value, rpaSet: true })} className={`w-full px-1.5 py-1 border rounded bg-white ${it.rpa ? 'border-slate-300' : 'border-amber-400'}`}>
                                       <option value="">Choose aircraft…</option>
                                       {(() => { const onJ = j ? j.rpas.filter(r => r && r !== 'Custom') : [], rest = fleetNames.filter(r => !onJ.includes(r));
@@ -13111,7 +13144,7 @@ View in the Database & Settings tab.`);
                             </div>
                           </div>);
                         })}
-                      </div>)}
+                      </div></>)}
                       {!d.done && <div className="px-4 sm:px-5 py-3 border-t border-slate-200 flex items-center gap-3 flex-wrap">
                         <div className="text-xs text-slate-600 flex-1 min-w-[10rem]">
                           {nOpen > 0 && <span className="inline-block mr-2 mb-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold">{nOpen} still need a job or aircraft</span>}
@@ -13126,9 +13159,13 @@ View in the Database & Settings tab.`);
                 );
               })()}
               {logDump && (() => {
-                const d = logDump, dFleet = d.fleet || db.fleet || {}, fleetNames = Object.keys(dFleet).sort((a, b) => a.localeCompare(b));
+                const d = logDump, dFleet = { ...(d.fleet || {}), ...logDumpFleet() }, // v8.17: live, so a company fleet that arrives late still shows
+                   fleetNames = Object.keys(dFleet).sort((a, b) => a.localeCompare(b));
                 const job = (d.job || overview.rpaTypes || []).filter(r => dFleet[r]);
                 const setItem = (key, patch) => setLogDump(prev => ({ ...prev, items: prev.items.map(it => it.key === key ? { ...it, ...patch } : it) }));
+                const setMany = (keys, patch) => setLogDump(prev => ({ ...prev, items: prev.items.map(it => keys.includes(it.key) ? { ...it, ...patch } : it) }));
+                const tickPick = (it, e) => { const live = d.items.filter(x => x.include).map(x => x.key); setMany(massPickKeys(live, massLast.current, it.key, e.nativeEvent && e.nativeEvent.shiftKey), { pick: e.target.checked }); massLast.current = it.key; };
+                const many = d.items.filter(it => it.include).length > 1, cellsOf = (r) => parseInt((dFleet[r] || {}).cells) || 0, labOf = (r) => r + (cellsOf(r) ? ' · ' + cellsOf(r) + 'S' : '');
                 const nReady = d.items.filter(it => it.include && it.rpa).length, nOpen = d.items.filter(it => it.include && !it.rpa).length;
                 const counts = {}; d.items.forEach(it => { if (it.include && it.rpa) counts[it.rpa] = (counts[it.rpa] || 0) + 1; });
                 const fmtD = (ms) => new Date(ms).toLocaleString('en-AU', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
@@ -13143,6 +13180,12 @@ View in the Database & Settings tab.`);
                         </div>
                         <button onClick={() => setLogDump(null)} className="text-slate-400 hover:text-slate-700 text-lg px-2" title="Cancel"><i className="fa-solid fa-xmark"></i></button>
                       </div>
+                      {/* v8.17: not signed in, the list is only the starter aircraft (or empty), so say so instead of letting a pilot pick the wrong one */}
+                      {IS_HOSTED && auth.state === 'out' && !editionTest && <div data-dump-signin="1" className="px-5 py-2.5 border-b border-amber-200 bg-amber-50 text-sm text-amber-900 flex items-center gap-3 flex-wrap">
+                        <span className="flex-1 min-w-[14rem]"><b>You're not signed in.</b> {isFree ? 'These are general example aircraft, not a company fleet.' : 'Only aircraft set up on this device are listed.'} Flying for a company? Sign in, open the job, then import, so you can pick its aircraft.</span>
+                        <button type="button" onClick={() => { setLogDump(null); window.dispatchEvent(new Event('wd-open-account')); }} className="px-3 py-1.5 rounded-md bg-slate-900 text-white text-sm font-semibold">Sign in</button>
+                      </div>}
+                      <LogMassPick items={d.items} onJob={fleetNames.filter(r => job.includes(r))} rest={fleetNames.filter(r => !job.includes(r))} lab={labOf} onSet={(keys, rpa) => setMany(keys, { rpa, pick: false })} onPick={(keys, pick) => setMany(keys, { pick })} />
                       <div className="overflow-auto flex-1">
                         <table className="w-full text-xs">
                           <thead className="sticky top-0 bg-slate-50 text-[10px] uppercase text-slate-500"><tr>
@@ -13154,7 +13197,7 @@ View in the Database & Settings tab.`);
                             const manual = it.rpa && it.rpa !== it.g.rpa;
                             return (
                               <tr key={it.key} className={`border-t border-slate-100 ${!it.include ? 'opacity-40' : !it.rpa ? 'bg-amber-50' : ''}`} data-dump-row={it.key}>
-                                <td className="px-2 py-1.5 text-center"><input type="checkbox" checked={it.include} onChange={e => setItem(it.key, { include: e.target.checked })} /></td>
+                                <td className="px-2 py-1.5 text-center"><input type="checkbox" checked={it.include} onChange={e => setItem(it.key, { include: e.target.checked, pick: false })} /></td>
                                 <td className="px-2 py-1.5 font-mono whitespace-nowrap">{fmtD(it.t.startMs)}</td>
                                 <td className="px-2 py-1.5 text-right font-mono">{fmtMmSs(it.t.durationSec)}</td>
                                 <td className="px-2 py-1.5 max-w-[14rem]"><div className="truncate" title={it.file}>{it.file}</div>{it.model && <div className="text-[10px] text-slate-400 truncate">model “{it.model}”</div>}</td>
@@ -13162,6 +13205,8 @@ View in the Database & Settings tab.`);
                                 <td className="px-2 py-1.5 text-center font-mono font-bold">{lc ? lc + 'S' : '—'}{(() => { const alt = (it.g.cand || []).filter(n => n !== lc && it.t.vStart / n >= 3.6 && it.t.vStart / n <= 4.4); return alt.length ? <span className="font-normal text-slate-400" title={'Could also be ' + alt.map(n => n + 'S').join(' or ')}>*</span> : null; })()}</td>
                                 <td className="px-2 py-1.5 text-right font-mono">{it.t.maxAltM != null ? it.t.maxAltM + ' m' : '—'}</td>
                                 <td className="px-2 py-1.5">
+                                  <div className="flex items-center gap-2">
+                                  {many && <input type="checkbox" data-mass-tick={it.key} aria-label={'Select ' + it.file} title="Select, then set the aircraft for all selected flights at once" checked={!!it.pick} disabled={!it.include} onChange={e => tickPick(it, e)} />}
                                   <select value={it.rpa} onChange={e => setItem(it.key, { rpa: e.target.value })} className={`w-full max-w-[13rem] px-1.5 py-1 border rounded bg-white ${it.rpa ? 'border-slate-300' : 'border-amber-400'}`}>
                                     <option value="">Choose aircraft…</option>
                                     {(() => {
@@ -13176,7 +13221,7 @@ View in the Database & Settings tab.`);
                                         {rest.length > 0 && <optgroup label={onJob.length ? 'Rest of the fleet' : 'Fleet'}>{rest.map(r => <option key={r} value={r}>{lab(r)}</option>)}</optgroup>}
                                       </>;
                                     })()}
-                                  </select>
+                                  </select></div>
                                   {/* v7.67: no "Why" column; a short hint only when the pick may be wrong */}
                                   {!manual && !it.rpa && <div className="text-[11px] text-amber-700 mt-0.5" data-dump-hint="pick">{opts.length > 1 ? 'Could be ' + opts.join(' or ') + '. Pick one.' : 'Pick the aircraft that flew this.'}</div>}
                                   {!manual && it.rpa && !/radio model|aircraft name/.test(it.g.why || '') && <div className="text-[11px] text-slate-500 mt-0.5" data-dump-hint="check">Best guess from the battery. Check it's right.</div>}
