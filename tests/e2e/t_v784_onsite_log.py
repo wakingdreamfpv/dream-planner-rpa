@@ -48,9 +48,9 @@ with sync_playwright() as p:
     # PDF: printed in Section 4 Part A, not in the OONP block
     pg.evaluate(CAPTURE_PDF); pg.evaluate(JS_INC, 'Export PDF'); pg.wait_for_timeout(3000)
     pdf = (pg.evaluate('window.__pdfs') or [''])[-1]
-    R.check('PDF lists the on-site tasks', 'ON-SITE PRE-FLIGHT TASKS' in pdf and all(i in pdf for i in ITEMS), len(pdf))
+    R.check('PDF lists the on-site tasks', 'On-site pre-flight tasks' in pdf and all(i in pdf for i in ITEMS), len(pdf))
     R.check('PDF shows the note and not-needed', 'Walked with venue ops' in pdf and '(not needed)' in pdf)
-    R.check('PDF prints them in the post-flight log section', pdf.find('ON-SITE PRE-FLIGHT TASKS') > pdf.find('<!--S:postflight-->') > 0)
+    R.check('PDF prints them in the post-flight log section', pdf.find('On-site pre-flight tasks') > pdf.find('<!--S:postflight-->') > 0)
     pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
     # edit: add an item as needed
     sec.locator('button:has-text("Edit")').first.click(); pg.wait_for_timeout(200)

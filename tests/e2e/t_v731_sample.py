@@ -35,7 +35,7 @@ with sync_playwright() as p:
     pg.evaluate(CAPTURE_PDF); pg.evaluate(JS_INC, 'Export PDF'); pg.wait_for_timeout(3500)
     pdfs = pg.evaluate('window.__pdfs') or []
     R.check('its PDF exports', pdfs and 'Suncorp Stadium Test Job 1' in pdfs[-1] and 'Acme Corp' in pdfs[-1] and 'Planned with Dream Flight RPA Planner' in pdfs[-1], len(pdfs))
-    R.check('v7.32: the map\'s own checks are never on the PDF', pdfs and 'Advanced Operations Map' in pdfs[-1] and 'Map checks' not in pdfs[-1] and 'To fix' not in pdfs[-1] and 'To check' not in pdfs[-1] and 'needs 30 m' not in pdfs[-1])
+    R.check('v7.32: the map\'s own checks are never on the PDF', pdfs and 'Advanced operations map' in pdfs[-1] and 'Map checks' not in pdfs[-1] and 'To fix' not in pdfs[-1] and 'To check' not in pdfs[-1] and 'needs 30 m' not in pdfs[-1])
     if SHOTS: pg.set_viewport_size({'width': 390, 'height': 844}); pg.wait_for_timeout(500); pg.screenshot(path=SHOTS + '/sample.png'); pg.set_viewport_size({'width': 1400, 'height': 950})
     R.check('sample: no page errors', not errs, errs[:2])
     pg.context.close()

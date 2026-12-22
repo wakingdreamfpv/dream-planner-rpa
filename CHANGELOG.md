@@ -1,8 +1,8 @@
 # Planner changelog
 
-## v8.14 — A tidier Home screen
+## v8.19 — A tidier Home screen
 
-(Numbered 8.14 because 8.13 is the splash drone release that went out just before.)
+(Numbered 8.19 because 8.13 to 8.18 went live while this was being checked.)
 
 - **Header:** buttons now read left to right: your account, **New operation**, the yellow **Unsaved changes** tag, orange **Save draft**, purple **Export PDF**. Tools, HUD Studio and Flight log keep their icons. The job bar no longer shows a second "Unsaved" tag.
 - **One icon style everywhere**, all the same size, and each section keeps one colour wherever it shows: Preliminary blue, JSA amber, Authorisation pink, Flight log teal, Compliance calendar green, Database & settings indigo. The phone tab bar uses the same colours.
@@ -16,11 +16,78 @@
 
 **Supabase steps:** nothing to do.
 
-### Technical notes (v8.14, for Claude Code)
+### Technical notes (v8.19, for Claude Code)
 - New `src/ui/Icon.jsx`: inline SVG line icons (24 viewBox, stroke 1.9, 18 px), `SECTION` colour map shared by the side menu and phone tabs, `faToIcon` maps Awaiting-action `fa-*` names.
 - Dashboard widgets: `weather/gonogo/daylight/sunpath/kp` → `conditions`; `awaiting` → inside `nextjob` (`[data-awaiting]`). `wd_dash_v1` v3 migration puts nextjob/actions/conditions first. `d.current` now carries id, when, status, client, missing (release-stage items); `a.showMissing` → `jumpToReq`.
 - Header is a 2-column grid so the one `#wd-account-slot` serves both layouts. `transition-all` replaced with specific transitions; body `overflow-x: clip` on phones; global `:focus-visible` outline in `app.css`.
 - Tests: `harness.JS_INC` matches button text case-insensitively (labels are sentence case now). Updated t_v85, t_v86, t_v88, t_v744, t_v718, t_v729 for the merged cards, sentence-case labels, "Beta" and the side menu's `aria-current`.
+## v8.18 — Custom aircraft in log imports, and the audit log kept small
+
+**Custom aircraft**
+- **Fixed: a job's custom aircraft wasn't offered when importing radio logs.** If a job's aircraft was picked as **Custom** with its name typed underneath (e.g. a 2.2" custom cinewhoop), **Import flight logs** and **Log dump** skipped it. The typed name is now offered under **On this job**, and flights import against it. Importing for many jobs at once does the same.
+- Pressing **Enter** in the custom aircraft name box now saves it to the fleet, as the box says (before, only clicking away did).
+
+**Database**
+- **Fixed for good: the audit log filled the database.** Every save of a job copied the whole plan into the audit log twice, until the database was full and nobody could sign in. A job's audit entry now keeps who, when, status, title, dates and revision, but not the plan. The audit log was emptied on 21/12/2026 to recover from the full disk (entries before then are gone; jobs, plans, sign-offs and kept copies were not affected).
+- Old job entries in the audit log have the plan taken out. Locked records and kept copies aren't touched and still hold the whole plan.
+- **Backups:** the daily backup holds the newest 20,000 audit entries, without job plans. The full audit log stays in the database.
+
+**Supabase steps:**
+1. SQL Editor › New query › paste `supabase/migrations/0023_slim_audit_log.sql` (first line says v8.18) › Run. The emergency fix from 21/12/2026 already put this rule in place, so running it again is harmless.
+2. Edge Functions › backup › Code › replace everything with `supabase/functions/backup/index.ts` (first line says v8.18) › Deploy. Verify JWT stays off.
+
+### Technical notes (v8.18, for Claude Code)
+- Combines the branches `v8.14-custom-rpa-logs` and `v8.15-slim-audit-log`; 8.14 and 8.15 were never released under those numbers.
+- `jobRpaNames(ov, approval)` maps `'Custom'` to `overview.customRpaType`; used by `logJobRpas` and `bulkJobList` (`rpas`).
+- `audit_row()` drops `plan` from `before`/`after` for `jobs`, after the "nothing really changed" check, so plan-only saves still log who/when/rev.
+- `backup` reads `audit_log` newest first in pages of 250 up to `AUDIT_MAX`, strips `plan` (`slimAudit`), returns oldest first, and adds `notes.audit_log` when capped.
+- Tests: `tests/e2e/t_v814_custom_rpa_logs.py`, `supabase/tests/rls21.test.mjs`, `tests/unit_backup_audit.mjs`.
+
+## v8.17 — Set one drone for many flights when importing logs
+
+- **Import logs: one menu sets the drone for every flight.** At the top of the window, pick a drone in **Set all flights to** and every flight changes at once.
+- **More than one drone that day?** Tick the box beside **Aircraft** on that drone's flights, then pick the drone: only the ticked flights change. The ticks then clear, ready for the next drone. Hold Shift and click to tick a run of flights. **Select all** ticks the lot.
+- It works in the Flight Log import and in **Add flight logs** on Home. The **Add** box on the left still decides which flights are imported.
+- **Not signed in? The import window now says so.** Without signing in, the planner only lists example aircraft, and its only FPV drone is a 5" quad. The window now explains that and has a **Sign in** button.
+- The company's aircraft now appear in the open import window even if they load a moment late.
+
+**Supabase steps:** nothing to do.
+
+### Technical notes (v8.17, for Claude Code)
+- `LogMassPick` is shared by the `logDump` and `bulkLogs` windows; `item.pick` is the selection, `item.include` is still what gets imported. `rpaSet` now survives a job change in the Home import.
+- The aircraft list in Log dump merges the snapshot with a live `logDumpFleet()`.
+- Tests: `tests/e2e/t_v817_mass_aircraft.py`.
+
+## v8.16 — Easier-to-read PDFs and a tidier client link
+
+Only the look changes: same sections, same information, same PDF views and share-link choices.
+
+**PDF print-outs**
+- **Bigger text.** Nothing in the tables is smaller than 8pt now (it was 6.5pt in many places); ordinary text is 9pt. The page footer stays small.
+- **Page 1:** under the job title there's a "job at a glance" row: Client, Date, Window, RPIC, Assessor. The red "PENDING" is now an amber **Awaiting RPIC sign-off** tag (green **Authorised** once signed, as before). The big banner in Approval is amber too while it waits.
+- **Labels read normally** ("Operation ID", "Start date & time", "Section 1") instead of small grey capitals.
+- **Risk matrix:** the colour key now sits beside the matrix, in softer shades of the same red / orange / yellow / green. The "T a s k  i s …" spaced-out letters are fixed.
+- **Risk register:** when every risk has the same owner, the Owner column is dropped and one line under the table says who (for example "Owner for all risks: RPIC").
+- **Fewer half-empty pages:** JSA, Approval, Post-flight and Flight log start on the same page as the section before when they fit. New pages still start before the maps, the risk register and the KE charts. Table rows and signature boxes are never split over two pages.
+- Checklist ticks are the same tick icon as the app. Flight record cards are two to a row so their text can be bigger.
+- The sample job (Acme Corp, Suncorp Stadium): Standard PDF 13 → 12 pages, Client PDF 9 → 9 pages.
+
+**Client live link (desktop and phone)**
+- **Header:** "Company · Client view", the job title, then an **Awaiting flight approval** (amber) or **Approved for flight** (green) tag and when it was updated. On a phone the date and flying window are in the header too.
+- **Job summary once**, as one row under the header on a computer: Client, Date, Flying window, Location, Job ID.
+- **Tabs renamed** Overview & map / Safety & risk / Approval, with the Home screen's coloured icons (blue, amber, pink). No more "Section 1:" in the headings.
+- Each section has a small **Comment** button on the right of its heading (just the icon on a phone).
+- **Emergency contacts:** on a phone they're a list with a tap-to-call button; on a computer the numbers are links too.
+- Labels in normal case, no small capitals.
+
+**Supabase steps:** nothing to do.
+
+### Technical notes (v8.16, for Claude Code)
+- PDF builder (`generatePDF` in `planner.jsx`): `sc()` sentence-cases labels and headings (keeps codes like RPIC, AGL, NOTAMs); `tickSvg()`/`dotSvg()` replace glyphs; `sHd` no longer forces a page break (`break-after:avoid` instead); `RISK_BANDS_SOFT` for the PDF's ratings, matrix and legend; `riskMatrixHtml(..., {pdf:true})` lays the legend beside the matrix in Arial. Markers for tests: `data-pdf-status`, `data-pdf-glance`, `data-pdf-risk-table`, `data-pdf-risk-owner`, `data-risk-legend`, `data-pdf-tick`, `data-pdf-auth-banner`.
+- Live model (`buildLiveModel`) gains `client`, `window`, `approved` for the link header; older links fall back to the overview rows / Approval status (`planStatus`, `summary` in `PlanViewer.jsx`). `telHref` dials the first number of "000 / 112".
+- `src/collab/pvIcons.jsx` copies the few Home-screen line icons the link needs (v8.14's `src/ui/Icon.jsx` wasn't on main yet).
+- Tests: new `tests/e2e/t_v816_pdf_live_polish.py`; PDF wording updated in `t_smoke`, `t_v717`, `t_v729`, `t_v731`, `t_v784`; `t_v719` card header.
+
 ## v8.13 — Pick the drone for the splash area, non-OONP drones, and a sign-in fix
 
 - **Ballistic Splash Area Visualizer: choose the drone.** A new **Drone** menu lists every drone on the job and on the KE charts. The throw distance and impact energy use that drone's weight and settings. The drone's name is on the PDF too.

@@ -1,4 +1,4 @@
-# v8.14: Home restyle. Header order (account, New operation, Unsaved changes, Save draft, Export PDF); "Unsaved" only once;
+# v8.19: Home restyle. Header order (account, New operation, Unsaved changes, Save draft, Export PDF); "Unsaved" only once;
 # one line-icon style at 18 px with one colour per section (side menu = phone tab bar); one Current job card (holds Awaiting
 # action); 5 even Quick action tiles; one Flying conditions card (one location, 5 tiles); no text under 12 px or small
 # all-caps on Home; focus rings; phone header with a ⋯ menu; old saved layouts move to the new cards once.

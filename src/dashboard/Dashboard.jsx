@@ -1,11 +1,11 @@
-// Dream Planner RPA — Home dashboard (v7.0; v8.14 restyle). Configurable widgets; layout and widget settings are kept on this device.
+// Dream Planner RPA — Home dashboard (v7.0; v8.19 restyle). Configurable widgets; layout and widget settings are kept on this device.
 // The planner passes in everything it knows (jobs, hours, compliance, setup) plus actions; weather, daylight and Kp are fetched here.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { daylight } from './sun.js';
 import Icon, { faToIcon } from '../ui/Icon.jsx';
 
 const LS_KEY = 'wd_dash_v1';
-// v8.14: line icons, each in its section's colour (flight log teal, compliance green, settings indigo, planning blue)
+// v8.19: line icons, each in its section's colour (flight log teal, compliance green, settings indigo, planning blue)
 export const WIDGETS = {
   nextjob:    { title: 'Current job',              icon: 'briefcase',       color: 'text-violet-600', size: 'l', free: true },
   actions:    { title: 'Quick actions',            icon: 'zap',             color: 'text-violet-600', size: 'l', free: true },
@@ -31,7 +31,7 @@ export const WIDGETS = {
   shrecords:  { title: 'Job records',              icon: 'folder-open',     color: 'text-teal-600',   size: 'm', crewOnly: true, area: 'records' },
 };
 const CREW_OK = ['mylog', 'conditions', 'links', 'notes'];
-// v8.14: weather, go/no-go, daylight, sun direction and Kp are one "Flying conditions" card; Awaiting action lives in the Current job card
+// v8.19: weather, go/no-go, daylight, sun direction and Kp are one "Flying conditions" card; Awaiting action lives in the Current job card
 const MERGED = ['weather', 'gonogo', 'daylight', 'sunpath', 'kp'];
 export const AREAS = [
   { id: 'fleet', label: 'Fleet management', sub: 'Aircraft, registrations and hours' },
@@ -58,7 +58,7 @@ const DEFAULTS = {
 const load = () => { try { const s = JSON.parse(localStorage.getItem(LS_KEY) || 'null'); if (!s) return DEFAULTS;
   // v8.5: new home layout once (Current jobs up top, compliance lower down); hidden cards stay hidden
   if ((s.v || 1) < 2) { s.order = ORDER; s.size = { ...(s.size || {}) }; delete s.size.todo; delete s.size.awaiting; s.v = 2; try { localStorage.setItem(LS_KEY, JSON.stringify(s)); } catch (e) {} }
-  // v8.14: Current job, Quick actions and Flying conditions up top, full width, once. Flying conditions stays hidden only if all five old cards were.
+  // v8.19: Current job, Quick actions and Flying conditions up top, full width, once. Flying conditions stays hidden only if all five old cards were.
   if (s.v < 3) { const h = { ...(s.hidden || {}) }; h.conditions = MERGED.every(k => h[k]); [...MERGED, 'awaiting'].forEach(k => delete h[k]);
     const sz = { ...(s.size || {}) }; ['nextjob', 'actions', 'conditions', ...MERGED, 'awaiting'].forEach(k => delete sz[k]);
     s.order = ['nextjob', 'actions', 'conditions', ...(s.order || []).filter(k => WIDGETS[k] && !['nextjob', 'actions', 'conditions'].includes(k))];
@@ -124,7 +124,7 @@ function useKp() {
 }
 
 // ── Widgets ─────────────────────────────────────────────────────────────────
-// v8.14: one even row of equal tiles (icon on top, label below); 2 columns on phones
+// v8.19: one even row of equal tiles (icon on top, label below); 2 columns on phones
 const Tile = ({ icon, color, bg, label, ...p }) => (
   <button type="button" {...p} className="wd-tile flex flex-col items-center justify-center gap-2 min-h-[88px] px-2 py-3 rounded-xl border border-slate-200 bg-white hover:border-violet-300 hover:bg-violet-50/40 text-center transition-colors">
     <span className={`w-10 h-10 rounded-lg flex items-center justify-center ${bg} ${color}`}><Icon name={icon} /></span>
@@ -164,7 +164,7 @@ function JobRow({ j, a, up }) {
       <Btn onClick={() => a.openJob(j)}>Open</Btn>
     </div>);
 }
-// v8.14: one Current job card: the open job (status, ID, date, what's missing, Continue), what's waiting on you, then other jobs
+// v8.19: one Current job card: the open job (status, ID, date, what's missing, Continue), what's waiting on you, then other jobs
 function NextJob({ d, a }) {
   const c = d.current || {};
   const up = (d.upcoming || (d.nextJob ? [d.nextJob] : [])).filter(j => !j.current).slice(0, 3);
@@ -348,7 +348,7 @@ function Kp({ kp }) {
   );
 }
 
-// v8.14: Flying conditions: one usual location at the top, then five even tiles; a tile opens its detail underneath
+// v8.19: Flying conditions: one usual location at the top, then five even tiles; a tile opens its detail underneath
 const GNG = [['GO', 'text-emerald-700', 'bg-emerald-50 text-emerald-600'], ['MARGINAL', 'text-amber-700', 'bg-amber-50 text-amber-600'], ['NO-GO', 'text-rose-700', 'bg-rose-50 text-rose-600']];
 const gonogoGrade = (wx, L) => {
   const hrs = nextHours(wx, 6); if (!hrs.length) return null;

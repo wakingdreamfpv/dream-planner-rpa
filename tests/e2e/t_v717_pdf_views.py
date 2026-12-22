@@ -26,23 +26,23 @@ with sync_playwright() as p:
     put_plan(pg, PLAN); pg.reload(); pg.wait_for_timeout(5000); open_draft(pg)
     pg.evaluate(CAPTURE_PDF); pg.evaluate(JS_INC, 'Export PDF'); pg.wait_for_timeout(2500)
     std = (pg.evaluate('window.__pdfs') or [''])[-1]
-    R.check('Export PDF is still the standard PDF', pg.locator('[data-testid=pdf-views]').count() == 0 and all(x in std for x in ['Preliminary Assessment Checklist', 'Risk Assessment Register', 'Post-Flight Log', 'Flight Log by RPA']) and 'data-pdf-view=' not in std, len(std))
+    R.check('Export PDF is still the standard PDF', pg.locator('[data-testid=pdf-views]').count() == 0 and all(x in std for x in ['Preliminary assessment checklist', 'Risk assessment register', 'Post-flight log', 'Flight log by RPA']) and 'data-pdf-view=' not in std, len(std))
     pg.click('[data-pdf-views-open]'); pg.wait_for_timeout(300)
     names = pg.evaluate("[...document.querySelectorAll('[data-testid=pdf-views] [data-pdf-view]')].map(e=>e.dataset.pdfView)")
     R.check('views menu: Standard + Client, My record, WHS inspector, CASA', names == ['standard', 'client', 'record', 'whs', 'casa'], names)
     pg.click('[data-pdf-view=client]'); pg.wait_for_timeout(2500)
     cl = pg.evaluate('window.__pdfs')[-1]
-    R.check('Client view: plan, maps, risks and sign-off in', all(x in cl for x in ['Operations Overview', 'Operations Area Map', 'Risk Assessment Register', 'Approval &amp; Flight Authorisation']))
-    R.check('Client view: no checklist, JSA, post-flight or flight log', not any(x in cl for x in ['Preliminary Assessment Checklist', 'Job Safety Assessment (JSA)', 'Post-Flight Log', 'Flight Log by RPA']))
+    R.check('Client view: plan, maps, risks and sign-off in', all(x in cl for x in ['Operations overview', 'Operations area map', 'Risk assessment register', 'Approval &amp; flight authorisation']))
+    R.check('Client view: no checklist, JSA, post-flight or flight log', not any(x in cl for x in ['Preliminary assessment checklist', 'Job safety assessment (JSA)', 'Post-flight log', 'Flight log by RPA']))
     R.check('the PDF names the view', 'data-pdf-view="client"' in cl and 'Client view' in cl)
     pg.click('[data-pdf-views-open]'); pg.wait_for_timeout(300); pg.click('[data-pdf-view=whs]'); pg.wait_for_timeout(2500)
     wh = pg.evaluate('window.__pdfs')[-1]
-    R.check('WHS view: JSA, risks and post-flight in; flight log out', 'Job Safety Assessment (JSA)' in wh and 'Post-Flight Log' in wh and 'Flight Log by RPA' not in wh)
+    R.check('WHS view: JSA, risks and post-flight in; flight log out', 'Job safety assessment (JSA)' in wh and 'Post-flight log' in wh and 'Flight log by RPA' not in wh)
     pg.click('[data-pdf-views-open]'); pg.wait_for_timeout(300); pg.click('[data-pdf-view-tweak=casa]'); pg.wait_for_timeout(300)
     R.check('tweak starts from the view', pg.locator('[data-pdf-sec]:checked').count() == 19)
     pg.uncheck('[data-pdf-sec=risks]'); pg.uncheck('[data-pdf-sec=map]'); pg.click('[data-pdf-custom-print]'); pg.wait_for_timeout(2500)
     tw = pg.evaluate('window.__pdfs')[-1]
-    R.check('one-off print leaves out the unticked sections', 'Risk Assessment Register' not in tw and 'Operations Area Map' not in tw and 'Flight Log by RPA' in tw and 'CASA (adjusted)' in tw)
+    R.check('one-off print leaves out the unticked sections', 'Risk assessment register' not in tw and 'Operations area map' not in tw and 'Flight log by RPA' in tw and 'CASA (adjusted)' in tw)
     pg.evaluate(JS_INC, 'Database & Settings'); pg.wait_for_timeout(600)
     R.check('PDF views editor in Settings', pg.locator('[data-pdf-views-editor]').count() == 1 and pg.locator('[data-pdf-view-edit]').count() == 4)
     pg.fill('[data-pdf-view-name=client]', 'Client pack'); pg.uncheck('[data-pdf-view-sec="client:heatmap"]')

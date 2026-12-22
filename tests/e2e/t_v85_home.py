@@ -16,7 +16,7 @@ with sync_playwright() as p:
     pg.reload(); pg.wait_for_timeout(6000); pg.click('[data-nav-home]'); pg.wait_for_timeout(1500)
     order = pg.evaluate("()=>[...document.querySelectorAll('[data-widget]')].map(e=>e.dataset.widget)")
     R.check('old layout moved once to the new one: Current job up top, compliance lower', order.index('nextjob') < order.index('todo'), order)
-    R.check('card renamed Current job (v8.14)', 'Current job' in pg.inner_text('[data-widget=nextjob] header'))
+    R.check('card renamed Current job (v8.19)', 'Current job' in pg.inner_text('[data-widget=nextjob] header'))
     up = pg.locator('[data-current-job=upcoming]').all_inner_texts(); rc = pg.locator('[data-current-job=recent]').all_inner_texts()
     R.check('upcoming first, soonest first', len(up) == 2 and 'Expo' in up[0] and 'Beach shoot' in up[1], up)
     R.check('then recently worked on, newest edit first (drafts and approved)', len(rc) >= 2 and 'Old idea' in rc[0] and 'Approved gig' in rc[1], rc)

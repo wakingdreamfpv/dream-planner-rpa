@@ -1,4 +1,4 @@
-// Dream Planner RPA — v8.14: one line-icon style for Home, the header, the side menu and the phone tab bar.
+// Dream Planner RPA — v8.19: one line-icon style for Home, the header, the side menu and the phone tab bar.
 // 24×24 outline icons drawn at 18 px (stroke 1.9, round caps), coloured with currentColor.
 import React from 'react';
 
@@ -78,7 +78,7 @@ export default function Icon({ name, size = 18, className = '', title, ...rest }
   );
 }
 
-// v8.14: one colour per section wherever it appears (side menu, phone tab bar, Home)
+// v8.19: one colour per section wherever it appears (side menu, phone tab bar, Home)
 export const SECTION = {
   home: { icon: 'home', text: 'text-violet-600', bg: 'bg-violet-50', on: 'bg-violet-700 text-white', bar: 'bg-violet-600' },
   preliminary: { icon: 'circle-check', text: 'text-blue-600', bg: 'bg-blue-50', on: 'bg-blue-50 text-blue-800', bar: 'bg-blue-600' },

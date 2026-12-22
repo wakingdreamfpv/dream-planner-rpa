@@ -18,7 +18,7 @@ with sync_playwright() as p:
     pg.wait_for_timeout(3000)
     pdfs = pg.evaluate('window.__pdfs') or []
     pdf = pdfs[-1] if pdfs else ''
-    R.check('the free planner exports a PDF', 'Preliminary Assessment Checklist' in pdf, len(pdfs))
+    R.check('the free planner exports a PDF', 'Preliminary assessment checklist' in pdf, len(pdfs))
     R.check('free PDF says "Planned with Dream Flight RPA Planner"', 'data-free-credit' in pdf and 'Planned with Dream Flight RPA Planner' in pdf)
     R.check('free PDF no longer says "(free edition)"', 'free edition' not in pdf.lower())
     R.check('new visitor: no page errors', not errs, errs[:2])
