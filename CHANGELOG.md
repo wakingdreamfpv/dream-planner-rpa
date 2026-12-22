@@ -1,5 +1,20 @@
 # Planner changelog
 
+## v8.17 — Set one drone for many flights when importing logs
+
+- **Import logs: one menu sets the drone for every flight.** At the top of the window, pick a drone in **Set all flights to** and every flight changes at once.
+- **More than one drone that day?** Tick the box beside **Aircraft** on that drone's flights, then pick the drone: only the ticked flights change. The ticks then clear, ready for the next drone. Hold Shift and click to tick a run of flights. **Select all** ticks the lot.
+- It works in the Flight Log import and in **Add flight logs** on Home. The **Add** box on the left still decides which flights are imported.
+- **Not signed in? The import window now says so.** Without signing in, the planner only lists example aircraft, and its only FPV drone is a 5" quad. The window now explains that and has a **Sign in** button.
+- The company's aircraft now appear in the open import window even if they load a moment late.
+
+**Supabase steps:** nothing to do.
+
+### Technical notes (v8.17, for Claude Code)
+- `LogMassPick` is shared by the `logDump` and `bulkLogs` windows; `item.pick` is the selection, `item.include` is still what gets imported. `rpaSet` now survives a job change in the Home import.
+- The aircraft list in Log dump merges the snapshot with a live `logDumpFleet()`.
+- Tests: `tests/e2e/t_v817_mass_aircraft.py`.
+
 ## v8.13 — Pick the drone for the splash area, non-OONP drones, and a sign-in fix
 
 - **Ballistic Splash Area Visualizer: choose the drone.** A new **Drone** menu lists every drone on the job and on the KE charts. The throw distance and impact energy use that drone's weight and settings. The drone's name is on the PDF too.
