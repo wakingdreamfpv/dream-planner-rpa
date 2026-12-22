@@ -23,7 +23,7 @@ with sync_playwright() as p:
     R.check('CRP and RPIC signed', pg.locator('[data-sig-shown=crp]').count() == 1 and pg.locator('[data-sig-shown=rp]').count() == 1)
     pg.evaluate(CAPTURE_PDF); pg.evaluate(JS_INC, 'Export PDF'); pg.wait_for_timeout(2500)
     h = (pg.evaluate('window.__pdfs') or [''])[-1]
-    R.check('PDF exports with every section', all(x in h for x in ['Operations Overview', 'Job Safety Assessment', 'Risk Assessment Register', 'Approval &amp; Flight Authorisation', 'Post-Flight Log', 'Flight Log by RPA']), len(h))
+    R.check('PDF exports with every section', all(x in h for x in ['Operations overview', 'Job safety assessment', 'Risk assessment register', 'Approval &amp; flight authorisation', 'Post-flight log', 'Flight log by RPA']), len(h))
     R.check('no page errors', not errs, errs[:3])
     b.close()
 R.done()
