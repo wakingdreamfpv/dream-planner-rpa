@@ -1,5 +1,28 @@
 # Planner changelog
 
+## v8.21 — Plans your pilots email you now show up in the planner
+
+(8.20 is kept for the risk ratings update.)
+
+- **Fixed: a pilot's own plan never reached your jobs.** When a pilot made a plan themselves and emailed it to you, you got the email but there was nothing in your drafts, because the plan was only saved on their device.
+- **Home now shows it** under **Needs your sign-off**, for plans sent in the last 30 days:
+  - Not signed yet: "*(pilot)* sent you a plan to approve". **Review** puts it in your drafts and opens it, so you can check it, sign and approve.
+  - Already signed from the email: "You signed *(pilot)*'s plan". **Add & approve** puts it in your jobs with your signature and theirs, and approves it if nothing is missing. If something is missing (a mandatory item, or a crew sign-off that isn't on record), it stays a draft and says what's left.
+- **Only you can sign or approve as CRP.** The planner ignores any CRP signature or approval in the pilot's copy, and only opens the exact version that was emailed.
+- If the pilot sends a changed plan later, you're shown what's different and choose which version to use.
+- **For the pilot:** once you've taken the plan on, their old copy says it's now a company job, with a button to open it, so their flights reach you.
+- Plans emailed before this update: the pilot opens the planner once (signed in, on the device the plan was made on) and the rest of the plan is sent by itself.
+- Two jobs can share a job number without one hiding the other on Home.
+- Photos added to a plan stay on the pilot's device (they're in the PDF).
+
+**Supabase steps:** nothing to do.
+
+### Technical notes (v8.21, for Claude Code)
+- `cloudJobs.js` publishes `wdPlanRequests` (CRP-role `sign_requests`, last 30 days). `planReqList` / `openPlanRequest` in `planner.jsx`; `approveWhenReady` runs the same checks as the Approved for Flight switch.
+- `plan_snapshots` keeps a second row per version, fingerprint + `#full`, holding the whole plan minus `siteAttachments` and `heatStrokes`. Both rows are checked with `fpMatches` and `created_by` before use. No migration.
+- `resolvePlanId` no longer asks to renumber a job already saved under its number; Home groups jobs by uid.
+- Tests: `tests/e2e/t_v821_pilot_plans.py`, `supabase/tests/rls22.test.mjs`.
+
 ## v8.19 — A tidier Home screen
 
 (Numbered 8.19 because 8.13 to 8.18 went live while this was being checked.)
