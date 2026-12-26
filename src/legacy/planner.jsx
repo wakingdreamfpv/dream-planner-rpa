@@ -230,7 +230,7 @@ import { mergePlans, applyChoices, samePlan, planDiffLabels, getBase, putBase, d
         const keFmtS = (s) => keFloor1(s * 3.6) + ' kph';
 
         // --- APP VERSION (written into every save and backup) ---
-        const APP_VERSION = '8.19';
+        const APP_VERSION = '8.21';
         // Today's date (or a given date) in the device's own time zone, as YYYY-MM-DD.
         // toISOString() is UTC, which gives yesterday's date before 10 am in Queensland.
         const localISODate = (d) => { const x = d ? new Date(d) : new Date(); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
@@ -8787,7 +8787,8 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
             if (!String(ov.identifier || '').trim()) ov = { ...ov, identifier: nextOpId(db) };
             const recs = [...(db.savedPlans || []), ...(db.draftPlans || [])];
             const clash = recs.find(p => p.id === ov.identifier && p.overview && p.overview.uid && p.overview.uid !== ov.uid);
-            if (clash) {
+            // v8.21: a job already saved under this number (a pilot's plan can share one) keeps it: jobs are told apart by uid, and the number is part of what was signed
+            if (clash && !recs.some(p => p.id === ov.identifier && p.overview && p.overview.uid === ov.uid)) {
               const nid = nextOpId(db);
               const when = clash.savedAt ? new Date(clash.savedAt).toLocaleDateString('en-AU') : '';
               if (!window.confirm(`Operation ID ${ov.identifier} is already used by a different job:\n"${clash.title}" (${clash.status || 'saved'}${when ? ', ' + when : ''})\n\nSaving under the same ID would overwrite it.\n\nOK: save this job as ${nid} instead\nCancel: don't save`)) return null;
@@ -9774,12 +9775,21 @@ View in the Database & Settings tab.`);
             if (!rows.length) { alert('Nobody to send it to yet. Name the RPIC (and observers in the JSA) first.'); return; }
             setSendSign({ rows, changes: prevChanges() });
           };
+          // v8.21: the snapshot above only holds what is signed. The whole plan (checklist, flight log, every KE chart…) goes beside it,
+          // under the same version + '#full', so the CRP can open a pilot's own plan as a job. Photos and heat strokes stay here.
+          const keepSentCopy = async (fp, snap) => {
+            try { const sb = wdSb(); if (!sb || !fp) return false;
+              const plan = JSON.parse(JSON.stringify(snap)); delete plan.siteAttachments; delete plan.heatStrokes; delete plan.id; delete plan.title;
+              const { error } = await sb.from('plan_snapshots').upsert({ plan_uid: plan.overview.uid, fingerprint: fp + '#full', plan }, { onConflict: 'plan_uid,fingerprint', ignoreDuplicates: true });
+              return !error; } catch (e) { return false; }
+          };
           const doSendSign = async (people, note, attach) => {
             setSendSign(prev => ({ ...prev, busy: true, step: 'Saving the job…' }));
             try {
               if (isCrpCloudNow()) { const d = await handleSaveDraftPlan({ quiet: true }); if (!d) { setSendSign(prev => ({ ...prev, busy: false })); return; } }
               const cur = fpStateRef.current, fp = await planFingerprint(cur), win = opWindow(overview);
               try { const sb0 = wdSb(); if (sb0) await sb0.from('plan_snapshots').upsert({ plan_uid: overview.uid, fingerprint: fp, plan: JSON.parse(JSON.stringify(cur)) }, { onConflict: 'plan_uid,fingerprint', ignoreDuplicates: true }); } catch (e) { /* older database */ }
+              await keepSentCopy(fp, buildPlanSnapshot()); // v8.21
               const f = (iso) => { if (!iso) return ''; const [y, m, d] = String(iso).split('-'); return d && m && y ? d + '/' + m + '/' + y : iso; };
               const res = (risks || []).filter(r => String(r.hazard || '').trim());
               const summary = [['Job', getOpTitle(overview)], ['Date(s)', [f(win.sd), win.ed && win.ed !== win.sd ? '→ ' + f(win.ed) : ''].filter(Boolean).join(' ') + (overview.startTime ? ' · ' + overview.startTime + (overview.endTime ? '–' + overview.endTime : '') : '')],
@@ -11735,8 +11745,119 @@ View in the Database & Settings tab.`);
           const sigSettled = (f) => { const st = f && f.job && f.job.status; if (st === 'approved' || st === 'completed') return true;
             const ap = (f && f.job && f.job.plan_uid && f.job.plan_uid === overview.uid) ? approval : null;
             return !!(ap && (ap.flightAuthApproved || (ap.rpOverride && (ap.rpOverride.rpicSignatures || []).includes(f.id)))); };
+          // ── v8.21: plans pilots emailed to the CRP to sign ──────────────────────────────────────────────────
+          // A pilot's own plan lives on their device, so before this it never reached the CRP's jobs. The sign request and the copy
+          // of the plan kept with it (plan_snapshots) are enough to open it here as a job.
+          // The copy comes from the pilot's login, so nothing in it can approve or sign for the CRP: that side is always cleared,
+          // and a CRP signature is only added from the sign request itself. The copy must be the exact version that was sent.
+          const [planReqs, setPlanReqs] = useState(() => window.wdPlanRequests || null);
+          useEffect(() => { const h = () => setPlanReqs(window.wdPlanRequests || null); h(); window.addEventListener('wd-plan-requests', h); return () => window.removeEventListener('wd-plan-requests', h); }, []);
+          const planReqBusy = useRef(false);
+          const [approveWhenReady, setApproveWhenReady] = useState(null); // { uid, at, who }
+          const planReqList = () => {
+            if (!isCrpCloud || !dbReady || !planReqs) return [];
+            const local = {}; cloudJobsList().forEach(j => { local[j.uid] = j; });
+            const dis = db.todoDismissed || {}, seen = new Set(), out = [];
+            [...planReqs].sort((x, y) => String(y.created_at || '').localeCompare(String(x.created_at || ''))).forEach(r => {
+              if (seen.has(r.plan_uid)) return; seen.add(r.plan_uid); // the latest one sent for each job
+              if (r.revoked || dis['planreq:' + r.id]) return;
+              const l = local[r.plan_uid], c = (cloudJobsAll || []).find(j => j.plan_uid === r.plan_uid), sent = Date.parse(r.created_at || 0);
+              if (l) { if (l.status !== 'draft') return; const ap = l.p.approval || {}; if (ap.flightAuthApproved || (ap.crpSigned && !(sent > Date.parse(l.when || 0)))) return; }
+              else if (c && c.status !== 'draft' && !(c.status === 'cancelled' && sent > Date.parse(c.updated_at || 0))) return;
+              out.push(r); });
+            return out;
+          };
+          const openPlanRequest = async (r, guarded) => {
+            if (planReqBusy.current) return;
+            const isOpen = overview.uid === r.plan_uid, who = r.created_by_name || 'The pilot', first = who.split(' ')[0];
+            if (!guarded && !isOpen && !guardAutoDraft(() => latestRef.current.openPlanRequest(r, true))) return;
+            if (!guarded && dirty && !isOpen && !window.confirm(`Open “${r.title || 'this plan'}”? The job that's open now has unsaved changes, which will be lost.`)) return;
+            planReqBusy.current = true;
+            try {
+              const sb = wdSb(); if (!sb) return;
+              const { data: rows, error } = await sb.from('plan_snapshots').select('fingerprint, plan, created_by').eq('plan_uid', r.plan_uid).in('fingerprint', [r.fingerprint, r.fingerprint + '#full']);
+              if (error) { alert('Couldn\'t open the plan: ' + error.message + '\n\nTry again when you\'re online.'); return; }
+              let snap = null, full = false;
+              for (const key of [r.fingerprint + '#full', r.fingerprint]) { const x = (rows || []).find(q => q.fingerprint === key);
+                if (x && x.plan && x.plan.overview && x.plan.overview.uid === r.plan_uid && (!x.created_by || x.created_by === r.created_by) && await fpMatches(r.fingerprint, x.plan)) { snap = x.plan; full = key.endsWith('#full'); break; } }
+              const l = cloudJobsList().find(j => j.uid === r.plan_uid), c = (cloudJobsAll || []).find(j => j.plan_uid === r.plan_uid && j.status !== 'cancelled');
+              let have = isOpen ? { ...((l && l.p) || {}), ...buildPlanSnapshot() } : l ? l.p : null;
+              if (!have && c) { const d = await fetchCloudPlan(c.id, r.plan_uid); if (!d.plan) { alert('Couldn\'t open the job from your account: ' + (d.error || 'no plan saved')); return; } have = d.plan; }
+              const same = have ? await fpMatches(r.fingerprint, have) : false;
+              if (!have && !snap) { alert(`${first}'s plan isn't in your account, only the email.\n\nThe full plan is the PDF attached to the email. To get it here, ask ${first} to open the planner, open this job and press Email for signing again.`); return; }
+              let plan = have, taken = false;
+              if (!have) { plan = snap; taken = true; }
+              else if (!same && snap && Date.parse(r.created_at || 0) > Date.parse(have.savedAt || (c && c.updated_at) || 0)) {
+                const what = planChanges(have, snap);
+                if (window.confirm(`${who} sent a newer version of “${r.title || 'this plan'}” than the one in your jobs.${what.length ? '\n\nDifferent:\n• ' + what.slice(0, 8).join('\n• ') : ''}\n\nOK: use ${first}'s version\nCancel: open yours`)) { plan = { ...have, ...snap }; taken = true; } }
+              plan = JSON.parse(JSON.stringify(plan));
+              const ap = { ...(plan.approval || {}) };
+              if (taken) {
+                ['crpSigned', 'flightAuthApproved'].forEach(k => { ap[k] = false; }); ['crpDate', 'approvedAt'].forEach(k => { ap[k] = ''; }); ['crpSig', 'crpSignedBy', 'rpOverride', 'obsSigs', 'prevSigned'].forEach(k => delete ap[k]);
+                if (ap.reqOverrides) Object.keys(ap.reqOverrides).filter(k => k.startsWith('crew:')).forEach(k => delete ap.reqOverrides[k]); // only the CRP can bypass crew records
+                if (ap.rpSigned && !sameName(ap.rpName, r.created_by_name)) { // someone else is RPIC: their signature must come from them
+                  ap.rpSigned = false; ap.rpDate = ''; ap.rpSig = null; ap.rpSignedBy = null; ap.rpRemote = null; }
+              }
+              const signed = !!r.signed_at && (taken || same);
+              if (signed && !ap.crpSigned) Object.assign(ap, { crpSigned: true, crpName: auth.name || ap.crpName || r.name, crpDate: localISODate(new Date(r.signed_at)), crpSignedBy: null,
+                crpSig: { ...(r.signature || {}), method: 'email', at: r.signed_at, fingerprint: r.fingerprint } });
+              const title = getOpTitle(plan.overview), rec = { ...plan, approval: ap, id: plan.overview.identifier, title, status: 'draft', savedAt: new Date().toISOString() };
+              if (taken || signed) {
+                const kp = lsJson('wd_job_keep', {}), sy = lsJson('wd_cloud_synced', {}); if ((cloudJobsAll || []).some(j => j.plan_uid === r.plan_uid && j.status === 'cancelled')) kp[r.plan_uid] = rec.savedAt; // deleted before, sent again
+                delete sy[r.plan_uid]; lsJsonSet('wd_job_keep', kp); lsJsonSet('wd_cloud_synced', sy);
+                const cur = liveDbRef.current, next = { ...cur, draftPlans: [rec, ...(cur.draftPlans || []).filter(p => uidOf(p) !== r.plan_uid)] };
+                if (!(await persistDbNow(next))) return;
+                setDb(next);
+              }
+              if (!isOpen || taken || signed) handleLoadPlan(rec, { silent: true });
+              const rpOk = !!ap.rpSigned, clash = [...(db.draftPlans || []), ...(db.savedPlans || [])].some(p => p.id === rec.id && uidOf(p) !== r.plan_uid);
+              setTimeout(() => {
+                setActiveTab(signed || same ? 'approval' : 'preliminary');
+                setJobNote({ kind: 'draft', text: (taken ? `${first}'s plan is now in your jobs. ` : '')
+                  + (signed ? `Your signature (${new Date(r.signed_at).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}) is on it${rpOk ? `, and so is ${ap.rpName}'s` : '. The RPIC\'s signature isn\'t, so it isn\'t approved yet'}.` : `Check it, then sign and approve in Authorisation.${rpOk ? ` ${ap.rpName} has signed.` : ' The RPIC hasn\'t signed yet.'}`)
+                  + (taken && !full ? ' The preliminary checklist and flight log weren\'t in the copy that was sent.' : '') + (clash ? ` Another of your jobs also uses the number ${rec.id}.` : '') });
+              }, 200);
+              if (signed && rpOk) setApproveWhenReady({ uid: r.plan_uid, at: Date.now() });
+            } catch (e) { alert('Couldn\'t open the plan: ' + ((e && e.message) || e)); }
+            finally { planReqBusy.current = false; }
+          };
+          // The CRP signed the emailed plan ("I authorise the operation as planned") and the RPIC has signed: approve it, but only if
+          // everything the Approved for Flight switch checks is in order. Otherwise it stays a draft and says what's left.
+          useEffect(() => {
+            if (!approveWhenReady) return;
+            if (overview.uid !== approveWhenReady.uid) { if (Date.now() - approveWhenReady.at > 5000) setApproveWhenReady(null); return; }
+            const t = setTimeout(() => {
+              if (!currency && Date.now() - approveWhenReady.at < 15000) { setApproveWhenReady(p => p && ({ ...p })); return; } // crew records still loading
+              setApproveWhenReady(null);
+              if (approval.flightAuthApproved || !approval.crpSigned || !approval.rpSigned) return;
+              const left = reqItems.filter(x => x.stage === 'release' && !x.ok).map(x => x.label), old = jobExpiryCheck(db, overview, approval, oonpMode).bad.map(i => i.name + ': ' + jobExpiryText(i));
+              if (rpRemoteStale) left.push('RPIC to re-sign the changed plan');
+              if (!currency || currency.error) left.push('crew records (couldn\'t be checked)');
+              if (left.length || old.length) { setActiveTab('approval'); const all = [...left, ...old];
+                setJobNote({ kind: 'draft', text: `Both signatures are recorded, but it isn't approved yet. Still to sort out (${all.length}): ${all.slice(0, 4).join('; ')}${all.length > 4 ? '; …' : ''}. They're listed under Approved for Flight.` }); return; }
+              setApproval(prev => ({ ...prev, flightAuthApproved: true, approvedAt: new Date().toISOString() })); // saved to approved plans by itself (v7.68)
+            }, 1500);
+            return () => clearTimeout(t);
+          }, [approveWhenReady, overview.uid, currency, approval.crpSigned, approval.rpSigned]); // eslint-disable-line
+          // Pilot: plans emailed before v8.21 only kept the signed parts. Send the rest from this device, if the plan here is still that version.
+          useEffect(() => {
+            if (!isCrewRole || !signedIn || !dbReady) return;
+            const t = setTimeout(async () => { try {
+              const sb = wdSb(); if (!sb) return; const done = lsJson('wd_sent_copies', {});
+              const { data } = await sb.from('sign_requests').select('id, plan_uid, role, fingerprint, created_at, revoked').eq('role', 'crp');
+              for (const r of (data || [])) { if (done[r.id] || r.revoked || !(Date.parse(r.created_at || 0) > Date.now() - 30 * 864e5)) continue;
+                const p = [...(liveDbRef.current.draftPlans || []), ...(liveDbRef.current.savedPlans || [])].find(x => uidOf(x) === r.plan_uid);
+                if (p && await fpMatches(r.fingerprint, p) && await keepSentCopy(r.fingerprint, p)) { done[r.id] = 1; lsJsonSet('wd_sent_copies', done); } }
+            } catch (e) { /* offline: next time */ } }, 2500);
+            return () => clearTimeout(t);
+          }, [isCrewRole, signedIn, dbReady, db.draftPlans]); // eslint-disable-line
           const cloudAwaiting = () => {
             const aw = [];
+            planReqList().forEach(r => { const who = r.created_by_name || 'A pilot';
+              aw.push({ kind: 'plan-request', icon: 'fa-file-signature', color: r.signed_at ? 'text-emerald-600' : 'text-violet-600',
+                label: r.signed_at ? `You signed ${who}'s plan: ${r.title || 'a job'}` : `${who} sent you a plan to approve: ${r.title || 'a job'}`,
+                sub: r.signed_at ? 'Add it to your jobs with your signature, and approve it' : 'Open it, check it, then sign and approve', cta: r.signed_at ? 'Add & approve' : 'Review', act: () => openPlanRequest(r),
+                cta2: 'Dismiss', act2: () => { if (window.confirm(`Take “${r.title || 'this plan'}” off this list? The emailed link still works.`)) updateDb('todoDismissed', { ...(db.todoDismissed || {}), ['planreq:' + r.id]: new Date().toISOString() }); } }); });
             const sigSeen = new Set();
             (crewFlights || []).filter(f => !importedFl.includes(f.id) && f.flight && f.flight.kind === 'rpic_signature' && !sigSettled(f))
               .sort((x, y) => String(y.created_at || '').localeCompare(String(x.created_at || ''))).filter(f => { const k = f.job_id + '|' + f.person_id; if (sigSeen.has(k)) return false; sigSeen.add(k); return true; }).forEach(f => aw.push({ kind: 'rpic-signed', icon: 'fa-signature', color: 'text-emerald-600',
@@ -12165,6 +12286,7 @@ View in the Database & Settings tab.`);
           useEffect(() => { if (isCrpCloud && activeTab === 'approval') window.dispatchEvent(new Event('wd-cloud-refresh')); }, [activeTab, isCrpCloud]);
           const requestAccess = (area) => { const note = window.prompt('Ask the CRP for access. Add a note if you like (optional):', ''); if (note === null) return; window.dispatchEvent(new CustomEvent('wd-request-access', { detail: { area, note } })); };
 
+          const isOpenJob = (x) => !!(x && (x.current || (x.uid && overview.uid ? x.uid === overview.uid : x.id === overview.identifier))); // v8.21
           const buildDashData = () => {
             const today = cToday(), todayIso = cYmd(today);
             const parseLL = (txt) => { const m = String(txt || '').match(/(-?\d+(?:\.\d+)?)[,\s]+(-?\d+(?:\.\d+)?)/); return m ? { lat: +m[1], lng: +m[2] } : null; };
@@ -12174,10 +12296,10 @@ View in the Database & Settings tab.`);
             // drafts and approved plans, newest first (one row per job)
             const byId = {};
             [...(db.draftPlans || []).map(p => ({ p, approved: false })), ...(db.savedPlans || []).filter(p => p.status !== 'completed').map(p => ({ p, approved: true }))].forEach(({ p, approved }) => {
-              const prev = byId[p.id]; if (!prev || Date.parse(p.savedAt || 0) > Date.parse(prev.plan.savedAt || 0)) byId[p.id] = { plan: p, approved };
+              const k = uidOf(p), prev = byId[k]; if (!prev || Date.parse(p.savedAt || 0) > Date.parse(prev.plan.savedAt || 0)) byId[k] = { plan: p, approved }; // v8.21: by job, not number
             });
-            const doneIds = new Set((db.completedFlights || []).map(r => r.overview && r.overview.identifier).filter(Boolean));
-            const drafts = Object.values(byId).filter(x => !doneIds.has(x.plan.id)).map(({ plan, approved }) => ({ key: plan.id, id: plan.id, name: nm(plan), date: (plan.overview || {}).operationDate || '', client: (plan.overview || {}).clientName || '',
+            const doneIds = new Set((db.completedFlights || []).map(uidOf));
+            const drafts = Object.values(byId).filter(x => !doneIds.has(uidOf(x.plan))).map(({ plan, approved }) => ({ key: uidOf(plan), uid: uidOf(plan), id: plan.id, name: nm(plan), date: (plan.overview || {}).operationDate || '', client: (plan.overview || {}).clientName || '',
               savedAt: plan.savedAt, approved: approved || !!(plan.approval && plan.approval.flightAuthApproved), rpName: (plan.approval || {}).rpName, rpSigned: !!(plan.approval || {}).rpSigned, plan, ...(siteOf(plan.overview, plan.mapData) || {}) }))
               .sort((x, y) => Date.parse(y.savedAt || 0) - Date.parse(x.savedAt || 0));
             // v7.5.6: company jobs in the cloud that aren't saved on this device
@@ -12193,7 +12315,7 @@ View in the Database & Settings tab.`);
             const curMissing = reqItems.filter(i => !i.ok && i.stage === 'release').length;
             const cur = { current: true, key: 'current', id: overview.identifier, name: String(overview.operationName || '').trim() || 'Current job', date: overview.operationDate || '', client: overview.clientName || '',
               approved: !!approval.flightAuthApproved, missing: curMissing, rpName: approval.rpName, rpSigned: !!approval.rpSigned, ...(siteOf(overview, mapData) || {}) };
-            const upcoming = [...(curStarted ? [cur] : []), ...drafts.filter(x => x.id !== overview.identifier || !curStarted)].filter(x => x.date && x.date >= todayIso).sort((x, y) => x.date.localeCompare(y.date));
+            const upcoming = [...(curStarted ? [cur] : []), ...drafts.filter(x => !isOpenJob(x) || !curStarted)].filter(x => x.date && x.date >= todayIso).sort((x, y) => x.date.localeCompare(y.date));
             // hours
             const all = loggedTimeStats(db.completedFlights), cut = Date.now() - 90 * 864e5, allEq = loggedTimeStats([...(db.completedFlights || []), ...personalRecs(db.personalFlights)]);
             const r90 = loggedTimeStats((db.completedFlights || []).filter(r => Date.parse(r.completedAt || 0) >= cut));
@@ -12275,9 +12397,9 @@ View in the Database & Settings tab.`);
             };
           };
           const openDashJob = (j, guarded) => {
-            if (!(j.current || j.id === overview.identifier) && !guarded && !guardAutoDraft(() => latestRef.current.openDashJob(j, true))) return; // v7.68
+            if (!isOpenJob(j) && !guarded && !guardAutoDraft(() => latestRef.current.openDashJob(j, true))) return; // v7.68
             if (j.cloudJob) { if (!guarded && dirty && !window.confirm('Open “' + j.name + '”? The job that\'s open now has unsaved changes, which will be lost.')) return; openJobFromCloud(j.cloudJob.id, j.cloudJob.plan_uid, () => setActiveTab('preliminary')); return; }
-            if (j.current || j.id === overview.identifier) { setActiveTab('preliminary'); return; }
+            if (isOpenJob(j)) { setActiveTab('preliminary'); return; }
             if (!guarded && dirty && !window.confirm('Open “' + j.name + '”? The job that\'s open now has unsaved changes, which will be lost.')) return;
             handleLoadPlan(j.plan, { silent: true }); setTimeout(() => setActiveTab('preliminary'), 60);
           };
@@ -12294,7 +12416,7 @@ View in the Database & Settings tab.`);
             bulkLogs: (files) => openBulkLogs(files),
             savePersonal: (list) => updateDb('personalFlights', list), // v8.3
           };
-          latestRef.current = { handleLoadPlan, openDashJob, openCloudJob, startNewOperation, handleCopyPlan }; // v7.68: what runs after Keep / Discard
+          latestRef.current = { handleLoadPlan, openPlanRequest, openDashJob, openCloudJob, startNewOperation, handleCopyPlan }; // v7.68: what runs after Keep / Discard
           // v7.87: the account panel's Crew button opens Database & Settings › Crew
           useEffect(() => { const h = () => { setActiveTab('database'); setTimeout(() => jumpToDbSection('dbsec-crew-users'), 350); }; window.addEventListener('wd-open-crew', h); return () => window.removeEventListener('wd-open-crew', h); }); // eslint-disable-line
           const jumpToDbSection = (id) => {
@@ -13266,6 +13388,11 @@ View in the Database & Settings tab.`);
               {jobNote && <div data-job-note={jobNote.kind} className={`print:hidden border-b text-sm px-4 py-2 flex items-center justify-center gap-3 ${jobNote.kind === 'approved' ? 'bg-emerald-50 border-emerald-300 text-emerald-900' : jobNote.kind === 'discarded' ? 'bg-slate-100 border-slate-300 text-slate-800' : 'bg-sky-50 border-sky-200 text-sky-900'}`}>
                 <span><i className={`fa-solid ${jobNote.kind === 'approved' ? 'fa-circle-check' : jobNote.kind === 'discarded' ? 'fa-trash-can' : 'fa-floppy-disk'} mr-1.5`}></i>{jobNote.text}</span>
                 <button type="button" data-allow-locked="1" onClick={() => setJobNote(null)} aria-label="Close" className="opacity-70 hover:opacity-100"><i className="fa-solid fa-xmark"></i></button></div>}
+              {/* v8.21: the pilot's own copy of a plan the CRP has since taken into the company's jobs */}
+              {(() => { const j = isCrewRole && !onCloudJob && overview.uid ? ((crewCloud && crewCloud.jobs) || []).find(x => x.plan_uid === overview.uid && x.status !== 'cancelled') : null;
+                return j ? <div data-company-copy={j.id} data-allow-locked="1" className="print:hidden border-b bg-violet-50 border-violet-200 text-violet-950 text-sm px-4 py-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5">
+                  <span><b>{j.status === 'approved' ? 'This plan is approved and is now a company job.' : 'This plan is now a company job.'}</b> You're looking at your own older copy: changes and flights saved here don't reach the CRP.</span>
+                  <button type="button" data-company-copy-open="1" onClick={() => openCloudJob(j)} className="bg-violet-600 hover:bg-violet-700 text-white px-3 py-1.5 rounded-lg font-semibold text-xs sm:text-sm">Open the company job</button></div> : null; })()}
               {SetupChoiceBanner()}
               {GoneElsewhereBanner()}
               {tabRole === 'reader' && (

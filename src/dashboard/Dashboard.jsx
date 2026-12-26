@@ -41,7 +41,7 @@ export const AREAS = [
 ];
 const ORDER = ['myjobs', 'myhours', 'access', 'shfleet', 'shbatt', 'shrecords', 'nextjob', 'actions', 'conditions', 'mylog', 'todo', 'compliance', 'drafts', 'completed', 'pilots', 'fleet', 'setup', 'links', 'battery', 'monthly', 'notes'];
 // v8.5: things only the CRP can sign off go in a banner at the top, not in a card
-const PRIORITY = ['induction', 'obs-signed', 'rpic-signed', 'crew-log-complete'];
+const PRIORITY = ['plan-request', 'induction', 'obs-signed', 'rpic-signed', 'crew-log-complete'];
 const DEFAULT_LINKS = [
   { label: 'OK2FLY', url: 'https://www.ok2fly.com.au/' },
   { label: 'NAIPS', url: 'https://www.airservicesaustralia.com/naips/' },
@@ -770,8 +770,9 @@ export default function Dashboard({ d, a }) {
         return <div className="rounded-xl border-2 border-amber-400 bg-amber-50 p-3 sm:p-4 shadow-sm" data-crp-priority="1">
           <div className="flex items-center gap-2 mb-1"><span className="text-amber-600"><Icon name="bell" /></span><h3 className="font-bold text-amber-950 text-sm sm:text-base flex-1">Needs your sign-off · {pri.length}</h3></div>
           <div className="divide-y divide-amber-200">{pri.map((it, i) => (
-            <div key={i} className="flex items-center gap-3 py-2" data-priority={it.kind} data-await={it.kind}><span className={it.color || 'text-amber-600'}><Icon name={faToIcon(it.icon)} /></span>
-              <div className="flex-1 min-w-0"><div className="text-sm font-semibold text-slate-900 truncate">{it.label}</div>{it.sub && <div className="text-xs text-slate-600 truncate">{it.sub}</div>}</div>
+            <div key={i} className="flex flex-wrap sm:flex-nowrap items-center justify-end gap-x-3 gap-y-1.5 py-2" data-priority={it.kind} data-await={it.kind}><span className={it.color || 'text-amber-600'}><Icon name={faToIcon(it.icon)} /></span>
+              <div className="flex-1 min-w-[75%] sm:min-w-0"><div className="text-sm font-semibold text-slate-900 sm:truncate">{it.label}</div>{it.sub && <div className="text-xs text-slate-600 sm:truncate">{it.sub}</div>}</div>
+              {it.act2 && <Btn onClick={it.act2} data-await-act2="1">{it.cta2 || 'No'}</Btn>}
               {it.act && <Btn kind="primary" onClick={it.act} data-priority-go="1" data-await-act="1">{it.cta || 'Review'}</Btn>}</div>))}</div>
         </div>; })()}
       {edit && (

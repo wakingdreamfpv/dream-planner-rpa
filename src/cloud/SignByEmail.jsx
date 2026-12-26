@@ -63,7 +63,7 @@ export function SendForSigningDialog({ rows: initRows, changes, onSend, onClose,
           {result.map((r, i) => <div key={i} className={`text-sm rounded-lg px-3 py-2 ${r.ok ? 'bg-emerald-50 text-emerald-900' : 'bg-red-50 text-red-800'}`}>
             <i className={`fa-solid ${r.ok ? 'fa-check' : 'fa-triangle-exclamation'} mr-1`}></i><b>{r.name}</b> ({ROLE[r.role]}): {r.ok ? (r.sent ? 'emailed' + (r.attached ? ' with the PDF' : '') : (r.message || 'saved, email not sent')) : r.error}</div>)}
           {result.pdfError && <div className="text-xs text-amber-800">The PDF couldn't be made ({result.pdfError}), so it went without the attachment.</div>}
-          <p className="text-xs text-slate-500">When they sign, you get an email, and the signature is added to the plan when you open the job (if the plan hasn't changed since).</p>
+          <p className="text-xs text-slate-500">When they sign, you get an email, and the signature is added to the plan when you open the job (if the plan hasn't changed since).{result.some(r => r.ok && r.role === 'crp') ? ' The plan also shows on the CRP\'s Home, ready to review.' : ''}</p>
           <button type="button" onClick={onClose} className={btn + ' w-full bg-slate-800 text-white'}>Done</button>
         </div> : <div className="p-5 space-y-3">
           <p className="text-sm text-slate-600">They get the plan summary{attach ? ', the PDF' : ''} and a link. The link opens a page with <b>one button to sign</b>, no login needed. It works once, for 7 days, and only for this version of the plan.</p>
