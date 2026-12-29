@@ -1,5 +1,18 @@
 # Planner changelog
 
+## v8.22 — Accepting suggested edits on an approved job
+
+- **Fixed: Accept & apply looked like it did nothing** on an approved job. The plan is locked once it's approved, but the reason only showed in small text at the bottom of the panel. It now shows right under the button you pressed.
+- **New button there: Amend the plan and accept.** It asks for your reason, unlocks the plan and applies the change in one go. As with any amendment, the job then has to be signed and approved again.
+- **Fixed: signing sent you a "Rp Date" suggestion.** When a pilot signed as RPIC, the date next to their signature was sent to you as a suggested edit. It no longer is, and neither is the "I also changed: History" note that came with it (press **Mark done** on any you have). Any date suggestions you already have say what they are and have a **Dismiss** button; dismissing one changes nothing in the plan.
+
+**Supabase steps:** nothing to do.
+
+### Technical notes (v8.22, for Claude Code)
+- `applySuggestion` can return `{ text, label, action }`; `CommentsPanel` shows it in the thread (`data-accept-problem`). The amend action sets `amendTargetRef` to the Accept button, so `confirmAmend` presses it again once unlocked.
+- `isSignDetail` / `isSignDatePath` in `collab/Comments.jsx`; `planDiff` skips those keys and `applySuggestion` refuses them.
+- Tests: `tests/e2e/t_v822_accept_suggestions.py`.
+
 ## v8.21 — Plans your pilots email you now show up in the planner
 
 (8.20 is kept for the risk ratings update.)
