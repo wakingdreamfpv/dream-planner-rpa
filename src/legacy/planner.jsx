@@ -230,7 +230,7 @@ import { mergePlans, applyChoices, samePlan, planDiffLabels, getBase, putBase, d
         const keFmtS = (s) => keFloor1(s * 3.6) + ' kph';
 
         // --- APP VERSION (written into every save and backup) ---
-        const APP_VERSION = '8.23';
+        const APP_VERSION = '8.25';
         // Today's date (or a given date) in the device's own time zone, as YYYY-MM-DD.
         // toISOString() is UTC, which gives yesterday's date before 10 am in Queensland.
         const localISODate = (d) => { const x = d ? new Date(d) : new Date(); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
@@ -17777,7 +17777,7 @@ View in the Database & Settings tab.`);
                         {dbFold('dbsec-crew-users', 'Crew', 'fa-users', <span>{(db.pilots || []).length} pilots · {(db.observers || []).length} EVLOS spotters · {(db.assessors || []).length} assessors · add, induct and sign off your team · registers</span>, (<>
                         {/* v7.87: the one place for crew: people, what's next for each, logins (in each profile) and the registers */}
                         <div className="space-y-4" data-users-section="1">
-                            <CrewList pilots={db.pilots || []} observers={db.observers || []} assessors={db.assessors || []}
+                            <CrewList records={db.completedFlights || []} fleetTypes={Object.keys(db.fleet || {}).filter(k => !(db.fleet[k] || {}).sample)} pilots={db.pilots || []} observers={db.observers || []} assessors={db.assessors || []}
                               cloud={(typeof window !== 'undefined' && window.wdCloud && window.wdCloud.isCrp) ? window.wdCloud : null} currency={currency}
                               sb={IS_HOSTED && signedIn && auth.role === 'crp' ? wdSb() : null} me={auth.userId ? { id: auth.userId, full_name: auth.name, email: auth.email, role: auth.role } : null} crpName={auth.name || ''}
                               onSave={(r) => { updateDb('pilots', r.pilots); updateDb('observers', r.observers); updateDb('assessors', r.assessors); if (r.aliases) updateDb('crewAliases', r.aliases); }}

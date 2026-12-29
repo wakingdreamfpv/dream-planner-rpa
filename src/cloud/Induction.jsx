@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import SignaturePad, { SignatureView } from './SignaturePad.jsx';
 import { TLDR, APPROVALS, DECLARATION_TITLE, DECLARATION_ITEMS, CONFIDENTIALITY, CRP_CHECKS, CRP_CERTIFY } from './inductionText.js';
 import { RecordVersions, CorrectSignoff } from '../compliance/Versions.jsx';
+import { requestOpen } from '../crew/crewHistory.js';
 
 const btn = 'px-3 py-2 rounded-lg text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed';
 const input = 'w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-violet-300';
@@ -57,22 +58,29 @@ function DocLink({ sb, path, label }) {
 // ── Part 1: the pilot ──────────────────────────────────────────────────────────────────────────
 export function PilotInduction({ sb, me }) {
   const [state, setState] = useState({ loading: true });
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(false); // true = the induction, 'up' = a further sign-off (v8.25)
   const load = useCallback(async () => {
     const { data: person } = await sb.from('people').select('*').eq('user_id', me.id).maybeSingle();
     if (!person) { setState({ loading: false, person: null }); return; }
-    const [{ data: recs }, { data: certs }] = await Promise.all([
+    const [{ data: recs }, { data: certs }, rq] = await Promise.all([
+
       sb.from('signoff_records').select('*').eq('person_id', person.id).eq('type', 'pilot_induction').order('created_at', { ascending: false }),
       sb.from('certifications').select('competency, check_date, next_due').eq('person_id', person.id).order('next_due'),
+      sb.from('training_requests').select('id, items, note, requested_by_name, created_at, cancelled_at').eq('person_id', person.id).order('created_at', { ascending: false }),
     ]);
-    setState({ loading: false, person, rec: (recs || [])[0] || null, certs: certs || [] });
+    const live = (recs || []).filter(r => !r.superseded_by), isUp = (r) => !!(r.answers && r.answers.upgrade);
+    setState({ loading: false, person, rec: live.find(r => !isUp(r)) || null, up: live.find(isUp) || null, certs: certs || [], req: ((rq && rq.data) || []).find(r => !r.cancelled_at && requestOpen(r, certs || []).length) || null });
     window.dispatchEvent(new Event('wd-induction-changed'));
   }, [sb, me.id]);
   useEffect(() => { load(); }, [load]);
   if (state.loading) return <p className="text-sm text-slate-500">Loading your induction…</p>;
   if (!state.person) return <p className="text-sm text-slate-500">Your crew record isn't set up yet. Ask the CRP.</p>;
-  const { rec, certs } = state;
+  const { rec, certs, req } = state;
   const s = rec ? rec.status : null;
+  // v8.25: signed off by the CRP (in the planner or on paper) and the check is still good
+  const today = new Date().toLocaleDateString('en-CA'), inducted = s === 'certified' || certs.some(c => c.competency === 'induction' && (!c.next_due || c.next_due >= today));
+  const need = req ? requestOpen(req, certs) : [], up = state.up && (state.up.status === 'draft' || state.up.status === 'awaiting_crp' || (req && state.up.status === 'not_yet_competent' && state.up.created_at > req.created_at)) ? state.up : null;
+  const further = inducted && s !== 'awaiting_crp' && (up || need.some(i => i !== 'induction' || s === 'certified'));
   return (
     <div className="border border-violet-200 rounded-xl p-4 space-y-3" data-testid="pilot-induction">
       <div className="flex items-center gap-2 flex-wrap">
@@ -80,7 +88,14 @@ export function PilotInduction({ sb, me }) {
         <button type="button" data-ind-manual="1" onClick={() => window.dispatchEvent(new Event('wd-open-manual'))} className="text-xs font-semibold text-violet-700 underline"><i className="fa-solid fa-book mr-1"></i>Ops Manual</button>
         {s && <StatusPill s={s} />}
       </div>
-      {(!s || s === 'draft' || s === 'not_yet_competent') && (
+      {further && <div className="rounded-xl border border-violet-300 bg-violet-50 p-3 space-y-2" data-testid="further-signoff">
+        <div className="text-sm text-violet-950"><b>Next sign-off: {(up ? up.answers.upgrade : need).map(compLabel).join(', ')}</b> {up && <StatusPill s={up.status} />}</div>
+        {up && up.status === 'awaiting_crp' ? <p className="text-sm text-slate-600">Submitted {fmtD(up.person_signed_at)}. The CRP will do the check with you and you'll get an email when you're certified.</p>
+          : <><p className="text-sm text-slate-600">{up && up.status === 'not_yet_competent' ? 'Not yet competent' + (up.answers.crp && up.answers.crp.notes ? ': ' + up.answers.crp.notes : '.') + ' Start again when you\'re ready.' : `${(req && req.requested_by_name) || 'The CRP'} would like to sign you off for this. Read the parts of the Ops Manual that cover it, check your hours, then sign and submit.`}</p>
+            {req && req.note && <p className="text-sm text-slate-700">Note: {req.note}</p>}
+            <button type="button" data-testid="further-open" onClick={() => setOpen('up')} className={btn + ' bg-violet-600 text-white hover:bg-violet-700'}>{up && up.status === 'draft' ? 'Continue my sign-off' : 'Start my sign-off'}</button></>}
+      </div>}
+      {!inducted && (!s || s === 'draft' || s === 'not_yet_competent') && (
         <>
           <p className="text-sm text-slate-600">{!s ? 'Before you fly for us, complete the induction (about 10 minutes). The CRP then checks it and certifies you.'
             : s === 'draft' ? 'You started your induction. Pick up where you left off.'
@@ -95,7 +110,8 @@ export function PilotInduction({ sb, me }) {
           <ul className="text-sm space-y-1" data-testid="my-certs">{certs.map((c, i) => <li key={i} className="flex justify-between gap-2"><span>{compLabel(c.competency)}</span><span className="text-slate-500">checked {fmtD(c.check_date)} · due {fmtD(c.next_due)}</span></li>)}</ul>
         </div>
       )}
-      {open && <PilotForm sb={sb} me={me} person={state.person} rec={s === 'draft' ? rec : null} onClose={() => { setOpen(false); load(); }} />}
+      {inducted && s !== 'certified' && s !== 'awaiting_crp' && <p className="text-sm text-slate-600" data-testid="ind-recorded">You're inducted: the CRP recorded your sign-off.</p>}
+      {open && <PilotForm sb={sb} me={me} person={state.person} rec={open === 'up' ? (up && up.status === 'draft' ? up : null) : s === 'draft' ? rec : null} prior={open === 'up' ? rec : null} upgrade={open === 'up' ? (up && up.status === 'draft' ? up.answers.upgrade : need) : null} wanted={open === 'up' ? null : need} reuseId={open === 'up' && s === 'draft' ? rec.id : null} onClose={() => { setOpen(false); load(); }} />}
     </div>
   );
 }
@@ -115,8 +131,10 @@ function FullScreen({ title, onClose, children, testid }) {
   );
 }
 
-function PilotForm({ sb, me, person, rec, onClose }) {
-  const a0 = (rec && rec.answers) || {};
+function PilotForm({ sb, me, person, rec, prior = null, upgrade = null, wanted = null, reuseId = null, onClose }) {
+  // v8.25: a further sign-off starts from what they gave last time; the declaration and signature are always done again
+  const upTypes = (upgrade || []).filter(i => i.startsWith('type:')).map(i => i.slice(5)), pa = (prior && prior.answers) || {};
+  const a0 = (rec && rec.answers) || (upgrade ? { types: upTypes.length ? upTypes : pa.types || [], typeHours: pa.typeHours, approvals: upgrade.filter(i => APPROVALS.some(a => a.id === i)), docs: pa.docs || {}, licenceNotes: pa.licenceNotes, hoursNotes: pa.hoursNotes } : {});
   const [p, setP] = useState({ full_name: person.full_name || '', phone: person.phone || '', address: person.address || '', arn: person.arn || '', repl_no: person.repl_no || '',
     nok_name: person.nok_name || '', nok_relationship: person.nok_relationship || '', nok_phone: person.nok_phone || '', total_hours: person.total_hours ?? '' });
   const [types, setTypes] = useState(a0.types || []);
@@ -124,7 +142,7 @@ function PilotForm({ sb, me, person, rec, onClose }) {
   const [approvals, setApprovals] = useState(a0.approvals || []);
   // v8.1: approvals the CRP ticked when inviting them start ticked (they can still change them)
   const [asked, setAsked] = useState([]);
-  useEffect(() => { if (a0.approvals) return; (async () => { try {
+  useEffect(() => { if (a0.approvals) return; const w = (wanted || []).filter(x => APPROVALS.some(y => y.id === x)); if (w.length) { setAsked(w); setApprovals(v => v.length ? v : w); return; } (async () => { try {
     const { data } = await sb.auth.getSession(); const m = (data && data.session && data.session.user && data.session.user.user_metadata) || {};
     const ok = (Array.isArray(m.approvals) ? m.approvals : []).filter(x => APPROVALS.some(y => y.id === x));
     if (ok.length) { setAsked(ok); setApprovals(v => v.length ? v : ok); }
@@ -135,7 +153,7 @@ function PilotForm({ sb, me, person, rec, onClose }) {
   const [licenceNotes, setLicenceNotes] = useState(a0.licenceNotes || ''), [hoursNotes, setHoursNotes] = useState(a0.hoursNotes || '');
   const [fleet, setFleet] = useState([]), [manual, setManual] = useState('');
   const [busy, setBusy] = useState(''), [msg, setMsg] = useState(null);
-  const [recId, setRecId] = useState(rec && rec.id);
+  const [recId, setRecId] = useState((rec && rec.id) || reuseId); // reuseId: an unfinished induction they no longer need (only one can be open)
   useEffect(() => { (async () => {
     const [{ data: ft }, { data: mv }, { data: ex }] = await Promise.all([
       sb.from('fleet_types').select('name').eq('active', true).order('name'),
@@ -164,7 +182,7 @@ function PilotForm({ sb, me, person, rec, onClose }) {
     if (error) setMsg({ ok: false, t: 'Upload failed: ' + errText(error) }); else setDocs(d => ({ ...d, [kind]: path, [kind + 'Name']: file.name }));
   };
 
-  const answers = () => ({ types, typeHours: Object.fromEntries(types.map(t => [t, hours[t] === '' || hours[t] == null ? null : Number(hours[t])])), approvals, declaration: decl, confidentiality: conf, docs, licenceNotes: licenceNotes.trim(), hoursNotes: hoursNotes.trim(),
+  const answers = () => ({ ...(upgrade ? { upgrade } : {}), types, typeHours: Object.fromEntries(types.map(t => [t, hours[t] === '' || hours[t] == null ? null : Number(hours[t])])), approvals, declaration: decl, confidentiality: conf, docs, licenceNotes: licenceNotes.trim(), hoursNotes: hoursNotes.trim(),
     declarationText: DECLARATION_TITLE, declarationItems: DECLARATION_ITEMS, confidentialityText: CONFIDENTIALITY });
   const save = async () => {
     const pd = { ...p, total_hours: String(p.total_hours).trim() === '' ? null : Number(p.total_hours) };
@@ -186,14 +204,14 @@ function PilotForm({ sb, me, person, rec, onClose }) {
       const { error } = await sb.rpc('submit_induction', { p_id: id });
       if (error) throw error;
       try { await sb.functions.invoke('notify', { body: { event: 'induction_submitted', signoff_id: id } }); } catch (e) { /* the CRP still sees it in the planner */ }
-      alert('Submitted. The CRP has been notified and will check your induction. You\'ll get an email when you\'re certified.');
+      alert('Submitted. The CRP has been notified and will check your ' + (upgrade ? 'sign-off' : 'induction') + '. You\'ll get an email when you\'re certified.');
       onClose();
     } catch (e) { setMsg({ ok: false, t: errText(e) }); }
     setBusy('');
   };
 
   return (
-    <FullScreen title="Pilot induction — Part 1" onClose={onClose} testid="ind-form">
+    <FullScreen title={upgrade ? 'Further sign-off: ' + upgrade.map(compLabel).join(', ') : 'Pilot induction — Part 1'} onClose={onClose} testid="ind-form">
       <div className="rounded-xl bg-violet-50 border border-violet-200 p-4" data-testid="ind-tldr">
         <div className="text-xs font-black uppercase tracking-widest text-violet-700 mb-1">In short</div>
         <ol className="list-decimal ml-5 text-sm text-violet-950 space-y-0.5">{TLDR.map((t, i) => <li key={i}>{t}</li>)}</ol>
@@ -338,6 +356,7 @@ export function CrpReview({ sb, me, id: id0, onClose }) {
     setRec(r); setPerson(pe); setExp(ex || []);
     const a = r.answers || {};
     setAssessed(a.types || []);
+    if (a.upgrade) { const u = a.upgrade; setTicks({ induction: u.includes('induction'), type: u.some(i => i.startsWith('type:')), evlos: u.includes('evlos'), oonp: u.includes('oonp'), night: u.includes('night') }); return; } // v8.25: only what they were asked to do
     setTicks({ induction: true, type: true, evlos: (a.approvals || []).includes('evlos'), oonp: (a.approvals || []).includes('oonp'), night: (a.approvals || []).includes('night') });
   })(); }, [sb, id]);
   if (err) return <FullScreen title="Induction" onClose={onClose}><p className="text-rose-700 text-sm">{err}</p></FullScreen>;
@@ -368,7 +387,7 @@ export function CrpReview({ sb, me, id: id0, onClose }) {
   };
   const sb2 = sb;
   return (
-    <FullScreen title={`Pilot induction — ${person.full_name}`} onClose={onClose} testid="ind-review">
+    <FullScreen title={`${a.upgrade ? 'Further sign-off' : 'Pilot induction'} — ${person.full_name}`} onClose={onClose} testid="ind-review">
       <div className="flex items-center gap-2"><StatusPill s={rec.status} />{rec.manual_version && <span className="text-xs text-slate-500">Manual {rec.manual_version}</span>}</div>
       <Section title="Part 1 — completed by the pilot">
         <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5 text-sm">
@@ -381,7 +400,7 @@ export function CrpReview({ sb, me, id: id0, onClose }) {
           {a.hoursNotes && <div><span className="text-slate-500">Logged hours (typed):</span> <span className="whitespace-pre-wrap">{a.hoursNotes}</span></div>}
         </div>}
         <div className="text-sm"><span className="text-slate-500">Types and hours:</span> {(a.types || []).map(t => `${t} (${typeHours(t) ?? '—'} h)`).join(', ') || '—'}</div>
-        <div className="text-sm"><span className="text-slate-500">Approvals sought:</span> Induction &amp; type{(a.approvals || []).map(x => ', ' + compLabel(x)).join('')}</div>
+        <div className="text-sm"><span className="text-slate-500">Approvals sought:</span> {a.upgrade ? a.upgrade.filter(x => !(a.approvals || []).includes(x)).map(compLabel).join(', ') : 'Induction & type'}{(a.approvals || []).map(x => ', ' + compLabel(x)).join('')}</div>
         <div className="flex gap-4 flex-wrap"><DocLink sb={sb2} path={(a.docs || {}).repl} label="RePL photo" /><DocLink sb={sb2} path={(a.docs || {}).logbook} label="Logbook summary" /></div>
         <div className="text-sm space-y-1">
           <div>{a.declaration ? '✅' : '❌'} {a.declarationText || DECLARATION_TITLE}</div>
