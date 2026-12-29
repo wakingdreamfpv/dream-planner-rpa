@@ -72,6 +72,7 @@ with sync_playwright() as p:
     if pg.get_attribute('[data-dbfold="dbsec-crew-users"]', 'data-open') != '1': pg.click('[data-fold-toggle="dbsec-crew-users"]')
     pg.wait_for_timeout(1200)
     pg.locator('[data-crew-person]:has-text("pilot@test.com") [data-crew-name]').first.click(); pg.wait_for_timeout(1200)
+    pg.click('[data-profile-tab=signoffs]'); pg.wait_for_timeout(200) # v8.25: in the Sign-offs tab
     pg.locator('[data-profile-induction] button').first.click(); pg.wait_for_timeout(1500)
     R.check('the review shows the locked copies', pg.locator('[data-testid=ind-review] [data-versions=signoff] [data-version="1"]').count() == 1)
     v0 = pg.evaluate("window.__T.record_versions[0]")

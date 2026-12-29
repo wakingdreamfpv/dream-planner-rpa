@@ -209,8 +209,9 @@ function AccountPanel() {
       try {
         const { data: person } = await sb.from('people').select('id').eq('user_id', me.id).maybeSingle();
         if (!person) { if (!dead) pub({ status: null }); return; }
-        const { data: recs } = await sb.from('signoff_records').select('status,person_signed_at,crp_signed_at').eq('person_id', person.id).eq('type', 'pilot_induction').order('created_at', { ascending: false }).limit(1);
-        if (!dead) pub({ status: (recs && recs[0] && recs[0].status) || null, at: recs && recs[0] && (recs[0].crp_signed_at || recs[0].person_signed_at) });
+        const { data: recs } = await sb.from('signoff_records').select('status,person_signed_at,crp_signed_at,upgrade:answers->upgrade').eq('person_id', person.id).eq('type', 'pilot_induction').order('created_at', { ascending: false }).limit(20);
+        const base = (recs || []).find(r => !r.upgrade); // v8.25: a further sign-off (e.g. OONP) doesn't change whether they're inducted
+        if (!dead) pub({ status: (base && base.status) || null, at: base && (base.crp_signed_at || base.person_signed_at) });
       } catch (e) { /* offline: leave unknown */ }
     };
     load(); window.addEventListener('wd-induction-changed', load);
@@ -246,7 +247,7 @@ function AccountPanel() {
     if (!(me && me.active && me.role === 'crp')) { publish(null); return; }
     const refresh = async () => {
       const [p, i] = await Promise.all([
-        sb.from('profiles').select('id,email,full_name,role,active').order('full_name'),
+        sb.from('profiles').select('id,email,full_name,role,active,created_at').order('full_name'),
         sb.from('invites').select('email,full_name,role,invited_at,accepted_user_id').order('invited_at', { ascending: false }),
       ]);
       if (dead || p.error || i.error) return;

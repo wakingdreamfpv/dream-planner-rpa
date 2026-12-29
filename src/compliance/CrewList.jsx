@@ -80,9 +80,10 @@ export function mergeCrew({ pilots = [], observers = [], assessors = [], records
 }
 
 // v7.87: where a person is up to, and the one thing to do next. Exported for the tests.
-// info: { ind: latest pilot induction, obs: latest EVLOS observer sign-off, rows: their certifications (currency rows) }
+const upName = (i) => (String(i).startsWith('type:') ? String(i).slice(5) : ({ induction: 'induction', evlos: 'EVLOS', oonp: 'OONP', night: 'night' })[i] || i);
+// info: { ind: latest pilot induction, up: latest further sign-off (v8.25, e.g. OONP), obs: latest EVLOS observer sign-off, rows: their certifications (currency rows) }
 export function nextStepFor(p, info = {}, opts = {}) {
-  const cloud = !!opts.cloud, ind = info.ind, obs = info.obs, rows = info.rows || [];
+  const cloud = !!opts.cloud, ind = info.ind, up = info.up, obs = info.obs, rows = info.rows || [];
   const cur = (comp) => rows.filter(r => r.competency === comp).sort((a, b) => String(b.next_due || '').localeCompare(String(a.next_due || '')))[0];
   const kind = p.roles.pilot || (!p.roles.observer && (p.accountRole === 'pilot' || p.isCrp)) ? 'pilot' : p.roles.observer || p.accountRole === 'observer' ? 'observer' : p.roles.assessor ? 'assessor' : 'none';
   const roleWord = p.isCrp ? 'CRP' : kind === 'pilot' ? 'Pilot' : kind === 'observer' ? 'EVLOS spotter' : kind === 'assessor' ? 'Assessor' : 'No role ticked';
@@ -91,6 +92,10 @@ export function nextStepFor(p, info = {}, opts = {}) {
   if (!cloud) return { kind, text: roleWord, tone: 'plain' };
   if (kind === 'pilot') {
     if (ind && ind.status === 'awaiting_crp') return { kind, text: `Pilot · induction submitted ${fmtD(ind.person_signed_at)}`, tone: 'wait', action: { id: 'review', label: 'Review induction', primary: true } };
+    if (up && up.status === 'awaiting_crp') return { kind, text: `Pilot · ${(up.upgrade || []).map(upName).join(', ')} sign-off submitted ${fmtD(up.person_signed_at)}`, tone: 'wait', action: { id: 'review', rec: up.id, label: 'Review sign-off', primary: true } };
+    // v8.25: signed off by the CRP already (a recorded check), so an unfinished or missing form isn't "not inducted"
+    const signed = cur('induction');
+    if (signed && signed.status !== 'expired' && (!ind || ind.status === 'draft')) return { kind, text: `Pilot · inducted, ${signed.status === 'due_soon' ? 'check due' : 'current to'} ${fmtD(signed.next_due)}`, tone: signed.status === 'due_soon' ? 'soon' : 'ok', action: signed.status === 'due_soon' ? { id: 'check', label: 'Record a check' } : !p.login && !p.invite ? { id: 'invite', label: 'Invite' } : null };
     if (!p.login && !p.invite) return { kind, text: 'Pilot · no login yet. Invite them to do their induction', tone: 'todo', action: { id: 'invite', label: 'Invite' } };
     if (!p.login && p.invite) return { kind, text: `Pilot · invited${p.invite.invited_at ? ' ' + fmtD(p.invite.invited_at) : ''}, not signed in yet`, tone: 'todo', action: { id: 'invite', label: 'Resend invite' } };
     if (!ind || ind.status === 'draft') return { kind, text: ind ? 'Pilot · induction started, not submitted' : 'Pilot · signed in, induction not started', tone: 'todo', action: { id: 'link', label: 'Send sign-in link' } };
@@ -114,11 +119,11 @@ export function nextStepFor(p, info = {}, opts = {}) {
 
 const TONE = { ok: 'text-emerald-700', soon: 'text-amber-700', bad: 'text-rose-700', wait: 'text-amber-800 font-semibold', todo: 'text-slate-600', plain: 'text-slate-500', off: 'text-slate-400' };
 
-export default function CrewList({ pilots = [], observers = [], assessors = [], cloud = null, currency = null, onSave, onRegisters, onObserverRegister,
+export default function CrewList({ records = [], fleetTypes = [], pilots = [], observers = [], assessors = [], cloud = null, currency = null, onSave, onRegisters, onObserverRegister,
   sb = null, me = null, crpName = '', register = null, spotterRegister = null, aliases = {} }) {
   const [flt, setFlt] = useState('all'), [q, setQ] = useState(''), [edit, setEdit] = useState(null), [msg, setMsg] = useState('');
   useSubTab('crew', 'database', flt, setFlt); // v8.8
-  const [ind, setInd] = useState({}), [obsRecs, setObsRecs] = useState([]), [reload, setReload] = useState(0), [patched, setPatched] = useState({});
+  const [ups, setUps] = useState({}), [ind, setInd] = useState({}), [obsRecs, setObsRecs] = useState([]), [reload, setReload] = useState(0), [patched, setPatched] = useState({});
   const [profile, setProfile] = useState(null), [review, setReview] = useState(null), [obsReview, setObsReview] = useState(null), [qr, setQr] = useState(null), [add, setAdd] = useState(null), [tidy, setTidy] = useState(false);
   const crew = useMemo(() => mergeCrew({ pilots, observers, assessors, records: (currency && currency.people) || [], logins: (cloud && cloud.people) || [], invites: (cloud && cloud.invites) || [] }),
     [pilots, observers, assessors, currency, cloud]);
@@ -127,9 +132,9 @@ export default function CrewList({ pilots = [], observers = [], assessors = [], 
     if (!sb || !cloud) return; let dead = false;
     (async () => {
       try {
-        const { data: recs } = await sb.from('signoff_records').select('id,status,created_at,person_signed_at,crp_signed_at,superseded_by,person_id,people:person_id (user_id,email,full_name)').eq('type', 'pilot_induction').order('created_at', { ascending: false });
-        const m = {}; (recs || []).filter(r => r && !r.superseded_by).forEach(r => { const pe = r.people || {}; [r.person_id, pe.user_id, low(pe.email), low(pe.full_name)].filter(Boolean).forEach(k => { if (!m[k]) m[k] = r; }); });
-        if (!dead) setInd(m);
+        const { data: recs } = await sb.from('signoff_records').select('id,status,created_at,person_signed_at,crp_signed_at,superseded_by,person_id,upgrade:answers->upgrade,people:person_id (user_id,email,full_name)').eq('type', 'pilot_induction').order('created_at', { ascending: false });
+        const m = {}, u = {}; (recs || []).filter(r => r && !r.superseded_by).forEach(r => { const pe = r.people || {}, t = r.upgrade ? u : m; [r.person_id, pe.user_id, low(pe.email), low(pe.full_name)].filter(Boolean).forEach(k => { if (!t[k]) t[k] = r; }); });
+        if (!dead) { setInd(m); setUps(u); }
       } catch (e) { /* offline */ }
       try { const { data } = await sb.rpc('observer_register'); if (!dead) setObsRecs(Array.isArray(data) ? data : []); } catch (e) { /* not CRP or offline */ }
     })();
@@ -139,14 +144,14 @@ export default function CrewList({ pilots = [], observers = [], assessors = [], 
   useEffect(() => { const h = (e) => { const t = e && e.detail; if (t) setFlt(t); }; window.addEventListener('wd-crew-tab', h); return () => window.removeEventListener('wd-crew-tab', h); }, []);
   const infoOf = (p) => {
     const keys = [p.record && p.record.id, p.login && p.login.id, ...p.emails, p.key].filter(Boolean);
-    const i = keys.map(k => ind[k]).find(Boolean) || null;
+    const i = keys.map(k => ind[k]).find(Boolean) || null, up = keys.map(k => ups[k]).find(Boolean) || null;
     const os = obsRecs.filter(r => (p.record && r.person_id === p.record.id) || (r.email && p.emails.includes(low(r.email))) || low(r.full_name) === p.key)
       .sort((a, b) => String(b.signed_at || '').localeCompare(String(a.signed_at || '')));
     const obs = os.find(r => r.status === 'awaiting_crp') || os[0] || null;
     const rows = p.record && currency ? (currency.rows || []).filter(r => r.person_id === p.record.id) : [];
-    return { ind: i, obs, rows };
+    return { ind: i, up, obs, rows };
   };
-  const steps = useMemo(() => { const m = {}; crew.forEach(p => { m[p.key] = nextStepFor(p, infoOf(p), { cloud: !!cloud }); }); return m; }, [crew, ind, obsRecs, currency, cloud]); // eslint-disable-line
+  const steps = useMemo(() => { const m = {}; crew.forEach(p => { m[p.key] = nextStepFor(p, infoOf(p), { cloud: !!cloud }); }); return m; }, [crew, ind, ups, obsRecs, currency, cloud]); // eslint-disable-line
   const isRole = (p, r) => p.roles[r] || (r === 'pilot' && steps[p.key] && steps[p.key].kind === 'pilot' && !p.isCrp && !p.roles.observer) || (r === 'observer' && steps[p.key] && steps[p.key].kind === 'observer');
   const counts = { all: crew.filter(p => !p.off).length, pilot: crew.filter(p => !p.off && isRole(p, 'pilot')).length, observer: crew.filter(p => !p.off && isRole(p, 'observer')).length,
     assessor: crew.filter(p => !p.off && p.roles.assessor).length, off: crew.filter(p => p.off).length };
@@ -240,17 +245,54 @@ export default function CrewList({ pilots = [], observers = [], assessors = [], 
     if (!quiet) setMsg(t); return t;
   };
   // v8.1: email the EVLOS spotter training link straight to them (or show the link / QR if there's no email)
-  const sendTraining = async (email, quiet) => {
+  const sendTraining = async (email, quiet, pid) => {
     if (!sb) return ''; const { data, error } = await sb.rpc('create_observer_token', { p_job_id: null, p_days: 7 });
     if (error || !data) { const t = 'Couldn\'t make the training link: ' + ((error && error.message) || 'try again'); if (!quiet) setMsg(t); return t; }
     const qrv = makeLinkQr(data);
     if (email) {
       try {
         const r = await sb.functions.invoke('notify', { body: { event: 'observer_link', email, link: qrv.link, title: 'EVLOS observer training', training: true } });
-        if (!r.error && r.data && r.data.sent) { const t = `Spotter training link emailed to ${email}.`; if (!quiet) setMsg(t); return t; }
+        if (!r.error && r.data && r.data.sent) { noteSent(pid || (((currency && currency.people) || []).find(x => low(x.email) === low(email)) || {}).id, 'EVLOS spotter training link'); const t = `Spotter training link emailed to ${email}.`; if (!quiet) setMsg(t); return t; }
       } catch (e) { /* fall back to the sheet */ }
     }
     setQr(qrv); return email ? 'Couldn\'t email the training link, so here it is to copy or text.' : 'Spotter training link ready to text or show as a QR.';
+  };
+  // v8.25: keep a note of what was emailed to someone, for the History tab in their profile (needs migration 0024)
+  const noteSent = async (pid, text) => { if (!sb || !pid) return; try { await sb.from('crew_events').insert({ person_id: pid, kind: 'email', text, who: crpName || '' }); } catch (e) { /* history only */ } };
+  // v8.25: ask someone to get signed off for more: spotter training goes as the spotter link; everything else opens the
+  // sign-off form in their login. A spotter going for pilot becomes a pilot login first (they aren't certified by that).
+  const sendSignoffs = async (p, items, note, person) => {
+    const spot = items.includes('evlos_observer'), rest = items.filter(i => i !== 'evlos_observer'), first = p.name.split(' ')[0], out = []; let ok = true;
+    if (spot) { const t = await sendTraining(p.email || '', true, person && person.id); out.push(t); if (/couldn/i.test(t || '')) ok = false; }
+    if (rest.length) {
+      if (!p.login) { setProfile(null); setAdd({ person: p, pilot: true, appr: rest.filter(i => APPROVALS.some(a => a.id === i)) }); return null; }
+      const stepUp = p.login.role === 'observer';
+      if (stepUp) {
+        if (!window.confirm(`Move ${p.name} up to a pilot login?\n\nThey get an email to do the pilot induction. They aren't signed off until you check and certify them. Their spotter sign-off stays.`)) return null;
+        const { error } = await sb.from('profiles').update({ role: 'pilot' }).eq('id', p.login.id);
+        if (error) return { ok: false, t: 'Not changed: ' + error.message };
+        const f = formOf(p); save({ ...f, pilot: true }, p);
+        setProfile(x => x && { ...x, login: { ...x.login, role: 'pilot' } });
+      }
+      const all = stepUp && !rest.includes('induction') ? ['induction', ...rest] : rest;
+      const { data: id, error } = await sb.rpc('create_training_request', { p_person: person.id, p_items: all, p_note: note || null });
+      if (error) return { ok: false, t: /create_training_request|schema cache|does not exist/i.test(error.message) ? 'This needs one setup step first: run migration 0024_crew_profile.sql in Supabase.' : 'Not sent: ' + error.message };
+      let sent = false;
+      try { const r = await sb.functions.invoke('training-link', { body: { request_id: id } }); sent = !r.error && r.data && r.data.sent; } catch (e) { /* they still see it when they sign in */ }
+      out.push(sent ? `Training link emailed to ${p.email}.` : `${first} will see it when they sign in, but the email didn't go. You can text them: ${location.origin + location.pathname}#my-induction`);
+      if (stepUp && cloud && cloud.refresh) cloud.refresh();
+    }
+    window.dispatchEvent(new Event('wd-cloud-refresh'));
+    return { ok, t: out.filter(Boolean).join(' ') };
+  };
+  // v8.25: the CRP checked them already (on site, or on paper): record it with the date it happened
+  const recordChecks = async (items, date, person) => {
+    if (!date || date > new Date().toLocaleDateString('en-CA')) return { ok: false, t: 'Pick the date you signed them off (not in the future).' };
+    const done = [];
+    for (const c of items) { const { error } = await sb.rpc('record_check', { p_person: person.id, p_competency: c, p_check_date: date, p_assessor: (crpName || 'CRP') + ' (CRP)', p_notes: null });
+      if (error) return { ok: false, t: `${done.length ? 'Recorded ' + done.length + ', then stopped. ' : ''}Couldn't record ${upName(c)}: ${error.message}` }; done.push(c); }
+    window.dispatchEvent(new Event('wd-currency-refresh')); window.dispatchEvent(new Event('wd-cloud-refresh'));
+    return { ok: true, t: `Recorded: ${done.map(upName).join(', ')}, signed off ${fmtD(date)}.` };
   };
   // v7.87: email a password reset (or a one-tap sign-in link) from the row; nobody ever sees the password
   const sendReset = async (p, kind = 'reset') => {
@@ -259,6 +301,7 @@ export default function CrewList({ pilots = [], observers = [], assessors = [], 
     if (!window.confirm(kind === 'reset' ? `Email ${p.name} a link to choose a new password?\n\n${p.email}\n\nTheir current password keeps working until they change it.` : `Email ${p.name} a one-tap sign-in link?\n\n${p.email}\n\nUseful if their invite link expired or they're locked out.`)) return;
     const { error } = kind === 'reset' ? await sb.auth.resetPasswordForEmail(p.email, { redirectTo: back })
       : await sb.auth.signInWithOtp({ email: p.email, options: { shouldCreateUser: false, emailRedirectTo: back } });
+    if (!error) noteSent(p.record && p.record.id, kind === 'reset' ? 'Password reset link' : 'One-tap sign-in link');
     setMsg(error ? (/rate|seconds/i.test(error.message) ? 'Too many emails just now; wait a minute and try again.' : 'Not sent: ' + error.message)
       : (kind === 'reset' ? 'Password reset email sent to ' : 'Sign-in link sent to ') + p.email + '. It works once and expires after an hour.');
   };
@@ -274,7 +317,7 @@ export default function CrewList({ pilots = [], observers = [], assessors = [], 
   };
   const act = (p, id) => {
     if (id === 'invite') { setMsg(''); setAdd({ person: p }); return; }
-    if (id === 'review') { const i = infoOf(p).ind; if (i) setReview(i.id); return; }
+    if (id === 'review') { const s = steps[p.key], i = infoOf(p).ind; if (s && s.action && s.action.rec) setReview(s.action.rec); else if (i) setReview(i.id); return; }
     if (id === 'countersign') return openCountersign(p);
     if (id === 'train') return sendTraining(p.email || '');
     if (id === 'link') return sendReset(p, 'link');
@@ -414,7 +457,8 @@ export default function CrewList({ pilots = [], observers = [], assessors = [], 
           setMsg([orig ? `${f.name.trim()} saved.` : `${f.name.trim()} added.`, ...out.filter(Boolean)].join(' '));
           return true;
         }} />}
-      {profile && <CrewProfile sb={sb} profile={profile.login ? profile.login : { id: null, full_name: profile.name, email: profile.email, role: profile.accountRole || (isRole(profile, 'pilot') ? 'pilot' : 'observer'), active: !profile.off }}
+      {profile && <CrewProfile sb={sb} profile={profile.login ? profile.login : { id: null, person_id: profile.record && profile.record.id, full_name: profile.name, email: profile.email, role: profile.accountRole || (isRole(profile, 'pilot') ? 'pilot' : 'observer'), active: !profile.off }}
+        records={records} aliases={aliases} fleetTypes={fleetTypes} currencyRows={(currency && currency.rows) || null} onTrain={(items, note, person) => sendSignoffs(profile, items, note, person)} onRecordCheck={recordChecks}
         onClose={() => setProfile(null)} onReview={(id) => { setProfile(null); setReview(id); }}
         login={profile.login ? { self: me && profile.login.id === me.id, setRole: (r) => setLogin(profile, { role: r }), setActive: (a) => setLogin(profile, { active: a }),
           reset: () => sendReset(profile, 'reset'), link: () => sendReset(profile, 'link') } : null}
@@ -443,7 +487,7 @@ function AddMember({ state, setState, onDone, cloud, crew, canTrain, formOf }) {
   const [f, setF] = useState(() => {
     if (!person) return { name: '', email: '', phone: '', arn: '', pilot: false, appr: [], observer: false, assessor: false };
     const b = formOf(person);
-    return { person, name: b.name, email: b.email || '', phone: b.phone || '', arn: b.arn || '', pilot: !!b.pilot || !b.observer, appr: [], observer: !!b.observer && !b.pilot, assessor: !!b.assessor };
+    return { person, name: b.name, email: b.email || '', phone: b.phone || '', arn: b.arn || '', pilot: !!state.pilot || !!b.pilot || !b.observer, appr: state.appr || [], observer: !state.pilot && !!b.observer && !b.pilot, assessor: !!b.assessor };
   });
   const [err, setErr] = useState(''), [busy, setBusy] = useState(false);
   const go = async (how) => {

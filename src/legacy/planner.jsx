@@ -230,7 +230,7 @@ import { mergePlans, applyChoices, samePlan, planDiffLabels, getBase, putBase, d
         const keFmtS = (s) => keFloor1(s * 3.6) + ' kph';
 
         // --- APP VERSION (written into every save and backup) ---
-        const APP_VERSION = '8.24';
+        const APP_VERSION = '8.26';
         // Today's date (or a given date) in the device's own time zone, as YYYY-MM-DD.
         // toISOString() is UTC, which gives yesterday's date before 10 am in Queensland.
         const localISODate = (d) => { const x = d ? new Date(d) : new Date(); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
@@ -1652,11 +1652,12 @@ input.seg-ht-input::-webkit-inner-spin-button,input.seg-ht-input::-webkit-outer-
         const rpicSignable = ({ overview, jsa, risks, oonp, oonpMode, mapData, approval, keData, ballistic, opsMap }, legacy, keepCrp, xy = 'drop') => {
           const ap = { ...(approval || {}) };
           if (!keepCrp) ['crpName', 'crpArn', 'authAttach'].forEach(k => delete ap[k]);
-          ['flightAuthApproved', 'approvedAt', 'crpSigned', 'crpDate', 'rpSigned', 'rpDate', 'rpName', 'rpArn', 'rpRemote', 'rpRequest', 'amendLog', 'yn60', 'releaseServiceable', 'crpSignedBy', 'rpSignedBy', 'crpSig', 'rpSig', 'obsSigs', 'rpOverride', 'prevSigned'].forEach(k => delete ap[k]);
+          ['flightAuthApproved', 'approvedAt', 'crpSigned', 'crpDate', 'rpSigned', 'rpDate', 'rpName', 'rpArn', 'rpRemote', 'rpRequest', 'amendLog', 'yn60', 'releaseServiceable', 'crpSignedBy', 'rpSignedBy', 'crpSig', 'rpSig', 'obsSigs', 'rpOverride', 'prevSigned', 'crpCorrections'].forEach(k => delete ap[k]);
           if (legacy) { if (ap.sopMitigatesAll == null) ap.sopMitigatesAll = false; if (ap.jsaCorrect == null) ap.jsaCorrect = false; }
           if (!legacy) ['sopMitigatesAll', 'unmitigatedHazards', 'jsaCorrect', 'jsaChanges'].forEach(k => delete ap[k]);
           // v7.14: the CRP's crew-record bypasses are admin, not part of what the RPIC signs (adding one doesn't void a signature)
-          if (ap.reqOverrides && Object.keys(ap.reqOverrides).some(k => k.startsWith('crew:'))) { const o = {}; Object.keys(ap.reqOverrides).forEach(k => { if (!k.startsWith('crew:')) o[k] = ap.reqOverrides[k]; }); if (Object.keys(o).length) ap.reqOverrides = o; else delete ap.reqOverrides; }
+          const crpBypass = (k) => k.startsWith('crew:') || !!(ap.reqOverrides[k] && ap.reqOverrides[k].crp); // v8.26: and anything the CRP approved past
+          if (ap.reqOverrides && Object.keys(ap.reqOverrides).some(crpBypass)) { const o = {}; Object.keys(ap.reqOverrides).forEach(k => { if (!crpBypass(k)) o[k] = ap.reqOverrides[k]; }); if (Object.keys(o).length) ap.reqOverrides = o; else delete ap.reqOverrides; }
           const out = { overview, jsa, risks: (risks || []).map(r => { const { id, ...rest } = r || {}; return rest; }), oonp, oonpMode: !!oonpMode, mapData: signableMap(mapData, xy), approval: ap, keData, ballistic };
           // v7.9: the advanced ops map is signed too, but only when there is one (older plans keep their fingerprint)
           const om = opsSignable(opsMap); if (om) out.opsMap = om;
@@ -6598,6 +6599,7 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
                   +(ns.truncated?'<div style="margin-top:4pt;font-family:system-ui,sans-serif;font-size:8pt;font-weight:700;color:#b45309;">'+esc(NOTAM_FULL_NOTE)+'</div>':'')
                   +'</div></div>';})()));
             if((approval.amendLog||[]).length) P.push('<div style="font-size:8pt;color:'+S6+';margin:4pt 0;border:1px solid '+S2+';border-radius:3pt;padding:4pt 6pt;"><b>Amended after approval:</b> '+approval.amendLog.map(a=>esc(new Date(a.at).toLocaleString('en-AU',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}))+(a.reason?' — '+esc(a.reason):'')).join(' · ')+(approval.flightAuthApproved?' · re-approved'+(approval.approvedAt?' '+esc(new Date(approval.approvedAt).toLocaleString('en-AU',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})):''):'')+'</div>');
+            if((approval.crpCorrections||[]).length) P.push('<div data-pdf-corrections="1" style="font-size:8pt;color:'+S6+';margin:4pt 0;border:1px solid '+S2+';border-radius:3pt;padding:4pt 6pt;"><b>Corrected by the CRP after signing:</b> '+approval.crpCorrections.map(a=>esc(new Date(a.at).toLocaleString('en-AU',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}))+' '+esc(a.by||'')+' — '+esc(a.reason||'')+((a.changed||[]).length?' ('+esc(a.changed.join(', '))+')':'')).join(' · ')+'</div>');
             P.push('<div style="break-inside:avoid;page-break-inside:avoid;">');
             P.push('<div data-pdf-auth-banner="'+(approval.flightAuthApproved?'approved':'pending')+'" style="background:'+(approval.flightAuthApproved?'#dcfce7':'#fef3c7')+';border:1.5px solid '+(approval.flightAuthApproved?'#16a34a':'#f59e0b')+';border-radius:4pt;padding:9pt;display:flex;justify-content:center;align-items:center;gap:6pt;font-size:11pt;font-weight:700;color:'+(approval.flightAuthApproved?'#15803d':'#92400e')+';margin:10pt 0;">'+(approval.flightAuthApproved?tickSvg('#15803d').replace(/10pt/g,'12pt')+'Flight authorised':'Flight not yet authorised — awaiting RPIC sign-off')+'</div>');
             P.push('<div style="display:flex;gap:12pt;margin-top:10pt;break-inside:avoid;page-break-inside:avoid;">');
@@ -6873,6 +6875,7 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
               savedAt: new Date().toISOString(), status: 'approved',
               ...buildPlanSnapshot(ov),
             };
+            const fx = closeFix(plan); if (fx.labels) plan.approval = fx.plan.approval; // v8.26
             plan.history = historyOnSave(plan);
             const newDb = { ...db,
               savedPlans: [plan, ...(isFree ? [] : (db.savedPlans || []).filter(p => !sameJob(p, plan)))],
@@ -6880,7 +6883,7 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
             if (!(await persistDbNow(newDb))) return;
             setDb(newDb);
             { const problem = await verifySaved('savedPlans', plan); if (problem) { alert(`⚠ Plan saved, but the check after saving failed: ${problem}.\n\nExport a backup from Database & Settings before closing.`); return; } }
-            markSaved(); setAutoDraft(null);
+            markSaved(); setAutoDraft(null); if (fx.labels) endFix(plan, fx.labels);
             if (opts.quiet) return plan; // v7.69: crew flights added on open save the approved plan without a message
             if (opts.auto) { setJobNote({ kind: 'approved', text: `Approved and saved: "${title}" is now in Saved approved plans${isCrpCloud ? ' and in your account' : ''}.` }); return plan; }
             alert(`Plan saved: "${title}"\n\nReturn to it from the Database & Settings tab.`);
@@ -6921,7 +6924,7 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
             }
             if (!opts.silent && !opts._guarded && dirty && !window.confirm(`You have unsaved changes to the job that's open now. Loading "${plan.title}" will discard them.\n\nContinue?`)) return;
             if (!opts.silent && !opts._guarded && !dirty && !window.confirm(`Load "${plan.title}"? This will replace the current form.`)) return;
-            quietUntilRef.current = Date.now() + 2500; setDirty(false);
+            quietUntilRef.current = Date.now() + 2500; setDirty(false); setCrpFix(null);
             planLoadingRef.current = true;
             const clone = (o) => (o === undefined || o === null) ? o : JSON.parse(JSON.stringify(o));
             const emptyMap = { launches: [], recoveries: [], signage: [], areaPolygon: [], crowdZones: [], exclusionZones: [] };
@@ -8877,7 +8880,13 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
           // ── Plan locked once approved for flight (v5.39) ──
           // Sections 1-3 can't be edited after approval. "Amend plan" withdraws the approval and signatures,
           // so the CRP has to re-approve (ops manual: changes after release mean the CRP re-authorises).
-          const planLocked = !!approval.flightAuthApproved;
+          // v8.26: the CRP can correct an approved plan and keep the approval, or correct a completed record. Either way it takes a
+          // reason, and who, when and what changed stays with the job (approval.crpCorrections) and on the PDF.
+          const [crpFix, setCrpFix] = useState(null); // { uid, id, kind: 'approved' | 'completed', reason, base }
+          const canFix = !isFree && !isCrewRole && (!signedIn || auth.role === 'crp');
+          const completedRec = canFix && overview.uid ? (db.completedFlights || []).find(x => ((x || {}).overview || {}).uid === overview.uid) || null : null;
+          const fixing = !!(crpFix && canFix && crpFix.uid === overview.uid);
+          const planLocked = !!approval.flightAuthApproved && !fixing;
           const lockNoticeRef = useRef(0);
           // v7.26: the CRP (or anyone using the planner on their own) can just start editing an approved plan: the planner
           // asks first, explains it will need re-approval, takes a reason, then unlocks. Crew stay locked (they suggest changes).
@@ -8910,6 +8919,53 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
             }
           };
           const lockProps = { 'data-locked': planLocked ? '1' : '0', onClickCapture: lockGuard, onMouseDownCapture: lockGuard, onKeyDownCapture: lockGuard, onPasteCapture: lockGuard, onDropCapture: lockGuard, onDragStartCapture: lockGuard };
+          const startFix = (reason, fromStored) => {
+            const kind = completedRec ? 'completed' : 'approved', id = 'c' + Date.now().toString(36);
+            const e = { id, at: new Date().toISOString(), kind, by: (signedIn && auth.name) || approval.crpName || 'CRP', reason };
+            // compared with when it's saved, to list what changed
+            const base = JSON.parse(JSON.stringify(fromStored && completedRec ? completedRec : buildPlanSnapshot()));
+            setApproval(prev => ({ ...prev, crpCorrections: [...(prev.crpCorrections || []), e] }));
+            setCrpFix({ uid: overview.uid, id, kind, reason, base }); setDirty(true);
+          };
+          // the plan about to be saved, with what this correction changed filled in (dropped if nothing changed)
+          const closeFix = (plan) => {
+            if (!fixing) return { plan, labels: null };
+            const strip = (x) => { const o = { ...x, approval: { ...(x.approval || {}) } }; ['history', 'appVersion', 'amendments', 'id', 'title', 'status', 'savedAt', 'completedAt', 'correctedAt', 'versions'].forEach(k => delete o[k]); delete o.approval.crpCorrections; return o; };
+            const labels = planDiffLabels(strip(crpFix.base), strip(plan));
+            const list = ((plan.approval || {}).crpCorrections || []).map(c => c.id === crpFix.id ? { ...c, changed: labels } : c).filter(c => c.id !== crpFix.id || labels.length);
+            const ap = { ...(plan.approval || {}) }; if (list.length) ap.crpCorrections = list; else delete ap.crpCorrections;
+            return { plan: { ...plan, approval: ap }, labels };
+          };
+          const endFix = (plan, labels) => {
+            quietUntilRef.current = Date.now() + 1500;
+            setApproval(prev => { const n = { ...prev }; const l = (plan.approval || {}).crpCorrections; if (l) n.crpCorrections = l; else delete n.crpCorrections; return n; });
+            if (labels.length) { const done = crpFix.kind === 'completed'; setTimeout(() => logJobEventRef.current({ kind: 'amendment', text: (done ? 'Completed record corrected: ' : 'Corrected by the CRP, approval kept: ') + crpFix.reason + ' (' + labels.join(', ') + ')' }), 50); }
+            setCrpFix(null);
+          };
+          const cancelFix = () => {
+            const stored = completedRec || (db.savedPlans || []).find(x => ((x || {}).overview || {}).uid === overview.uid);
+            if (!window.confirm('Stop without saving? The job goes back to how it was last saved.')) return;
+            if (stored) handleLoadPlan(stored, { silent: true, keepTab: true });
+            else { setApproval(prev => ({ ...prev, crpCorrections: (prev.crpCorrections || []).filter(c => c.id !== crpFix.id) })); setCrpFix(null); }
+          };
+          // a completed record is corrected in place; the version before it is kept
+          const handleSaveCorrection = async (opts = {}) => {
+            const rec = completedRec; if (!rec || !fixing) return;
+            const now = new Date().toISOString(), title = getOpTitle(overview), c = closeFix({ ...rec, ...buildPlanSnapshot(), id: rec.id, title, status: 'completed', completedAt: rec.completedAt, correctedAt: now });
+            if (!c.labels.length) { endFix(c.plan, c.labels); markSaved(); if (!opts.quiet) alert('Nothing was changed, so the record is as it was.'); return rec; }
+            const jid = signedIn ? cloudJobIdFor(overview.uid) : null, sb = jid ? wdSb() : null;
+            if (sb) {
+              let err = null;
+              try { const r = await sb.rpc('snapshot_job', { p_job_id: jid, p_reason: 'Record before a correction: ' + crpFix.reason, p_copy: null }); err = r.error; } catch (e) { err = e; }
+              if (err) { alert('Not saved yet: a copy of the original record has to be kept first, and that didn\'t work (' + (err.message || 'no connection') + ').\n\nYour changes are still on screen. Try Save again when you\'re online.'); return; }
+            } else { const { versions, siteAttachments, heatStrokes, ...old } = rec; c.plan.versions = [...(versions || []), old]; } // no account: kept with the record
+            c.plan.history = [...(historyRef.current || [])];
+            const newDb = { ...db, completedFlights: (db.completedFlights || []).map(x => x === rec || x.id === rec.id ? c.plan : x) };
+            if (!(await persistDbNow(newDb))) return;
+            setDb(newDb); markSaved(); endFix(c.plan, c.labels);
+            if (!opts.quiet) alert(`Record corrected: "${title}"\n\nChanged: ${c.labels.join(', ')}.\nThe version before this is kept, and your reason is on the record.`);
+            return c.plan;
+          };
           const doAmend = (reason) => {
             // v7.85: remember who had signed and the plan they signed, so they can see what changed and re-sign in one step
             const cur = fpStateRef.current, ap0 = (cur && cur.approval) || {};
@@ -8926,13 +8982,15 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
             setDirty(true);
           };
           const amendPlan = () => { amendTargetRef.current = null; setAmendAsk({ reason: '' }); };
-          const confirmAmend = () => {
-            const r = String((amendAsk && amendAsk.reason) || '').trim(), sug = crewSuggestMode();
+          const confirmAmend = (keep) => { // v8.26: keep === true: the CRP corrects it and the approval stays
+            const r = String((amendAsk && amendAsk.reason) || '').trim(), sug = crewSuggestMode(), save = amendAsk && amendAsk.save;
             if (!r && !sug) { setAmendAsk({ ...amendAsk, err: true }); return; }
             const t = amendTargetRef.current;
             if (sug) { crewNoteRef.current = r; setCrewSuggesting(true); setApproval(prev => ({ ...prev, flightAuthApproved: false })); } // only this person's copy
+            else if (keep === true || completedRec) startFix(r, !!save);
             else doAmend(r);
             setAmendAsk(null);
+            if (save) { setTimeout(() => crewSaveRef.current.handleSaveCorrection(), 150); return; }
             // back to the field they clicked, now editable
             setTimeout(() => { try { if (t && t.isConnected) { if (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable) t.focus(); else t.click(); } } catch (e) { /* ok */ } }, 150);
           };
@@ -8947,7 +9005,23 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
                     <textarea autoFocus rows={3} value={amendAsk.reason} onChange={(e) => setAmendAsk({ reason: e.target.value })} data-amend-reason="1" placeholder="e.g. The launch site is flooded, the west lawn is dry" className="mt-1 w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" /></label>
                   <div className="flex gap-2 justify-end pt-1">
                     <button type="button" data-allow-locked="1" data-amend-cancel="1" onClick={() => setAmendAsk(null)} className="px-3 py-2 rounded-lg border border-slate-300 text-sm">Cancel</button>
-                    <button type="button" data-allow-locked="1" data-amend-ok="1" onClick={confirmAmend} className="px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-sm font-bold">Suggest changes</button>
+                    <button type="button" data-allow-locked="1" data-amend-ok="1" onClick={() => confirmAmend()} className="px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-sm font-bold">Suggest changes</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : completedRec ? (
+            <div className="fixed inset-0 z-[6000] bg-slate-900/50 flex items-start sm:items-center justify-center p-3 print:hidden" data-testid="amend-dialog" data-amend-mode="record" data-allow-locked="1" onClick={(e) => { if (e.target === e.currentTarget) setAmendAsk(null); }}><BackClose onBack={() => setAmendAsk(null)} />
+              <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden mt-10 sm:mt-0">
+                <div className="px-5 py-3 bg-amber-50 border-b border-amber-200 flex items-center gap-2"><i className="fa-solid fa-pen-to-square text-amber-700"></i><h3 className="font-bold text-amber-900 flex-1">Correct this completed record?</h3></div>
+                <div className="p-5 space-y-3 text-sm text-slate-700">
+                  <p>{amendAsk.save ? 'This job is already completed, so your changes are saved as a correction.' : 'Everything opens up for you to fix, including the flight log.'} The version before it is kept, and the record lists what you changed.</p>
+                  <label className="block text-xs font-semibold text-slate-600">What are you correcting, and why?
+                    <textarea autoFocus rows={3} value={amendAsk.reason} onChange={(e) => setAmendAsk({ ...amendAsk, err: false, reason: e.target.value })} data-amend-reason="1" placeholder="e.g. Flight 3 was logged against the wrong battery" className={`mt-1 w-full px-3 py-2 border rounded-lg text-sm ${amendAsk.err ? 'border-rose-400' : 'border-slate-300'}`} /></label>
+                  {amendAsk.err && <div className="text-xs text-rose-700" data-amend-err="1">Say what you're correcting, so the record explains itself.</div>}
+                  <div className="flex gap-2 justify-end pt-1">
+                    <button type="button" data-allow-locked="1" data-amend-cancel="1" onClick={() => setAmendAsk(null)} className="px-3 py-2 rounded-lg border border-slate-300 text-sm">Cancel</button>
+                    <button type="button" data-allow-locked="1" data-amend-ok="1" onClick={() => confirmAmend()} className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-sm font-bold">{amendAsk.save ? 'Save correction' : 'Correct it'}</button>
                   </div>
                 </div>
               </div>
@@ -8958,13 +9032,16 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
                 <div className="px-5 py-3 bg-amber-50 border-b border-amber-200 flex items-center gap-2"><i className="fa-solid fa-pen-to-square text-amber-700"></i><h3 className="font-bold text-amber-900 flex-1">Change an approved plan?</h3></div>
                 <div className="p-5 space-y-3 text-sm text-slate-700">
                   <p>This plan was approved for flight{approval.crpName ? ' by ' + approval.crpName : ''}{approval.approvedAt ? ' on ' + new Date(approval.approvedAt).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : ''}.</p>
-                  <p><b>Changing it withdraws the flight authorisation and clears the CRP and RPIC signatures.</b> It must be re-approved{approval.rpName ? ' and signed again by ' + approval.rpName : ' and re-signed by the RPIC'} before flight. The approved version stays on record{IS_HOSTED && signedIn ? ' as a locked copy' : ''}.</p>
+                  <p><b>{canFix ? 'Amend and edit withdraws' : 'Changing it withdraws'} the flight authorisation and clears the CRP and RPIC signatures.</b> It must be re-approved{approval.rpName ? ' and signed again by ' + approval.rpName : ' and re-signed by the RPIC'} before flight. The approved version stays on record{IS_HOSTED && signedIn ? ' as a locked copy' : ''}.</p>
                   <label className="block text-xs font-semibold text-slate-600">What's changing, and why? (kept in the plan's record of amendments)
                     <textarea autoFocus rows={3} value={amendAsk.reason} onChange={(e) => setAmendAsk({ reason: e.target.value })} data-amend-reason="1" placeholder="e.g. Launch site moved 50 m west after the site walk" className={`mt-1 w-full px-3 py-2 border rounded-lg text-sm ${amendAsk.err ? 'border-rose-400' : 'border-slate-300'}`} /></label>
                   {amendAsk.err && <div className="text-xs text-rose-700" data-amend-err="1">Say what's changing so the record shows why it was re-approved.</div>}
+                  {canFix && <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 flex items-center gap-3 flex-wrap" data-amend-fix-row="1">
+                    <span className="flex-1 min-w-[12rem] text-xs text-slate-600"><b className="text-slate-800">Only fixing a mistake or a detail?</b> You can keep the approval and signatures. Your reason and what you changed are recorded. If it changes where, when or how it's flown, use Amend{approval.rpName && approval.rpSigned ? ' so ' + approval.rpName + ' signs the new plan' : ''}.</span>
+                    <button type="button" data-allow-locked="1" data-amend-fix="1" onClick={() => confirmAmend(true)} className="px-3 py-2 rounded-lg border border-slate-400 bg-white hover:bg-slate-100 text-slate-800 text-sm font-semibold">Fix and keep approval</button></div>}
                   <div className="flex gap-2 justify-end pt-1">
                     <button type="button" data-allow-locked="1" data-amend-cancel="1" onClick={() => setAmendAsk(null)} className="px-3 py-2 rounded-lg border border-slate-300 text-sm">Keep it locked</button>
-                    <button type="button" data-allow-locked="1" data-amend-ok="1" onClick={confirmAmend} className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-sm font-bold">Amend and edit</button>
+                    <button type="button" data-allow-locked="1" data-amend-ok="1" onClick={() => confirmAmend()} className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-sm font-bold">Amend and edit</button>
                   </div>
                 </div>
               </div>
@@ -8984,12 +9061,25 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
               <button type="button" data-allow-locked="1" onClick={() => setActiveTab('approval')} className="text-xs font-bold underline">Go to Authorisation</button>
             </div>
           );
-          const LockBanner = ({ section }) => !planLocked ? <AmendedBanner /> : (
+          const FixBanner = () => (
+            <div data-fix-banner={crpFix.kind} data-allow-locked="1" className="mx-6 mt-5 mb-1 border border-amber-300 bg-amber-50 rounded-xl px-4 py-2.5 text-sm text-amber-900 flex items-center gap-2 flex-wrap print:hidden">
+              <i className="fa-solid fa-lock-open text-amber-600"></i>
+              <span className="flex-1 min-w-[14rem]"><b>{crpFix.kind === 'completed' ? 'Correcting a completed record.' : 'Fixing an approved plan. It stays approved.'}</b> {crpFix.reason}. Save when you're done and it locks again.</span>
+              <button type="button" data-fix-cancel="1" onClick={cancelFix} className="text-xs underline">Stop without saving</button>
+              <button type="button" data-fix-save="1" onClick={() => handleSaveDraftPlan()} className="text-xs font-bold px-3 py-1.5 rounded-md bg-amber-600 text-white hover:bg-amber-700">Save</button>
+            </div>);
+          const RecordBanner = () => (
+            <div data-record-banner="1" data-allow-locked="1" className="mx-6 mt-5 mb-1 border border-blue-200 bg-blue-50 rounded-xl px-4 py-2.5 text-sm text-blue-900 flex items-center gap-2 flex-wrap print:hidden">
+              <i className="fa-solid fa-circle-check text-blue-600"></i>
+              <span className="flex-1 min-w-[14rem]"><b>Completed{completedRec.completedAt ? ' ' + new Date(completedRec.completedAt).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }) : ''}.</b> {completedRec.correctedAt ? 'Last corrected ' + new Date(completedRec.correctedAt).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }) + '. ' : ''}You can still correct it; the version before is kept.</span>
+              <button type="button" data-record-correct="1" onClick={amendPlan} className="text-xs font-bold px-3 py-1.5 rounded-md bg-white border border-blue-300 text-blue-800 hover:bg-blue-100"><i className="fa-solid fa-pen-to-square mr-1"></i>Correct this record</button>
+            </div>);
+          const LockBanner = ({ section }) => fixing ? <FixBanner /> : completedRec ? <RecordBanner /> : !planLocked ? <AmendedBanner /> : (
             <div data-lock-banner="1" data-allow-locked="1" className="mx-6 mt-5 mb-1 border border-emerald-300 bg-emerald-50 rounded-xl px-4 py-3 flex items-center gap-3 flex-wrap print:hidden transition-shadow">
               <i className="fa-solid fa-lock text-emerald-700"></i>
               <div className="flex-1 min-w-[16rem] text-sm text-emerald-900">
                 <b>Approved for flight{approval.crpName ? ' by ' + approval.crpName : ''}{approval.approvedAt ? ' on ' + new Date(approval.approvedAt).toLocaleString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}.</b> {section} is locked.
-                <span className="text-emerald-800"> {crewSuggestMode() ? 'Only the CRP can change an approved plan. Click any field to suggest a change: your edits go to them when you save.' : 'Click any field to change it: the planner asks you to confirm, because approval and signatures are withdrawn and it must be re-approved.'} The post-flight log (Section 4) stays open.</span>
+                <span className="text-emerald-800"> {crewSuggestMode() ? 'Only the CRP can change an approved plan. Click any field to suggest a change: your edits go to them when you save.' : 'Click any field to change it: the planner asks whether to amend it (signed and approved again) or, for a small fix, keep the approval.'} The post-flight log (Section 4) stays open.</span>
               </div>
               <button type="button" data-allow-locked="1" data-amend="1" onClick={amendPlan} className="bg-white border border-emerald-400 text-emerald-800 hover:bg-emerald-100 px-3 py-1.5 rounded-md text-xs font-bold"><i className={`fa-solid ${crewSuggestMode() ? 'fa-comment-dots' : 'fa-pen-to-square'} mr-1`}></i>{crewSuggestMode() ? 'Suggest changes' : 'Amend plan'}</button>
             </div>
@@ -9081,8 +9171,12 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
             && !(db.completedFlights || []).some(p => uidOf(p) === uidOf({ overview, id: overview.identifier })));
           const handleSaveDraftPlan = async (opts) => {
             opts = (opts && !opts.nativeEvent && !opts.target) ? opts : {};
+            // v8.26: a completed record is corrected, with a reason. (It used to save a draft that nothing ever showed.)
+            if (completedRec) { if (fixing) return handleSaveCorrection(opts); if (!opts.quiet && dirty) { amendTargetRef.current = null; setAmendAsk({ reason: '', save: true }); return; } return completedRec; }
+            const wasFix = fixing;
             if (!opts.approvalPatch && savesAsApproved()) {
               const p = await handleSaveApprovedPlan({ quiet: true });
+              if (p && wasFix && !opts.quiet) { alert(`Saved: "${p.title}" (${p.id})\n\nIt's still approved, and it's locked again. Your reason and what you changed are on the record.`); return p; }
               if (p && !opts.quiet) alert(`Saved: "${p.title}" (${p.id})\n\nThe job is still approved, and the flight log is saved with it. You can come back and add to it any time.`);
               return p;
             }
@@ -9360,13 +9454,16 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
               const rl = log.rpaLogs[rpa] || {};
               return (rl.flights || []).some(f => parseInt(f.duration) > 0);
             });
-            if (!hasLog) { alert('Enter at least one flight duration in the Post-Flight Log before logging.'); return; }
+            if (completedRec) { handleSaveDraftPlan(); return; } // v8.26: already completed (this used to add a second record)
+            if (!hasLog && !canFix) { alert('Enter at least one flight duration in the Post-Flight Log before logging.'); return; }
+            if (!hasLog && !window.confirm('No flights have a duration yet.\n\nOK: close this job with no flights logged (e.g. it was called off on the day)\nCancel: go back and enter them')) return;
             if (isFree) { if (window.confirm('Free mode doesn\'t keep a library of flight records on this device. The exported PDF is your record of this job: keep it with your records.\n\nExport the PDF now?')) generatePDF(); return; }
             const record = {
               id: `${overview.identifier}-${Date.now()}`, title,
               completedAt: new Date().toISOString(), status: 'completed',
               ...buildPlanSnapshot(),
             };
+            if (!hasLog) setTimeout(() => logJobEventRef.current({ kind: 'other', text: 'Closed with no flights logged' }), 50);
             updateDb('completedFlights', [record, ...(db.completedFlights || [])]);
             const thisJob = { id: overview.identifier, overview };
             updateDb('savedPlans', (db.savedPlans || []).map(p =>
@@ -10318,7 +10415,7 @@ View in the Database & Settings tab.`);
           // drones: the RPA names to fill. asDefault: also make it the job's default (fills drones added later).
           const applyLimitTemplate = (id, drones, asDefault) => {
             const t = findLimitTemplate(id); if (!t || !drones || !drones.length) return false;
-            if (approval.flightAuthApproved) { alert('This job is approved and locked. Amend the plan first (Authorisation tab) to change it.'); return false; }
+            if (planLocked) { alert('This job is approved and locked. Press Amend plan first (top of the section) to change it.'); return false; }
             const cur = oonp.droneSpeedLimits || {};
             const v = cleanLimitTpl(t);
             const clash = drones.filter(r => LIMIT_TPL_FIELDS.some(f => { const old = String((cur[r] || {})[f] || '').trim(); return old && old !== v[f]; }));
@@ -10860,6 +10957,16 @@ View in the Database & Settings tab.`);
             setApproval(prev => { const o = { ...(prev.reqOverrides || {}) }; b.ids.forEach(id => { const it = reqItems.find(x => x.id === id); if (it && it.crpOnly && !crpOk) return; o[id] = { reason: b.reason.trim(), label: it ? it.label : id, by }; }); return { ...prev, reqOverrides: o }; });
             setReqBypass(null);
           };
+          // v8.26: the CRP approves with items still outstanding, for one written reason (each item keeps it, and it's on the PDF)
+          const [approveAsk, setApproveAsk] = useState(null); // { reason, declared }
+          const approveAnyway = (rpMissing) => {
+            const why = String((approveAsk || {}).reason || '').trim(); if (why.length < 10 || !approveAsk.declared || !canFix) return;
+            const at = new Date().toISOString(), by = { name: (signedIn && auth.name) || approval.crpName || 'CRP', email: signedIn ? auth.email : '', role: 'crp', at }, open = reqItems.filter(x => x.stage === 'release' && !x.ok);
+            setApproval(prev => { const o = { ...(prev.reqOverrides || {}) }; open.forEach(it => { o[it.id] = { reason: why, label: it.label, by, crp: true }; });
+              return { ...prev, reqOverrides: o, ...(rpMissing ? { rpOverride: prev.rpOverride || { reason: why, at, by: { name: by.name, email: by.email } } } : {}), flightAuthApproved: true, approvedAt: at }; });
+            logJobEventRef.current({ kind: 'approval', text: 'CRP override: approved with ' + [...open.map(x => x.label), rpMissing && 'RPIC signature'].filter(Boolean).join(', ') + ' outstanding. ' + why });
+            setApproveAsk(null);
+          };
           const undoBypass = (id) => setApproval(prev => { const o = { ...(prev.reqOverrides || {}) }; delete o[id]; return { ...prev, reqOverrides: o }; });
           // v8.13: the ballistic splash visualiser works out its numbers for one drone the user picks.
           // Options are the drones on the KE charts and on the job; settings come from that drone's KE chart,
@@ -11094,13 +11201,15 @@ View in the Database & Settings tab.`);
             const ap = fpStateRef.current.approval || {}; if (!ap.flightAuthApproved || lockingRef.current) return;
             const sb = wdSb(); if (!sb) return; lockingRef.current = true;
             try {
-              const key = ap.approvedAt || 'approved';
-              const { data: vs, error } = await sb.from('record_versions').select('id, version, approvedAt:data->plan->approval->>approvedAt').eq('kind', 'job').eq('job_id', jobId).order('version', { ascending: false }).limit(1);
+              const nc = (ap.crpCorrections || []).length, key = (ap.approvedAt || 'approved') + '|' + nc; // v8.26: a correction is a new version too
+              const { data: vs, error } = await sb.from('record_versions').select('id, version, approvedAt:data->plan->approval->>approvedAt, corrections:data->plan->approval->crpCorrections').eq('kind', 'job').eq('job_id', jobId).order('version', { ascending: false }).limit(1);
               if (error) return; // migration 0011 not run yet
               const last = (vs || []).slice().sort((x, y) => y.version - x.version)[0], lastKey = last && (last.approvedAt !== undefined ? last.approvedAt : ((((last.data || {}).plan || {}).approval || {}).approvedAt));
-              if (last && (lastKey || 'approved') === key) return;
+              const lastNc = last ? ((last.corrections !== undefined ? last.corrections : (((last.data || {}).plan || {}).approval || {}).crpCorrections) || []).length : 0;
+              if (last && (lastKey || 'approved') + '|' + lastNc === key) return;
+              const fixd = last && (lastKey || 'approved') === (ap.approvedAt || 'approved') && nc ? ap.crpCorrections[nc - 1] : null;
               const al = (ap.amendLog || []), a = al[al.length - 1];
-              const reason = last ? 'Re-approved after an amendment' + (a && a.reason ? ': ' + a.reason : '') : (al.length ? 'Approved after ' + al.length + ' amendment' + (al.length === 1 ? '' : 's') + ' (copies start from v7.21)' : null);
+              const reason = fixd ? 'Corrected by the CRP: ' + fixd.reason : last ? 'Re-approved after an amendment' + (a && a.reason ? ': ' + a.reason : '') : (al.length ? 'Approved after ' + al.length + ' amendment' + (al.length === 1 ? '' : 's') + ' (copies start from v7.21)' : null);
               let copy = ''; try { copy = generatePDFRef2.current({ capture: true }) || ''; } catch (e) { copy = ''; }
               const { error: e2 } = await sb.rpc('snapshot_job', { p_job_id: jobId, p_reason: reason, p_copy: copy || null });
               if (!e2) { setJobCopyKey(k => k + 1); if (typeof showToast === 'function') showToast('Locked copy of the approved plan kept' + (last ? ' (version ' + (last.version + 1) + ')' : '')); }
@@ -11111,7 +11220,7 @@ View in the Database & Settings tab.`);
           const packingRef = useRef(false), [jobPackKey, setJobPackKey] = useState(0);
           const makeJobPack = async (jobId, force) => {
             const ap = fpStateRef.current.approval || {}; if (!ap.flightAuthApproved || packingRef.current) return false;
-            const key = ap.approvedAt || 'approved', lk = 'wd_pack:' + jobId;
+            const nc = (ap.crpCorrections || []).filter(c => c.kind !== 'completed').length, key = (ap.approvedAt || 'approved') + (nc ? '|c' + nc : ''), lk = 'wd_pack:' + jobId;
             try { if (!force && localStorage.getItem(lk) === key) return true; } catch (e) {}
             const sb = wdSb(); if (!sb) return false; packingRef.current = true;
             try {
@@ -11144,7 +11253,7 @@ View in the Database & Settings tab.`);
           const getPlanValue = (path) => { const [a, b] = String(path || '').split('.'); const src = { overview, jsa, approval }[a]; return src && b ? (src[b] == null ? '' : src[b]) : null; };
           const applySuggestion = (sg) => {
             if (isSignDatePath(sg.path)) return 'This is the date next to a signature, so it can\'t be changed here.';
-            if (approval.flightAuthApproved) return { text: 'This job is approved, so the plan is locked. To accept this change you need to amend the plan, which means it has to be signed and approved again.', label: 'Amend the plan and accept',
+            if (planLocked) return { text: 'This job is approved, so the plan is locked. To accept this change you need to amend the plan, which means it has to be signed and approved again. For a small fix you can keep the approval: the next screen asks.', label: 'Amend the plan and accept',
               // the amend pop-up asks for a reason, then presses Accept again
               action: (id) => { amendTargetRef.current = document.querySelector('[data-accept="' + id + '"]'); setAmendAsk({ reason: '' }); } };
             if (cloudJobIdFor(overview.uid) !== (collab && collab.jobId)) return 'Open this job first.';
@@ -11297,7 +11406,7 @@ View in the Database & Settings tab.`);
               if (!cur || (status === 'completed' && cur.status !== 'completed') || Date.parse(when || 0) > Date.parse(cur.when || 0) || (Date.parse(when || 0) === Date.parse(cur.when || 0) && rank[status] > rank[cur.status])) best[uid] = { uid, p, status, when }; };
             (db.draftPlans || []).forEach(p => put(p, 'draft', p.savedAt));
             (db.savedPlans || []).forEach(p => put(p, p.status === 'completed' ? 'completed' : 'approved', p.savedAt));
-            (db.completedFlights || []).forEach(p => put(p, 'completed', p.completedAt || p.savedAt));
+            (db.completedFlights || []).forEach(p => put(p, 'completed', p.correctedAt || p.completedAt || p.savedAt));
             return Object.values(best);
           };
           // CRP: every saved draft, approved plan and completed record goes to the cloud, with who is on it
@@ -11333,7 +11442,7 @@ View in the Database & Settings tab.`);
           const [cloudJobsTick, setCloudJobsTick] = useState(0);
           useEffect(() => { const h = () => setCloudJobsTick(n => n + 1); window.addEventListener('wd-cloud-jobs', h); return () => window.removeEventListener('wd-cloud-jobs', h); }, []);
           const uidOf = (p) => ((p && p.overview) || {}).uid || ('op:' + ((p && (p.id || (p.overview || {}).identifier)) || ''));
-          const whenOf = (p, status) => status === 'completed' ? ((p && (p.completedAt || p.savedAt)) || '') : ((p && p.savedAt) || '');
+          const whenOf = (p, status) => status === 'completed' ? ((p && (p.correctedAt || p.completedAt || p.savedAt)) || '') : ((p && p.savedAt) || '');
           const keepLocalBits = (fresh, old) => { if (!old) return fresh; const p = { ...fresh };
             if (old.siteAttachments && !p.siteAttachments) p.siteAttachments = old.siteAttachments; if (old.heatStrokes && !p.heatStrokes) p.heatStrokes = old.heatStrokes;
             try { const ol = (old.log && old.log.rpaLogs) || {}, nl = (p.log && p.log.rpaLogs) || {};
@@ -11443,7 +11552,14 @@ View in the Database & Settings tab.`);
             if (!forced && liveRev(uid) != null && Number(r) <= Number(liveRev(uid))) return 'old'; // v8.9: fetched before this device's own save was confirmed
             const dbx = liveDbRef.current, best = liveBest(dbx, uid), isOpen = (fpStateRef.current && fpStateRef.current.overview && fpStateRef.current.overview.uid) === uid;
             if (!best) { livePut(uid, T, j.status); setLiveRev(uid, r); putBase(uid, T); return 'added'; }
-            if (best.st === 'completed') { setLiveRev(uid, r); return 'kept'; } // a completed record here is never replaced
+            if (best.st === 'completed') {
+              // a completed record here is never replaced, except by the CRP's newer correction of it (v8.26)
+              if (j.status === 'completed' && T.correctedAt && T.correctedAt > (best.x.correctedAt || '') && !(isOpen && liveDirtyRef.current)) {
+                const put = livePut(uid, keepLocalBits(T, best.x), 'completed'); setLiveRev(uid, r); putBase(uid, T);
+                const syn = lsJson('wd_cloud_synced', {}); syn[uid] = 'completed|' + T.correctedAt + '|' + JSON.stringify(planCrew(put)); lsJsonSet('wd_cloud_synced', syn);
+                liveApplyOpen(uid, put, `Record corrected from ${whoTxt}.`); return 'took';
+              }
+              setLiveRev(uid, r); return 'kept'; }
             const L = isOpen ? liveSnapRef.current() : best.x;
             if (samePlan(L, T)) { setLiveRev(uid, r); putBase(uid, T); const syn = lsJson('wd_cloud_synced', {}); syn[uid] = best.st + '|' + (best.w || '') + '|' + JSON.stringify(planCrew(best.x)); lsJsonSet('wd_cloud_synced', syn); return 'same'; }
             if (isOwnSave(uid, T)) { setLiveRev(uid, r); putBase(uid, T); return 'own'; } // v8.9: this tab's own save coming back; what's here is newer
@@ -11477,7 +11593,7 @@ View in the Database & Settings tab.`);
               const heads = window.wdJobHeads || {}, pend = lsJson('wd_job_cancel_pending', {}), dbx = liveDbRef.current;
               const need = Object.values(heads).filter(h => h && h.plan_uid && h.status !== 'cancelled' && !pend[h.plan_uid] && !liveBusyRef.current.has(h.plan_uid) && !liveBlockedRef.current.has(h.plan_uid)
                 && (liveRev(h.plan_uid) == null || Number(h.rev) > Number(liveRev(h.plan_uid))));
-              const quick = need.filter(h => { const b = liveBest(dbx, h.plan_uid); if (b && b.st === 'completed') { setLiveRev(h.plan_uid, h.rev); return false; } return true; });
+              const quick = need.filter(h => { const b = liveBest(dbx, h.plan_uid); if (b && b.st === 'completed' && !(h.status === 'completed' && liveRev(h.plan_uid) != null)) { setLiveRev(h.plan_uid, h.rev); return false; } return true; });
               if (!quick.length) return;
               quick.forEach(h => liveBusyRef.current.add(h.plan_uid));
               const req = 'live' + Date.now();
@@ -11498,8 +11614,8 @@ View in the Database & Settings tab.`);
             window.addEventListener('wd-job-conflict', h); return () => window.removeEventListener('wd-job-conflict', h); }, []);
           // the open draft saves itself a few seconds after each change (CRP, online, live sync on)
           const liveTimer = useRef(null);
-          const liveIsOn = isCrpCloud && !!liveHeads && Object.keys(liveHeads).length > 0 && !approval.flightAuthApproved && !!overview.uid;
-          const liveOn = () => isCrpCloudNow() && headsLive() && navigator.onLine !== false && !approval.flightAuthApproved && !!overview.uid && !wdStore.locked && !isFree
+          const liveIsOn = isCrpCloud && !!liveHeads && Object.keys(liveHeads).length > 0 && !approval.flightAuthApproved && !completedRec && !!overview.uid;
+          const liveOn = () => isCrpCloudNow() && headsLive() && navigator.onLine !== false && !approval.flightAuthApproved && !completedRec && !!overview.uid && !wdStore.locked && !isFree
             && tabRole === 'writer' && !liveBlockedRef.current.has(overview.uid) && !reconcile.length && !leaveAsk;
           const liveSaveRef = useRef(null);
           liveSaveRef.current = async () => { if (!liveDirtyRef.current || !liveOn()) return; setLiveState('saving'); const d = await handleSaveDraftPlan({ quiet: true, autoDraft: true, noCrewHook: true }); if (!d) setLiveState('error'); };
@@ -11939,7 +12055,7 @@ View in the Database & Settings tab.`);
             oonp: 'OONP', rf: 'RF coordination', rfPlan: 'RF coordination', keData: 'Energy transfer (KE)', extraKe: 'Energy transfer (KE)', ballistic: 'Ballistic splash area', attachments: 'Site attachments', amendments: 'Record of amendments' };
           const humanKey = (k) => String(k).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, c => c.toUpperCase());
           const SKIP_TOP = new Set(['log', 'overview', 'jsa', 'approval', 'risks', 'uid', 'id', 'title', 'status', 'savedAt', 'appVersion', 'exportedAt', 'crewLog', 'history']); // v8.22: the job's own history isn't a plan change
-          const isSigKey = (k) => isSignDetail(k) || /sig|signed|approv|amendLog|lockedAt|authorised/i.test(k); // v8.22: signing dates too
+          const isSigKey = (k) => isSignDetail(k) || /sig|signed|approv|amendLog|crpCorrections|lockedAt|authorised/i.test(k); // v8.22: signing dates too
           const prim = (v) => v == null || ['string', 'number', 'boolean'].includes(typeof v);
           const sameV = (a, b) => String(a == null ? '' : a).trim() === String(b == null ? '' : b).trim();
           // what the plan looked like on this device right after it was opened (so only real edits count)
@@ -12224,7 +12340,7 @@ View in the Database & Settings tab.`);
           const crewLogClosed = (uid, cloudStatus) => cloudStatus === 'completed' || cloudStatus === 'cancelled' || (db.completedFlights || []).some(r => (r.overview || {}).uid === uid);
           const crewRowsFor = (uid) => (crewFlights || []).filter(f => !importedFl.includes(f.id) && f.job && f.job.plan_uid === uid && !(f.flight && f.flight.kind && !['post_flight', 'log_complete'].includes(f.flight.kind)));
           const crewAutoRef = useRef({ busy: false, tried: new Set() });
-          const crewSaveRef = useRef(null); crewSaveRef.current = { handleSaveApprovedPlan, handleSaveDraftPlan, approval, uid: overview.uid, savedPlans: db.savedPlans };
+          const crewSaveRef = useRef(null); crewSaveRef.current = { handleSaveCorrection, completedRec, handleSaveApprovedPlan, handleSaveDraftPlan, approval, uid: overview.uid, savedPlans: db.savedPlans };
           const [crewKick, setCrewKick] = useState(0);
           const openForCrewLog = (jobId, uid) => {
             crewAutoRef.current.tried = new Set([...crewAutoRef.current.tried].filter(k => !k.startsWith(uid + '|')));
@@ -12234,7 +12350,7 @@ View in the Database & Settings tab.`);
             if (local) { handleLoadPlan(local.p, { silent: true }); setTimeout(() => setActiveTab('log'), 300); }
             else openJobFromCloud(jobId, uid, () => setActiveTab('log'));
           };
-          const crewPending = isCrpCloud && dbReady && overview.uid && !crewLogClosed(overview.uid, ((window.wdCloudJobs || []).find(j => j.plan_uid === overview.uid) || {}).status) ? crewRowsFor(overview.uid) : [];
+          const crewPending = isCrpCloud && dbReady && overview.uid && (fixing && completedRec || !crewLogClosed(overview.uid, ((window.wdCloudJobs || []).find(j => j.plan_uid === overview.uid) || {}).status)) ? crewRowsFor(overview.uid) : [];
           const crewPendingKey = overview.uid ? overview.uid + '|' + crewPending.map(f => f.id).sort().join(',') : '';
           useEffect(() => {
             if (!crewPending.length || wdStore.locked || crewAutoRef.current.busy || crewAutoRef.current.tried.has(crewPendingKey)) return;
@@ -12254,7 +12370,7 @@ View in the Database & Settings tab.`);
                 if (crewSaveRef.current.uid !== uid) return;
                 // saved into the list the job is already in (an approved plan stays approved)
                 const sv = crewSaveRef.current, inApproved = (sv.savedPlans || []).some(p => (p.overview || {}).uid === uid && p.status !== 'completed');
-                const saved = inApproved || (sv.approval && sv.approval.flightAuthApproved) ? await sv.handleSaveApprovedPlan({ quiet: true, keepList: inApproved }) : await sv.handleSaveDraftPlan({ quiet: true, noCrewHook: true });
+                const saved = sv.completedRec ? await sv.handleSaveCorrection({ quiet: true }) : inApproved || (sv.approval && sv.approval.flightAuthApproved) ? await sv.handleSaveApprovedPlan({ quiet: true, keepList: inApproved }) : await sv.handleSaveDraftPlan({ quiet: true, noCrewHook: true });
                 const who = [...new Set(rows.map(f => f.who).filter(Boolean))].join(', ') || 'the crew', done = rows.some(f => f.flight && f.flight.kind === 'log_complete');
                 const what = changes.length ? changes.join('\n') : 'Nothing new: it was already in the log.';
                 const extra = missing.length ? `\n\nNote: ${missing.join(', ')} ${missing.length === 1 ? 'isn\'t' : 'aren\'t'} on this plan's aircraft list, so ${missing.length === 1 ? 'its flights are' : 'their flights are'} kept with the log but not shown in Section 4.` : '';
@@ -12281,7 +12397,7 @@ View in the Database & Settings tab.`);
             const j = (window.wdCloudJobs || []).find(x => String(x.id) === crewLogLink) || ((crewFlights.find(f => String(f.job_id) === crewLogLink) || {}).job);
             if (!j) return; // the jobs list hasn't arrived yet
             setCrewLogLink(null); try { setAddress(location.pathname + location.search); } catch (e) {}
-            if (crewLogClosed(j.plan_uid, j.status)) { alert(`“${j.title || 'This job'}” is completed, so crew flights can't be added to it. Check Awaiting action on Home.`); setActiveTab('home'); return; }
+            if (crewLogClosed(j.plan_uid, j.status)) { alert(`“${j.title || 'This job'}” is completed. To add these flights, open its record and press Correct this record.`); setActiveTab('home'); return; }
             openForCrewLog(j.id, j.plan_uid);
           }, [crewLogLink, isCrpCloud, dbReady, crewFlights]); // eslint-disable-line
           // fetch new crew signatures and flights when the CRP comes back to the planner or opens Authorisation
@@ -12906,7 +13022,7 @@ View in the Database & Settings tab.`);
               })()}
               {collab && collab.kind === 'comments' && <CommentsPanel jobId={collab.jobId} jobTitle={getOpTitle(overview)} me={{ name: signName || auth.email }} isCrp={!isCrewRole}
                 startSection={collab.section || 'all'} risks={(risks || []).filter(r => String(r.hazard || '').trim())} current={getPlanValue}
-                onApply={(sg) => { const r = applySuggestion(sg); if (r === true) setTimeout(() => alert('Change made in the plan. Save the job to keep it' + (approval.rpSigned ? ' (the RPIC will need to sign again).' : '.')), 50); return r; }}
+                onApply={(sg) => { const r = applySuggestion(sg); if (r === true) setTimeout(() => alert('Change made in the plan. Save the job to keep it' + (approval.rpSigned && !fixing ? ' (the RPIC will need to sign again).' : '.')), 50); return r; }}
                 onClose={() => { setCollab(null); window.dispatchEvent(new Event('wd-cloud-refresh')); }} />}
               {collab && collab.kind === 'share' && <SharePanel jobId={collab.jobId} jobTitle={getOpTitle(overview)} views={pdfViewsOf(db)}
                 makeSnapshot={(v) => JSON.stringify(buildLiveModel(v))} onClose={() => setCollab(null)} />}
@@ -13427,7 +13543,7 @@ View in the Database & Settings tab.`);
                       {dirty ? <><span className="w-1.5 h-1.5 rounded-full bg-amber-950"></span>Unsaved changes</> : lastSavedAt ? <><Icon name="check" />Saved {new Date(lastSavedAt).toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit' })}</> : null}
                     </span>
                     <button onClick={handleSaveDraftPlan} data-head-save="1" className="shrink-0 relative flex items-center gap-1.5 sm:gap-2 bg-amber-700 hover:bg-amber-600 px-2.5 sm:px-4 py-2 rounded-lg text-sm font-semibold transition-colors border border-amber-600 text-white print:hidden">
-                      <Icon name="save" /> <span className="hidden md:inline">{savesAsApproved() ? 'Save job' : 'Save draft'}</span><span className="md:hidden">Save</span>{dirty && <span data-save-dot="1" className="md:hidden absolute -top-1 -right-1 w-3 h-3 rounded-full bg-amber-300 ring-2 ring-[#2d0a5e]" title="Unsaved changes"></span>}
+                      <Icon name="save" /> <span className="hidden md:inline">{completedRec ? 'Save record' : savesAsApproved() ? 'Save job' : 'Save draft'}</span><span className="md:hidden">Save</span>{dirty && <span data-save-dot="1" className="md:hidden absolute -top-1 -right-1 w-3 h-3 rounded-full bg-amber-300 ring-2 ring-[#2d0a5e]" title="Unsaved changes"></span>}
                     </button>
                     <div className="hidden md:flex shrink-0 print:hidden relative">
                     <button onClick={() => generatePDF()} data-head-pdf="1" style={{background:"#7c3aed",border:"1px solid #7c3aed"}} className="flex items-center gap-2 px-3 sm:px-4 py-2 rounded-l-lg text-sm font-semibold text-white transition-colors hover:brightness-110">
@@ -15435,7 +15551,7 @@ View in the Database & Settings tab.`);
                                         <td className="px-2 py-2">
                                           <div className="space-y-1">
                                             <textarea value={limits.speedMeasures||''} onChange={e=>updateLimit('speedMeasures',e.target.value)}
-                                              onBlur={e=>{ if (approval.flightAuthApproved) return; const c=cleanLimitText(e.target.value); if (c!==(limits.speedMeasures||'')) updateLimit('speedMeasures',c); }}
+                                              onBlur={e=>{ if (planLocked) return; const c=cleanLimitText(e.target.value); if (c!==(limits.speedMeasures||'')) updateLimit('speedMeasures',c); }}
                                               rows="2" placeholder="Type or click presets below..."
                                               className="w-full text-xs px-1.5 py-1 border border-amber-200 rounded focus:ring-amber-400 focus:border-amber-400 resize-none" />
                                             <div className="flex flex-wrap gap-1">
@@ -15452,7 +15568,7 @@ View in the Database & Settings tab.`);
                                         <td className="px-2 py-2">
                                           <div className="space-y-1">
                                             <textarea value={limits.heightMeasures||''} onChange={e=>updateLimit('heightMeasures',e.target.value)}
-                                              onBlur={e=>{ if (approval.flightAuthApproved) return; const c=cleanLimitText(e.target.value); if (c!==(limits.heightMeasures||'')) updateLimit('heightMeasures',c); }}
+                                              onBlur={e=>{ if (planLocked) return; const c=cleanLimitText(e.target.value); if (c!==(limits.heightMeasures||'')) updateLimit('heightMeasures',c); }}
                                               rows="2" placeholder="Type or click presets below..."
                                               className="w-full text-xs px-1.5 py-1 border border-amber-200 rounded focus:ring-amber-400 focus:border-amber-400 resize-none" />
                                             <div className="flex flex-wrap gap-1">
@@ -15897,11 +16013,11 @@ View in the Database & Settings tab.`);
                                 <i className="fa-solid fa-table-cells"></i> {showMatrix ? 'Hide Matrix' : 'Show Matrix'}
                               </button>
                               {/* v7.15: risk assessments in and out as CSV (Excel / Google Sheets) */}
-                              <label data-risk-csv-import="1" title="Add or replace this job's risks from a CSV file" className={`flex items-center gap-1 text-sm bg-white text-slate-700 border border-slate-300 px-3 py-1.5 rounded hover:bg-slate-50 shadow-sm ${approval.flightAuthApproved ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}>
+                              <label data-risk-csv-import="1" title="Add or replace this job's risks from a CSV file" className={`flex items-center gap-1 text-sm bg-white text-slate-700 border border-slate-300 px-3 py-1.5 rounded hover:bg-slate-50 shadow-sm ${planLocked ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}>
                                 <i className="fa-solid fa-file-csv"></i> Import CSV
-                                <input type="file" accept=".csv,text/csv" className="hidden" disabled={!!approval.flightAuthApproved} data-risk-csv-file="1" onChange={async (e) => {
+                                <input type="file" accept=".csv,text/csv" className="hidden" disabled={planLocked} data-risk-csv-file="1" onChange={async (e) => {
                                   const f = (e.target.files || [])[0]; e.target.value = ''; if (!f) return;
-                                  if (approval.flightAuthApproved) { alert('This job is approved and locked. Amend the plan first (Authorisation tab) to change its risk register.'); return; }
+                                  if (planLocked) { alert('This job is approved and locked. Press Amend plan first (top of the section) to change its risk register.'); return; }
                                   let list = [];
                                   try { const t = parseRiskImport(await f.text(), /\.csv$/i.test(f.name) ? f.name : f.name + '.csv')[0]; list = (t && t.risks) || []; }
                                   catch (err) { alert('Couldn\'t read that CSV: ' + err.message); return; }
@@ -16808,9 +16924,9 @@ View in the Database & Settings tab.`);
                                   <div className={`rounded-lg border px-3 py-2 text-xs ${rpRemoteStale ? 'border-amber-300 bg-amber-50 text-amber-900' : 'border-emerald-200 bg-emerald-50 text-emerald-900'}`}>
                                     <div className="font-semibold"><i className="fa-solid fa-signature mr-1"></i>Signed remotely by {approval.rpName} · {new Date(approval.rpRemote.signedAt).toLocaleString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</div>
                                     {approval.rpRemote.signatureImage ? <img src={approval.rpRemote.signatureImage} alt="RPIC signature" className="h-12 mt-1 bg-white rounded border border-slate-200" /> : <div className="mt-1 italic text-base" style={{ fontFamily: 'cursive' }}>{approval.rpRemote.typedSignature}</div>}
-                                    <div className="mt-1">{rpRemoteStale ? <b>⚠ The plan has changed since the RPIC signed (signed version {fpShort(approval.rpRemote.fingerprint)}, now {fpShort(planFp)}). Send it for signing again before approval.</b> : <>✓ Matches the current plan (version {fpShort(approval.rpRemote.fingerprint)})</>}</div>
+                                    <div className="mt-1">{rpRemoteStale && approval.flightAuthApproved && (approval.crpCorrections || []).length ? <>The CRP corrected the plan after it was signed. The changes are listed under Approved for Flight.</> : rpRemoteStale ? <b>⚠ The plan has changed since the RPIC signed (signed version {fpShort(approval.rpRemote.fingerprint)}, now {fpShort(planFp)}). Send it for signing again before approval.</b> : <>✓ Matches the current plan (version {fpShort(approval.rpRemote.fingerprint)})</>}</div>
                                     {approval.rpRemote.comments && <div className="mt-1"><b>RPIC comments:</b> {approval.rpRemote.comments}</div>}
-                                    {rpRemoteStale && <button type="button" onClick={sendForRpicSign} className="mt-2 text-xs px-2.5 py-1 rounded bg-amber-600 text-white font-semibold hover:bg-amber-700">Send for signing again</button>}
+                                    {rpRemoteStale && !approval.flightAuthApproved && <button type="button" onClick={sendForRpicSign} className="mt-2 text-xs px-2.5 py-1 rounded bg-amber-600 text-white font-semibold hover:bg-amber-700">Send for signing again</button>}
                                   </div>
                                 ) : !approval.rpSigned && (
                                   <div className="flex flex-wrap items-center gap-2">
@@ -16862,10 +16978,23 @@ View in the Database & Settings tab.`);
                                             : <span key={m} className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-amber-100 border border-amber-200 text-amber-900">{m}</span>; })}</span></span> : 'Everything is recorded and both signatures are in. Switch on to approve the flight and lock the plan.'}
                                   </div>
                                 </div>
-                                {!on && (!signedIn || auth.role === 'crp') && (() => { const crewMiss = reqItems.filter(x => x.crew && !x.ok); return crewMiss.length ? (
+                                {!on && canFix && missing.length > 0 && !approveAsk && !rpOverrideAsk && <div className="basis-full -mt-1"><button type="button" data-allow-locked="1" data-approve-anyway="1" onClick={() => setApproveAsk({ reason: '', declared: false })}
+                                  className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-amber-400 bg-amber-50 text-amber-900 hover:bg-amber-100"><i className="fa-solid fa-user-shield mr-1"></i>CRP: approve anyway, with a reason</button></div>}
+                                {!on && approveAsk && (() => { const ex = jobExpiryCheck(db, overview, approval, oonpMode), rpM = rpMissing && !approval.rpOverride, left = missing.filter(m => m !== 'CRP signature'), ok = approval.crpSigned && String(approveAsk.reason || '').trim().length >= 10 && approveAsk.declared; return (
+                                  <div className="basis-full rounded-lg border border-amber-300 bg-amber-50 p-3 space-y-2 text-sm text-amber-900" data-approve-anyway-form="1">
+                                    <div className="font-semibold"><i className="fa-solid fa-user-shield mr-1"></i>Approve with these still outstanding</div>
+                                    <ul className="list-disc pl-5 text-xs">{left.map(m => <li key={m}>{m}</li>)}{ex.bad.map(i => <li key={i.name}>{i.name}: {jobExpiryText(i)}</li>)}</ul>
+                                    {!approval.crpSigned && <p className="text-xs font-semibold" data-approve-anyway-sign="1">Sign as CRP above first. That's the one thing this needs.</p>}
+                                    <textarea className="w-full px-2.5 py-2 border border-amber-300 rounded-md text-sm bg-white min-h-[4rem]" value={approveAsk.reason} onChange={e => setApproveAsk({ ...approveAsk, reason: e.target.value })} data-approve-anyway-reason="1" maxLength={600} placeholder="Why it's OK to approve now, and how these are covered" />
+                                    <label className="flex items-start gap-2 text-xs"><input type="checkbox" className="mt-0.5" checked={approveAsk.declared} onChange={e => setApproveAsk({ ...approveAsk, declared: e.target.checked })} data-approve-anyway-declare="1" />As CRP, I take responsibility for approving with the items above outstanding{rpM ? ', and the RPIC has reviewed and accepted this plan' : ''}. This goes on the record and the PDF with my name and the time.</label>
+                                    <div className="flex gap-2"><button type="button" data-allow-locked="1" data-approve-anyway-go="1" disabled={!ok} onClick={() => approveAnyway(rpM)} className="px-3 py-1.5 rounded-lg bg-amber-600 text-white text-sm font-semibold disabled:opacity-40">Approve for flight</button>
+                                      <button type="button" data-allow-locked="1" onClick={() => setApproveAsk(null)} className="px-3 py-1.5 rounded-lg border border-amber-300 text-sm">Cancel</button></div>
+                                  </div>); })()}
+                                {(approval.crpCorrections || []).length > 0 && <div className="basis-full text-xs rounded-lg border border-amber-300 bg-amber-50 text-amber-900 px-3 py-2 space-y-0.5" data-corrections-shown="1"><b>Corrected by the CRP after signing</b>{approval.crpCorrections.map(c => <div key={c.id}>{new Date(c.at).toLocaleString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })}, {c.by}: {c.reason}{(c.changed || []).length ? ' (' + c.changed.join(', ') + ')' : ''}</div>)}</div>}
+                                {!on && !approveAsk && (!signedIn || auth.role === 'crp') && (() => { const crewMiss = reqItems.filter(x => x.crew && !x.ok); return crewMiss.length ? (
                                   <div className="basis-full -mt-1" data-crp-bypass-row="1"><button type="button" data-allow-locked="1" data-crp-bypass="1" onClick={() => setReqBypass({ tab: 'approval', ids: new Set(crewMiss.map(x => x.id)), reason: '', declared: false, crp: true })}
                                     className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-amber-400 bg-amber-50 text-amber-900 hover:bg-amber-100"><i className="fa-solid fa-user-shield mr-1"></i>CRP: bypass crew records ({crewMiss.length}), done outside the planner</button></div>) : null; })()}
-                                {!on && isCrpHere && rpMissing && !approval.rpOverride && !rpOverrideAsk && <div className="basis-full -mt-1"><button type="button" data-allow-locked="1" data-rp-override="1"
+                                {!on && isCrpHere && rpMissing && !approval.rpOverride && !rpOverrideAsk && !approveAsk && <div className="basis-full -mt-1"><button type="button" data-allow-locked="1" data-rp-override="1"
                                   onClick={() => setRpOverrideAsk({ reason: pendingSig ? `${pendingSig.who} signed as RPIC in the planner at ${new Date(pendingSig.created_at).toLocaleString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })}.` : '', declared: false })}
                                   className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-amber-400 bg-amber-50 text-amber-900 hover:bg-amber-100"><i className="fa-solid fa-user-shield mr-1"></i>CRP override: approve without the RPIC signature here, with a written reason</button></div>}
                                 {!on && rpOverrideAsk && <div className="basis-full rounded-lg border border-amber-300 bg-amber-50 p-3 space-y-2 text-sm" data-rp-override-form="1">
@@ -16945,7 +17074,8 @@ View in the Database & Settings tab.`);
                         <h2 className="text-lg font-semibold text-slate-800">Section 4: Post-Flight Log<CommentChip sec="postflight" /></h2>
                         <div className="mt-2"><SigList rows={obsSigRows} kind="post_flight" title="Observers signed after the flight" /></div>
                       </div>
-                      {isCrpCloud && <div data-log-invite-bar="1" className="print:hidden mx-4 sm:mx-6 mt-4 rounded-xl border border-violet-200 bg-violet-50 p-3 flex items-center gap-3 flex-wrap">
+                      {fixing ? <FixBanner /> : completedRec ? <RecordBanner /> : null}
+                      {isCrpCloud && !completedRec && <div data-log-invite-bar="1" className="print:hidden mx-4 sm:mx-6 mt-4 rounded-xl border border-violet-200 bg-violet-50 p-3 flex items-center gap-3 flex-wrap">
                         <i className="fa-solid fa-envelope-open-text text-violet-600 text-lg"></i>
                         <div className="flex-1 min-w-[12rem] text-sm text-violet-900">Want the RPIC or observer to fill this in? They get an email with a link to this job's flight log, and their flights and answers come back to you in Awaiting action.</div>
                         <button type="button" data-log-invite="1" onClick={openLogInvite} className="px-3 py-2 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-sm font-semibold"><i className="fa-solid fa-paper-plane mr-1"></i>Ask crew to fill in the log</button>
@@ -17768,7 +17898,7 @@ View in the Database & Settings tab.`);
                         {dbFold('dbsec-crew-users', 'Crew', 'fa-users', <span>{(db.pilots || []).length} pilots · {(db.observers || []).length} EVLOS spotters · {(db.assessors || []).length} assessors · add, induct and sign off your team · registers</span>, (<>
                         {/* v7.87: the one place for crew: people, what's next for each, logins (in each profile) and the registers */}
                         <div className="space-y-4" data-users-section="1">
-                            <CrewList pilots={db.pilots || []} observers={db.observers || []} assessors={db.assessors || []}
+                            <CrewList records={db.completedFlights || []} fleetTypes={Object.keys(db.fleet || {}).filter(k => !(db.fleet[k] || {}).sample)} pilots={db.pilots || []} observers={db.observers || []} assessors={db.assessors || []}
                               cloud={(typeof window !== 'undefined' && window.wdCloud && window.wdCloud.isCrp) ? window.wdCloud : null} currency={currency}
                               sb={IS_HOSTED && signedIn && auth.role === 'crp' ? wdSb() : null} me={auth.userId ? { id: auth.userId, full_name: auth.name, email: auth.email, role: auth.role } : null} crpName={auth.name || ''}
                               onSave={(r) => { updateDb('pilots', r.pilots); updateDb('observers', r.observers); updateDb('assessors', r.assessors); if (r.aliases) updateDb('crewAliases', r.aliases); }}
@@ -18214,7 +18344,7 @@ View in the Database & Settings tab.`);
                           const exportJson = (name, list) => wdDownload(fileSafe(name) + '.risk.json', JSON.stringify({ _type: 'wdfpv_risk_template', version: 1, name, exportedAt: new Date().toISOString(), appVersion: APP_VERSION, risks: list }, null, 1));
                           const exportCsv = (name, list) => wdDownload(fileSafe(name) + '.csv', '﻿' + risksToCsv(list), 'text/csv');
                           const useInJob = (name, list) => {
-                            if (approval.flightAuthApproved) { alert('This job is approved and locked. Amend the plan first (Authorisation tab) to change its risk register.'); return; }
+                            if (planLocked) { alert('This job is approved and locked. Press Amend plan first (top of the section) to change its risk register.'); return; }
                             const empty = risks.every(r => !String(r.hazard || '').trim());
                             const replace = empty || window.confirm(`Use "${name}" in the open job (${getOpTitle(overview)})?\n\nOK: REPLACE the job's current ${risks.length} risk(s)\nCancel: ADD these ${list.length} risks to the end`);
                             const fresh = list.map((r, i) => ({ ...r, id: Date.now() + Math.random() + i }));

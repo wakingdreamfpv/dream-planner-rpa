@@ -1,5 +1,43 @@
 # Planner changelog
 
+## v8.26 — More room for the CRP to fix things
+
+The ideal workflow is still the default. When something needs fixing, you can now do it yourself. Each one asks for a reason, and your name, the time and the reason stay with the job. Crew see no change.
+
+- **Fix an approved plan and keep the approval.** Press Amend plan (or click any field) and choose **Fix and keep approval**. Save and it locks again. What you changed is listed in Authorisation, the job history and the PDF. For changes to where, when or how it's flown, use **Amend and edit** as before, so the RPIC signs the new plan. The same choice comes up when you accept a crew suggestion on an approved job.
+- **Correct a completed record.** Open it and press **Correct this record**. The version before is kept, and your hours and battery totals update. Until now, changes to a completed record were saved as a draft that never showed.
+- **Approve anyway, with a reason.** One button in Authorisation covers everything still outstanding, including the RPIC signature. You still sign as CRP.
+- **Close a job with no flights**, for example one called off on the day.
+- **Fixed:** pressing Log Completed Flight on a completed job added a second record.
+
+**Supabase steps:** nothing to do for this version.
+
+### Technical notes (v8.26, for Claude Code)
+- `approval.crpCorrections[]` `{ id, at, kind: 'approved'|'completed', by, reason, changed[] }`; state `crpFix`; `planLocked` is false while fixing. `closeFix` fills in `changed` and drops a correction that changed nothing.
+- `handleSaveCorrection` calls `snapshot_job` (the record as the account has it) before replacing a completed record, and refuses to save if that fails. With no account the old version is kept in `record.versions`. `correctedAt` drives sync; `liveTake` accepts a completed record only when its `correctedAt` is newer.
+- `lockJobCopy` and `makeJobPack` keys include the number of corrections: each one makes a new locked copy, and before the job a refreshed crew pack.
+- `reqOverrides[id].crp` and `crpCorrections` are left out of `rpicSignable`.
+- Tests: `tests/e2e/t_v826_crp_override.py`.
+
+## v8.25 — A fuller profile for each crew member
+
+- **Click anyone in Crew for their full profile**, in four tabs:
+  - **Overview:** when they were invited, when their login was created, when they last signed in, their details, jobs and access.
+  - **Sign-offs:** what they're signed off for, with check and due dates, and what they aren't signed off for yet.
+  - **Flights & hours:** hours flown as pilot, crew time as spotter or second pilot, and each completed job.
+  - **History:** emails sent to them, what they signed, sign-offs and flight logs, newest first.
+- **Send a training link.** Tick what you want them to go for (e.g. OONP) and they get an email that opens the sign-off form in their login. You still check and certify them yourself.
+- **Take a spotter to a pilot.** Ticking a pilot sign-off for a spotter moves their login up to pilot and asks them to do the induction. Their spotter sign-off stays, and nothing is certified until you do it.
+- **Already checked someone?** Record it there with the date it happened.
+- **Fixed:** a pilot you'd already signed off could still show as "induction started".
+
+**Supabase steps:** 1) SQL Editor: run `0024_crew_profile.sql`. 2) Edge Functions: add a new function called `training-link` with the code from `supabase/functions/training-link/index.ts`, and turn **Verify JWT** off. Until then, the training link and History say a setup step is needed; the rest works.
+
+### Technical notes (v8.25, for Claude Code)
+- `training_requests`, `crew_events` (append-only), `create_training_request`, `cancel_training_request`, `crew_history`. Password reset, sign-in link and spotter training emails are noted in `crew_events` from now on; earlier ones weren't recorded.
+- Further sign-offs are `signoff_records` of type `pilot_induction` with `answers.upgrade` (list of items); the crew list, `wdMyInduction` and the induction card ignore them when working out whether someone is inducted.
+- `src/crew/crewHistory.js` (pure). Tests: `supabase/tests/rls23.test.mjs`, `tests/unit_crew_history.mjs`, `tests/e2e/t_v825_crew_profile.py`.
+
 ## v8.24 — Risk ratings match the Ops Manual
 
 - **The risk matrix now matches the Ops Manual's risk rating matrix (Table 9).** Three levels: High, Medium and Low. There's no Extreme level any more.
