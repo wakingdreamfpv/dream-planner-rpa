@@ -1,5 +1,18 @@
 # Planner changelog
 
+## v8.23 — One Save button for approved jobs and their flight logs
+
+- **Fixed: saving a flight log on an approved job made a second, draft copy.** The approved copy didn't get your log, and the job could show as a draft again in your account.
+- **On an approved job the button now says Save job.** It saves the flight log into the approved job, which stays approved with its signatures. Use it as often as you like while you fill in the log.
+- If you already have a leftover draft of an approved job, open the newest copy and press **Save job** once: the two become one.
+- Jobs that aren't approved yet, or that you've amended, still say **Save draft**.
+
+**Supabase steps:** nothing to do.
+
+### Technical notes (v8.23, for Claude Code)
+- `savesAsApproved()`; `handleSaveDraftPlan` hands over to `handleSaveApprovedPlan({ quiet })` when it is true. Not used in Free mode, by crew, with `approvalPatch`, or once the job has a completed record.
+- Tests: `tests/e2e/t_v823_save_approved_log.py`.
+
 ## v8.22 — Accepting suggested edits on an approved job
 
 - **Fixed: Accept & apply looked like it did nothing** on an approved job. The plan is locked once it's approved, but the reason only showed in small text at the bottom of the panel. It now shows right under the button you pressed.

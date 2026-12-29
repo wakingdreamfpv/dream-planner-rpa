@@ -230,7 +230,7 @@ import { mergePlans, applyChoices, samePlan, planDiffLabels, getBase, putBase, d
         const keFmtS = (s) => keFloor1(s * 3.6) + ' kph';
 
         // --- APP VERSION (written into every save and backup) ---
-        const APP_VERSION = '8.22';
+        const APP_VERSION = '8.23';
         // Today's date (or a given date) in the device's own time zone, as YYYY-MM-DD.
         // toISOString() is UTC, which gives yesterday's date before 10 am in Queensland.
         const localISODate = (d) => { const x = d ? new Date(d) : new Date(); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
@@ -9083,8 +9083,18 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
           };
 
           const crewSaveHookRef = useRef(null); // v7.22: crew on a company job: their plan edits go to the CRP as suggestions
+          // v8.23: an approved job (e.g. filling in its flight log) is saved where it is. It used to become a second, draft copy,
+          // which was newer than the approved one, so the account showed the job as a draft again.
+          const savesAsApproved = () => !!(approval.flightAuthApproved && !isFree && !isCrewRole
+            && (db.savedPlans || []).some(p => p.status !== 'completed' && uidOf(p) === uidOf({ overview, id: overview.identifier }))
+            && !(db.completedFlights || []).some(p => uidOf(p) === uidOf({ overview, id: overview.identifier })));
           const handleSaveDraftPlan = async (opts) => {
             opts = (opts && !opts.nativeEvent && !opts.target) ? opts : {};
+            if (!opts.approvalPatch && savesAsApproved()) {
+              const p = await handleSaveApprovedPlan({ quiet: true });
+              if (p && !opts.quiet) alert(`Saved: "${p.title}" (${p.id})\n\nThe job is still approved, and the flight log is saved with it. You can come back and add to it any time.`);
+              return p;
+            }
             if (!opts.noCrewHook && crewSaveHookRef.current) { const r = await crewSaveHookRef.current(); if (r === 'handled') return; }
             const ov = resolvePlanId(); if (!ov) return;
             const title = getOpTitle(ov);
@@ -11084,7 +11094,7 @@ View in the Database & Settings tab.`);
             collabWant.current = { kind, section, uid: overview.uid };
             const d = await handleSaveDraftPlan({ quiet: true }); if (!d) { collabWant.current = null; return; }
             const ov = d.overview || {};
-            window.dispatchEvent(new CustomEvent('wd-job-saved', { detail: { uid: ov.uid, opId: ov.identifier || d.id || null, title: getOpTitle(ov) || d.title || '', status: 'draft', startDate: isoDay(ov.operationDate), endDate: isoDay(ov.operationEndDate) || isoDay(ov.operationDate), plan: d, crew: planCrew(d) } }));
+            window.dispatchEvent(new CustomEvent('wd-job-saved', { detail: { uid: ov.uid, opId: ov.identifier || d.id || null, title: getOpTitle(ov) || d.title || '', status: d.status || 'draft', startDate: isoDay(ov.operationDate), endDate: isoDay(ov.operationEndDate) || isoDay(ov.operationDate), plan: d, crew: planCrew(d) } }));
           };
           // v7.21 (Chunk 5): each time the plan is approved and saved to the cloud, the database keeps a locked copy (the plan
           // as stored plus the full standard PDF) with SHA-256 fingerprints. Re-approval after an amendment is the next version.
@@ -13422,11 +13432,11 @@ View in the Database & Settings tab.`);
                     </button>
                     {liveIsOn && <span data-live-sync={liveState || (dirty ? 'pending' : 'synced')} title="Live sync: this job saves to your account by itself and stays the same on every device" className={`hidden md:inline-flex self-center items-center text-xs font-semibold px-2 py-1 rounded-full whitespace-nowrap ${liveState === 'offline' || liveState === 'error' ? 'bg-slate-600 text-white' : liveState === 'review' ? 'bg-amber-400 text-amber-950' : 'bg-emerald-600/90 text-white'}`}>
                       <i className={`fa-solid ${liveState === 'offline' ? 'fa-plane-slash' : liveState === 'review' ? 'fa-code-merge' : liveState === 'saving' || dirty ? 'fa-rotate' : 'fa-cloud'} mr-1`}></i>{liveState === 'offline' ? 'Offline: saved here' : liveState === 'error' ? 'Not synced' : liveState === 'review' ? 'Changes to review' : liveState === 'saving' || dirty ? 'Syncing…' : 'Live · synced'}</span>}
-                    <span data-save-state={dirty ? 'dirty' : 'clean'} className={`${(dirty || lastSavedAt) ? 'hidden md:inline-flex' : 'hidden'} self-center items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full whitespace-nowrap ${dirty ? 'bg-amber-400 text-amber-950' : 'bg-white/10 text-slate-300'}`} title={dirty ? 'Changes since the last save are kept in an autosaved working copy until you Save draft' : ''}>
+                    <span data-save-state={dirty ? 'dirty' : 'clean'} className={`${(dirty || lastSavedAt) ? 'hidden md:inline-flex' : 'hidden'} self-center items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full whitespace-nowrap ${dirty ? 'bg-amber-400 text-amber-950' : 'bg-white/10 text-slate-300'}`} title={dirty ? 'Changes since the last save are kept in an autosaved working copy until you save' : ''}>
                       {dirty ? <><span className="w-1.5 h-1.5 rounded-full bg-amber-950"></span>Unsaved changes</> : lastSavedAt ? <><Icon name="check" />Saved {new Date(lastSavedAt).toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit' })}</> : null}
                     </span>
                     <button onClick={handleSaveDraftPlan} data-head-save="1" className="shrink-0 relative flex items-center gap-1.5 sm:gap-2 bg-amber-700 hover:bg-amber-600 px-2.5 sm:px-4 py-2 rounded-lg text-sm font-semibold transition-colors border border-amber-600 text-white print:hidden">
-                      <Icon name="save" /> <span className="hidden md:inline">Save draft</span><span className="md:hidden">Save</span>{dirty && <span data-save-dot="1" className="md:hidden absolute -top-1 -right-1 w-3 h-3 rounded-full bg-amber-300 ring-2 ring-[#2d0a5e]" title="Unsaved changes"></span>}
+                      <Icon name="save" /> <span className="hidden md:inline">{savesAsApproved() ? 'Save job' : 'Save draft'}</span><span className="md:hidden">Save</span>{dirty && <span data-save-dot="1" className="md:hidden absolute -top-1 -right-1 w-3 h-3 rounded-full bg-amber-300 ring-2 ring-[#2d0a5e]" title="Unsaved changes"></span>}
                     </button>
                     <div className="hidden md:flex shrink-0 print:hidden relative">
                     <button onClick={() => generatePDF()} data-head-pdf="1" style={{background:"#7c3aed",border:"1px solid #7c3aed"}} className="flex items-center gap-2 px-3 sm:px-4 py-2 rounded-l-lg text-sm font-semibold text-white transition-colors hover:brightness-110">
