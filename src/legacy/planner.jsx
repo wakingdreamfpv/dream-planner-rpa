@@ -230,7 +230,7 @@ import { mergePlans, applyChoices, samePlan, planDiffLabels, getBase, putBase, d
         const keFmtS = (s) => keFloor1(s * 3.6) + ' kph';
 
         // --- APP VERSION (written into every save and backup) ---
-        const APP_VERSION = '8.26';
+        const APP_VERSION = '8.27';
         // Today's date (or a given date) in the device's own time zone, as YYYY-MM-DD.
         // toISOString() is UTC, which gives yesterday's date before 10 am in Queensland.
         const localISODate = (d) => { const x = d ? new Date(d) : new Date(); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
@@ -6446,9 +6446,13 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
                 P.push('</table>');
               }
               if ((mo.paths || []).length) {
-                P.push('<table style="width:100%;border-collapse:collapse;margin-bottom:8pt;"><tr><th style="'+th+'">Path</th><th style="'+th+'">Drone</th><th style="'+th+'">Speed</th><th style="'+th+'">Length</th><th style="'+th+'">Heights (m above take-off)</th></tr>');
+                P.push('<table style="width:100%;border-collapse:collapse;margin-bottom:8pt;"><tr><th style="'+th+'">Path</th><th style="'+th+'">Drone</th><th style="'+th+'">Speed</th><th style="'+th+'">Length</th><th style="'+th+'">Height above take-off</th></tr>');
+                // v8.27: lowest to highest. A path traced along the ground has hundreds of points, which used to fill pages.
+                const pathHeights = (pts) => { const n = (x) => Math.round(x * 10) / 10, up = (pts || []).map(q => Number(q[2]) || 0); if (!up.length) return '—';
+                  const lo = n(up.reduce((a, b) => Math.min(a, b))), hi = n(up.reduce((a, b) => Math.max(a, b))), g = (pts || []).filter(q => q[3] != null && isFinite(Number(q[3])));
+                  return (lo === hi ? hi + ' m' : lo + ' to ' + hi + ' m') + (g.length && g.length === pts.length ? '<div style="color:'+S6+';">highest above the ground: ' + n(g.map(q => (Number(q[2]) || 0) - Number(q[3])).reduce((a, b) => Math.max(a, b))) + ' m</div>' : ''); };
                 mo.paths.forEach(p => { const r = chk && chk.paths[p.id];
-                  P.push('<tr><td style="'+td+'font-weight:700;">'+esc(p.name)+'</td><td style="'+td+'">'+esc(p.drone || '—')+'</td><td style="'+td+'">'+opsFmtSpeed(p.speed || 0)+'</td><td style="'+td+'">'+(r ? Math.round(r.length) + ' m' : '—')+'</td><td style="'+td+'">'+p.pts.map((q, i) => (i + 1) + ': ' + (Math.round((Number(q[2]) || 0) * 10) / 10)).join(' · ')+'</td></tr>'); });
+                  P.push('<tr><td style="'+td+'font-weight:700;">'+esc(p.name)+'</td><td style="'+td+'">'+esc(p.drone || '—')+'</td><td style="'+td+'">'+opsFmtSpeed(p.speed || 0)+'</td><td style="'+td+'">'+(r ? Math.round(r.length) + ' m' : '—')+'</td><td style="'+td+'">'+pathHeights(p.pts)+'</td></tr>'); });
                 P.push('</table>');
               }
               const notes = (mo.points || []).filter(p => p.text || p.kind === 'poi' || p.kind === 'note' || p.kind === 'custom');
