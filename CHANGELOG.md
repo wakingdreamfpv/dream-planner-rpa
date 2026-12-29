@@ -1,5 +1,15 @@
 # Planner changelog
 
+## v8.27 — Shorter flight path table in the PDF
+
+- **Fixed: pages of numbers after the Advanced Operations Map.** The PDF listed the height of every point on each path. It now gives one line per path: lowest and highest above take-off and, for paths that follow the ground, the highest above the ground.
+- The paths themselves haven't changed; every point is still in the ops map.
+
+**Supabase steps:** nothing to do.
+
+### Technical notes (v8.27, for Claude Code)
+- `pathHeights` in the PDF's advanced ops map section. Test: `tests/e2e/t_v827_pdf_heights.py`.
+
 ## v8.26 — More room for the CRP to fix things
 
 The ideal workflow is still the default. When something needs fixing, you can now do it yourself. Each one asks for a reason, and your name, the time and the reason stay with the job. Crew see no change.
