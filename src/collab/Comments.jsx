@@ -41,6 +41,10 @@ export const SUGGEST_FIELDS = {
 };
 export const RISK_FIELDS = [['hazard', 'Hazard'], ['riskDescription', 'Risk description'], ['existingControls', 'Existing controls'], ['additionalControls', 'Additional controls'], ['resL', 'Residual likelihood (1–5)'], ['resC', 'Residual consequence (A–E)']];
 
+// v8.22: signature details belong to the person signing; they are never a suggested edit
+export const isSignDetail = (k) => /^(crpDate|rpDate|rpRemote|rpRequest|rpOverride)$/.test(String(k || ''));
+export const isSignDatePath = (path) => { const [a, b] = String(path || '').split('.'); return a === 'approval' && isSignDetail(b); };
+
 const fmtT = (d) => { const x = new Date(d); return isNaN(x) ? '' : x.toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }); };
 const ROLE = { crp: 'CRP', pilot: 'Pilot', observer: 'Observer', client: 'Client', 'crew-link': 'Crew', crew: 'Crew' };
 const roleTone = (r) => r === 'crp' ? 'bg-violet-100 text-violet-800' : r === 'client' ? 'bg-sky-100 text-sky-800' : 'bg-slate-100 text-slate-700';
@@ -104,11 +108,12 @@ const sugOut = (s) => {
   return { path: s.path, label: s.label, to: s.to };
 };
 
-function Thread({ t, canDecide, canReply, onReply, onDecide, current }) {
+function Thread({ t, canDecide, canReply, onReply, onDecide, current, problem }) {
   const [rep, setRep] = useState(''), [open, setOpen] = useState(false), [note, setNote] = useState('');
   const st = STATUS[t.status] || STATUS.open;
   const sug = t.kind === 'suggestion' ? t.suggestion : null;
   const now = sug && sug.path && current ? current(sug.path) : null;
+  const signDate = !!(sug && isSignDatePath(sug.path));
   return (
     <div className={`rounded-xl border p-3 space-y-2 ${sug && t.status === 'open' ? 'border-amber-300 bg-amber-50/40' : 'border-slate-200 bg-white'}`} data-thread={t.id} data-thread-kind={t.kind} data-thread-status={t.status}>
       <div className="flex items-center gap-2 flex-wrap text-xs">
@@ -129,12 +134,15 @@ function Thread({ t, canDecide, canReply, onReply, onDecide, current }) {
         <div className="text-slate-800 whitespace-pre-wrap">{r.body}</div></div>)}
       <div className="flex items-center gap-2 flex-wrap">
         {canReply && <button type="button" onClick={() => setOpen(!open)} className="text-xs text-violet-700 font-semibold" data-reply-open={t.id}>Reply</button>}
-        {canDecide && t.status === 'open' && (sug && !sug.free ? <>
+        {canDecide && t.status === 'open' && (signDate ? <button type="button" data-dismiss-sign={t.id} onClick={() => onDecide(t, 'resolved', '')} className="text-xs px-2.5 py-1 rounded-md border border-slate-300 bg-white">Dismiss</button> : sug && !sug.free ? <>
           <button type="button" data-accept={t.id} onClick={() => onDecide(t, 'accepted', note)} className="text-xs px-2.5 py-1 rounded-md bg-emerald-600 text-white font-semibold"><i className="fa-solid fa-check mr-1"></i>Accept &amp; apply</button>
           <button type="button" data-decline={t.id} onClick={() => onDecide(t, 'declined', note)} className="text-xs px-2.5 py-1 rounded-md border border-slate-300">Decline</button>
           <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (optional)" className="text-xs px-2 py-1 border border-slate-200 rounded-md flex-1 min-w-[8rem]" />
         </> : <button type="button" data-resolve={t.id} onClick={() => onDecide(t, sug ? 'accepted' : 'resolved', '')} className="text-xs px-2.5 py-1 rounded-md border border-slate-300">{sug ? 'Mark done' : 'Resolve'}</button>)}
       </div>
+      {canDecide && signDate && t.status === 'open' && <p className="text-xs text-slate-600" data-sign-note={t.id}>This is the date next to a signature, so there's nothing to accept. It was sent by mistake when they signed. Their signature is added separately, in Authorisation.</p>}
+      {problem && t.status === 'open' && <div role="alert" data-accept-problem={t.id} className="text-sm rounded-lg border border-amber-300 bg-amber-50 text-amber-900 px-3 py-2 space-y-2"><p>{problem.text}</p>
+        {problem.action && <button type="button" data-accept-fix={t.id} onClick={problem.action} className="text-xs px-2.5 py-1.5 rounded-md bg-amber-600 text-white font-semibold">{problem.label}</button>}</div>}
       {open && <div className="flex gap-2"><input value={rep} onChange={(e) => setRep(e.target.value)} placeholder="Reply…" className={inp} data-reply-text={t.id} />
         <button type="button" data-reply-send={t.id} disabled={!rep.trim()} onClick={async () => { if (await onReply(t, rep.trim())) { setRep(''); setOpen(false); } }} className="px-3 rounded-lg bg-violet-700 text-white text-sm font-semibold disabled:opacity-40">Send</button></div>}
     </div>
@@ -161,7 +169,7 @@ function Composer({ section, setSection, canSuggest, risks, current, onSend, sec
 // ── Inside the planner ───────────────────────────────────────────────────────────────────────────
 export function CommentsPanel({ jobId, jobTitle, me, isCrp, startSection, risks, current, onApply, onClose }) {
   const sb = getSupabase();
-  const [list, setList] = useState(null), [err, setErr] = useState(''), [filter, setFilter] = useState(startSection || 'all'), [showDone, setShowDone] = useState(false);
+  const [list, setList] = useState(null), [err, setErr] = useState(''), [problem, setProblem] = useState(null), [filter, setFilter] = useState(startSection || 'all'), [showDone, setShowDone] = useState(false);
   const [section, setSection] = useState(startSection && startSection !== 'all' ? startSection : 'general');
   const load = async () => {
     try { const { data, error } = await sb.from('plan_comments').select('*').eq('job_id', jobId).order('created_at', { ascending: true }); if (error) throw error; setList(data || []);
@@ -178,12 +186,14 @@ export function CommentsPanel({ jobId, jobTitle, me, isCrp, startSection, risks,
     if (error) { setErr('Not sent: ' + error.message); return false; } await load(); return true; };
   const reply = (t, body) => post({ section: t.section, parent_id: t.id, body, link_id: isCrp ? t.link_id || null : null });
   const decide = async (t, status, note) => {
+    setErr(''); setProblem(null);
+    const fail = (text, more) => setProblem({ id: t.id, text, ...more });
     if (status === 'accepted' && t.kind === 'suggestion' && t.suggestion && !t.suggestion.free) {
       const res = onApply ? onApply(t.suggestion, t) : 'No plan open';
-      if (res !== true) { setErr(res || 'Couldn\'t apply that change.'); return; }
+      if (res !== true) { const r = res && typeof res === 'object' ? res : { text: res }; fail(r.text || 'Couldn\'t apply that change.', { label: r.label, action: r.action ? () => { setProblem(null); r.action(t.id); } : null }); return; }
     }
     const { error } = await sb.from('plan_comments').update({ status, decided_by: (me && me.name) || 'CRP', decided_at: new Date().toISOString(), decision_note: note || null }).eq('id', t.id);
-    if (error) { setErr('Not saved: ' + error.message); return; }
+    if (error) { fail('Not saved: ' + error.message); return; }
     load();
   };
   return (
@@ -200,7 +210,7 @@ export function CommentsPanel({ jobId, jobTitle, me, isCrp, startSection, risks,
         </div>
         <div className="flex-1 overflow-y-auto p-3 space-y-2" data-comments-list="1">
           {list === null ? <p className="text-sm text-slate-500">Loading…</p> : shown.length === 0 ? <p className="text-sm text-slate-500" data-comments-empty="1">{th.length ? 'Nothing open here.' : 'No comments yet.'}{isCrp ? ' Share a live link (Share button) to get comments from your client or crew.' : ''}</p>
-            : shown.map((t) => <Thread key={t.id} t={t} canDecide={isCrp} canReply onReply={reply} onDecide={decide} current={current} />)}
+            : shown.map((t) => <Thread key={t.id} t={t} canDecide={isCrp} canReply onReply={reply} onDecide={decide} current={current} problem={problem && problem.id === t.id ? problem : null} />)}
         </div>
         <div className="p-3 bg-white">
           {err && <p className="text-xs text-red-700 mb-2" data-comments-err="1">{err}</p>}

@@ -1,6 +1,6 @@
 # Planner changelog
 
-## v8.20 — Risk ratings match the Ops Manual
+## v8.24 — Risk ratings match the Ops Manual
 
 - **The risk matrix now matches the Ops Manual's risk rating matrix (Table 9).** Three levels: High, Medium and Low. There's no Extreme level any more.
 - **Rated higher than before:** 3D and 2C go from Low to Medium.
@@ -11,8 +11,57 @@
 
 **Supabase steps:** nothing to do.
 
-### Technical notes (v8.20, for Claude Code)
+### Technical notes (v8.24, for Claude Code)
 - From the branch `v8.12-risk-matrix-ops-manual` (never released under that number). `RISK_LEVELS` / `RISK_BANDS` / `RISK_BANDS_SOFT` (PDF) in planner.jsx are the only source of ratings; `EXTREME` is gone. Test: `tests/e2e/t_v812_risk_matrix.py`.
+
+## v8.23 — One Save button for approved jobs and their flight logs
+
+- **Fixed: saving a flight log on an approved job made a second, draft copy.** The approved copy didn't get your log, and the job could show as a draft again in your account.
+- **On an approved job the button now says Save job.** It saves the flight log into the approved job, which stays approved with its signatures. Use it as often as you like while you fill in the log.
+- If you already have a leftover draft of an approved job, open the newest copy and press **Save job** once: the two become one.
+- Jobs that aren't approved yet, or that you've amended, still say **Save draft**.
+
+**Supabase steps:** nothing to do.
+
+### Technical notes (v8.23, for Claude Code)
+- `savesAsApproved()`; `handleSaveDraftPlan` hands over to `handleSaveApprovedPlan({ quiet })` when it is true. Not used in Free mode, by crew, with `approvalPatch`, or once the job has a completed record.
+- Tests: `tests/e2e/t_v823_save_approved_log.py`.
+
+## v8.22 — Accepting suggested edits on an approved job
+
+- **Fixed: Accept & apply looked like it did nothing** on an approved job. The plan is locked once it's approved, but the reason only showed in small text at the bottom of the panel. It now shows right under the button you pressed.
+- **New button there: Amend the plan and accept.** It asks for your reason, unlocks the plan and applies the change in one go. As with any amendment, the job then has to be signed and approved again.
+- **Fixed: signing sent you a "Rp Date" suggestion.** When a pilot signed as RPIC, the date next to their signature was sent to you as a suggested edit. It no longer is, and neither is the "I also changed: History" note that came with it (press **Mark done** on any you have). Any date suggestions you already have say what they are and have a **Dismiss** button; dismissing one changes nothing in the plan.
+
+**Supabase steps:** nothing to do.
+
+### Technical notes (v8.22, for Claude Code)
+- `applySuggestion` can return `{ text, label, action }`; `CommentsPanel` shows it in the thread (`data-accept-problem`). The amend action sets `amendTargetRef` to the Accept button, so `confirmAmend` presses it again once unlocked.
+- `isSignDetail` / `isSignDatePath` in `collab/Comments.jsx`; `planDiff` skips those keys and `applySuggestion` refuses them.
+- Tests: `tests/e2e/t_v822_accept_suggestions.py`.
+
+## v8.21 — Plans your pilots email you now show up in the planner
+
+(8.20 is kept for the risk ratings update.)
+
+- **Fixed: a pilot's own plan never reached your jobs.** When a pilot made a plan themselves and emailed it to you, you got the email but there was nothing in your drafts, because the plan was only saved on their device.
+- **Home now shows it** under **Needs your sign-off**, for plans sent in the last 30 days:
+  - Not signed yet: "*(pilot)* sent you a plan to approve". **Review** puts it in your drafts and opens it, so you can check it, sign and approve.
+  - Already signed from the email: "You signed *(pilot)*'s plan". **Add & approve** puts it in your jobs with your signature and theirs, and approves it if nothing is missing. If something is missing (a mandatory item, or a crew sign-off that isn't on record), it stays a draft and says what's left.
+- **Only you can sign or approve as CRP.** The planner ignores any CRP signature or approval in the pilot's copy, and only opens the exact version that was emailed.
+- If the pilot sends a changed plan later, you're shown what's different and choose which version to use.
+- **For the pilot:** once you've taken the plan on, their old copy says it's now a company job, with a button to open it, so their flights reach you.
+- Plans emailed before this update: the pilot opens the planner once (signed in, on the device the plan was made on) and the rest of the plan is sent by itself.
+- Two jobs can share a job number without one hiding the other on Home.
+- Photos added to a plan stay on the pilot's device (they're in the PDF).
+
+**Supabase steps:** nothing to do.
+
+### Technical notes (v8.21, for Claude Code)
+- `cloudJobs.js` publishes `wdPlanRequests` (CRP-role `sign_requests`, last 30 days). `planReqList` / `openPlanRequest` in `planner.jsx`; `approveWhenReady` runs the same checks as the Approved for Flight switch.
+- `plan_snapshots` keeps a second row per version, fingerprint + `#full`, holding the whole plan minus `siteAttachments` and `heatStrokes`. Both rows are checked with `fpMatches` and `created_by` before use. No migration.
+- `resolvePlanId` no longer asks to renumber a job already saved under its number; Home groups jobs by uid.
+- Tests: `tests/e2e/t_v821_pilot_plans.py`, `supabase/tests/rls22.test.mjs`.
 
 ## v8.19 — A tidier Home screen
 

@@ -38,7 +38,7 @@ export function useCloudJobs(sb, me) {
 
   // ── CRP ──────────────────────────────────────────────────────────────────────────────────────
   useEffect(() => {
-    if (!isCrp) { publish('wdCrewFlights', null, 'wd-crew-flights'); publish('wdAccessRequests', null, 'wd-access-requests'); return; }
+    if (!isCrp) { publish('wdPlanRequests', null, 'wd-plan-requests'); publish('wdCrewFlights', null, 'wd-crew-flights'); publish('wdAccessRequests', null, 'wd-access-requests'); return; }
     let dead = false;
     const loadPeople = async () => { const { data } = await sb.from('people').select('*'); // v8.2: includes merged_into when it's there
       peopleRef.current = data || []; return peopleRef.current; };
@@ -60,6 +60,10 @@ export function useCloudJobs(sb, me) {
         const name = (pid) => ((ppl.find(p => p.id === pid) || {}).full_name) || 'Crew member';
         publish('wdCrewFlights', (fl || []).map(f => ({ ...f, who: name(f.person_id), job: jById[f.job_id] || null })), 'wd-crew-flights');
         publish('wdAccessRequests', (rq || []).map(r => ({ ...r, who: name(r.person_id) })), 'wd-access-requests');
+        // v8.21: plans pilots emailed to the CRP to sign (their own plans aren't jobs in the account yet)
+        try { const { data: pr, error: pe } = await sb.from('sign_requests').select('id,plan_uid,role,name,fingerprint,title,created_by,created_by_name,created_at,signed_at,signature,revoked').eq('role', 'crp')
+            .gte('created_at', new Date(Date.now() - 30 * 864e5).toISOString()).order('created_at', { ascending: false }).limit(200);
+          if (!pe && !dead) publish('wdPlanRequests', (pr || []).filter(r => r.created_by !== me.id), 'wd-plan-requests'); } catch (e) {}
         // Chunk 4: observer sign-offs waiting for the CRP to countersign
         try { const { data: ob } = await sb.from('signoff_records').select('id,status,answers,person_signature,person_signed_at,job_id,people:person_id (full_name, phone, email)').eq('type', 'evlos_observer').eq('status', 'awaiting_crp').order('person_signed_at', { ascending: false });
           publish('wdObsWaiting', (ob || []).map(r => ({ ...r, job: jById[r.job_id] || null })), 'wd-obs-waiting'); } catch (e) {}
