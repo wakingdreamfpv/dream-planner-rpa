@@ -1,5 +1,38 @@
 # Planner changelog
 
+## v8.25 — A fuller profile for each crew member
+
+- **Click anyone in Crew for their full profile**, in four tabs:
+  - **Overview:** when they were invited, when their login was created, when they last signed in, their details, jobs and access.
+  - **Sign-offs:** what they're signed off for, with check and due dates, and what they aren't signed off for yet.
+  - **Flights & hours:** hours flown as pilot, crew time as spotter or second pilot, and each completed job.
+  - **History:** emails sent to them, what they signed, sign-offs and flight logs, newest first.
+- **Send a training link.** Tick what you want them to go for (e.g. OONP) and they get an email that opens the sign-off form in their login. You still check and certify them yourself.
+- **Take a spotter to a pilot.** Ticking a pilot sign-off for a spotter moves their login up to pilot and asks them to do the induction. Their spotter sign-off stays, and nothing is certified until you do it.
+- **Already checked someone?** Record it there with the date it happened.
+- **Fixed:** a pilot you'd already signed off could still show as "induction started".
+
+**Supabase steps:** 1) SQL Editor: run `0024_crew_profile.sql`. 2) Edge Functions: add a new function called `training-link` with the code from `supabase/functions/training-link/index.ts`, and turn **Verify JWT** off. Until then, the training link and History say a setup step is needed; the rest works.
+
+### Technical notes (v8.25, for Claude Code)
+- `training_requests`, `crew_events` (append-only), `create_training_request`, `cancel_training_request`, `crew_history`. Password reset, sign-in link and spotter training emails are noted in `crew_events` from now on; earlier ones weren't recorded.
+- Further sign-offs are `signoff_records` of type `pilot_induction` with `answers.upgrade` (list of items); the crew list, `wdMyInduction` and the induction card ignore them when working out whether someone is inducted.
+- `src/crew/crewHistory.js` (pure). Tests: `supabase/tests/rls23.test.mjs`, `tests/unit_crew_history.mjs`, `tests/e2e/t_v825_crew_profile.py`.
+
+## v8.24 — Risk ratings match the Ops Manual
+
+- **The risk matrix now matches the Ops Manual's risk rating matrix (Table 9).** Three levels: High, Medium and Low. There's no Extreme level any more.
+- **Rated higher than before:** 3D and 2C go from Low to Medium.
+- **Rated lower than before:** 2A (improbable but catastrophic) goes from High to Medium. 5A, 5B and 4A go from Extreme to High, now the top level.
+- **The key shows who accepts each level:** High (CEO, activity suspended), Medium (chief remote pilot, reduce to ALARP), Low (chief remote pilot). In the PDF too.
+- **Removed the CASA.OONP.0079 Schedule 1.3 risk** from the Night riverside fireworks and Night outdoor event (mini-lifter) templates. Jobs that already have it keep it.
+- Ratings on saved jobs change by themselves, because they're worked out from likelihood and consequence.
+
+**Supabase steps:** nothing to do.
+
+### Technical notes (v8.24, for Claude Code)
+- From the branch `v8.12-risk-matrix-ops-manual` (never released under that number). `RISK_LEVELS` / `RISK_BANDS` / `RISK_BANDS_SOFT` (PDF) in planner.jsx are the only source of ratings; `EXTREME` is gone. Test: `tests/e2e/t_v812_risk_matrix.py`.
+
 ## v8.23 — One Save button for approved jobs and their flight logs
 
 - **Fixed: saving a flight log on an approved job made a second, draft copy.** The approved copy didn't get your log, and the job could show as a draft again in your account.
