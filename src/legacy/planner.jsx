@@ -18,7 +18,7 @@ import { SendForSigningDialog, sendSignRequests } from '../cloud/SignByEmail.jsx
 import { htmlToPdfBlob } from '../cloud/pdfFile.js';
 import { mergeSetup, applyPicks, preview as mergePreview } from '../cloud/setupMerge.js';
 import { TLM_DISARMED, parseTelemetryCsv, fmtTlmTime, fmtTlmDate, fmtMmSs, packCells, dumpNorm, edgeTxModel, cellCandidates, likelyCells, guessAircraft, flightFromTelemetry, retimeTelemetry, retimeFlight } from '../telemetry/logs.js';
-import { CommentsPanel, SharePanel, refreshLinkSnapshots, SUGGEST_FIELDS, RISK_FIELDS } from '../collab/Comments.jsx';
+import { CommentsPanel, SharePanel, refreshLinkSnapshots, SUGGEST_FIELDS, isSignDetail, isSignDatePath, RISK_FIELDS } from '../collab/Comments.jsx';
 import NotificationSettings from '../compliance/NotificationSettings.jsx';
 import { EnquiryDialog, EnquiriesList } from '../compliance/Enquiries.jsx';
 import { BetaDialog, BetaEndedDialog, FeedbackDialog, betaActiveNow, betaEnded, betaDaysLeft, betaInfo, sendBetaSignup, downloadBetaRecords, BETA_LAST_DAY_TEXT } from '../compliance/Beta.jsx';
@@ -230,7 +230,7 @@ import { mergePlans, applyChoices, samePlan, planDiffLabels, getBase, putBase, d
         const keFmtS = (s) => keFloor1(s * 3.6) + ' kph';
 
         // --- APP VERSION (written into every save and backup) ---
-        const APP_VERSION = '8.21';
+        const APP_VERSION = '8.22';
         // Today's date (or a given date) in the device's own time zone, as YYYY-MM-DD.
         // toISOString() is UTC, which gives yesterday's date before 10 am in Queensland.
         const localISODate = (d) => { const x = d ? new Date(d) : new Date(); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
@@ -11142,7 +11142,10 @@ View in the Database & Settings tab.`);
           // a crew member's suggestion accepted by the CRP: change the plan here (they save it as usual)
           const getPlanValue = (path) => { const [a, b] = String(path || '').split('.'); const src = { overview, jsa, approval }[a]; return src && b ? (src[b] == null ? '' : src[b]) : null; };
           const applySuggestion = (sg) => {
-            if (approval.flightAuthApproved) return 'This job is approved and locked. Amend the plan first (Authorisation tab), then accept the suggestion.';
+            if (isSignDatePath(sg.path)) return 'This is the date next to a signature, so it can\'t be changed here.';
+            if (approval.flightAuthApproved) return { text: 'This job is approved, so the plan is locked. To accept this change you need to amend the plan, which means it has to be signed and approved again.', label: 'Amend the plan and accept',
+              // the amend pop-up asks for a reason, then presses Accept again
+              action: (id) => { amendTargetRef.current = document.querySelector('[data-accept="' + id + '"]'); setAmendAsk({ reason: '' }); } };
             if (cloudJobIdFor(overview.uid) !== (collab && collab.jobId)) return 'Open this job first.';
             if (sg.kind === 'new_risk') { const r = sg.risk || {}; setRisks(prev => [...prev.filter(x => String(x.hazard || '').trim()), { ...cleanRisk({ hazard: r.hazard, riskDescription: r.riskDescription, existingControls: r.controls }, 0), refNo: String(prev.filter(x => String(x.hazard || '').trim()).length + 1).padStart(3, '0') }]); return true; }
             const m = /^risks:([^.]+)\.(\w+)$/.exec(sg.path || '');
@@ -11934,8 +11937,8 @@ View in the Database & Settings tab.`);
           const SEC_NAME = { mapData: 'Map, launch and recovery sites', opsMap: 'Advanced ops map', checklists: 'Preliminary checklist', emergency: 'Emergency contacts', emergencyContacts: 'Emergency contacts',
             oonp: 'OONP', rf: 'RF coordination', rfPlan: 'RF coordination', keData: 'Energy transfer (KE)', extraKe: 'Energy transfer (KE)', ballistic: 'Ballistic splash area', attachments: 'Site attachments', amendments: 'Record of amendments' };
           const humanKey = (k) => String(k).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, c => c.toUpperCase());
-          const SKIP_TOP = new Set(['log', 'overview', 'jsa', 'approval', 'risks', 'uid', 'id', 'title', 'status', 'savedAt', 'appVersion', 'exportedAt', 'crewLog']);
-          const isSigKey = (k) => /sig|signed|approv|amendLog|lockedAt|authorised/i.test(k);
+          const SKIP_TOP = new Set(['log', 'overview', 'jsa', 'approval', 'risks', 'uid', 'id', 'title', 'status', 'savedAt', 'appVersion', 'exportedAt', 'crewLog', 'history']); // v8.22: the job's own history isn't a plan change
+          const isSigKey = (k) => isSignDetail(k) || /sig|signed|approv|amendLog|lockedAt|authorised/i.test(k); // v8.22: signing dates too
           const prim = (v) => v == null || ['string', 'number', 'boolean'].includes(typeof v);
           const sameV = (a, b) => String(a == null ? '' : a).trim() === String(b == null ? '' : b).trim();
           // what the plan looked like on this device right after it was opened (so only real edits count)
