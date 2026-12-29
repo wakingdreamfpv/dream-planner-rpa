@@ -11614,8 +11614,8 @@ View in the Database & Settings tab.`);
             window.addEventListener('wd-job-conflict', h); return () => window.removeEventListener('wd-job-conflict', h); }, []);
           // the open draft saves itself a few seconds after each change (CRP, online, live sync on)
           const liveTimer = useRef(null);
-          const liveIsOn = isCrpCloud && !!liveHeads && Object.keys(liveHeads).length > 0 && !approval.flightAuthApproved && !!overview.uid;
-          const liveOn = () => isCrpCloudNow() && headsLive() && navigator.onLine !== false && !approval.flightAuthApproved && !!overview.uid && !wdStore.locked && !isFree
+          const liveIsOn = isCrpCloud && !!liveHeads && Object.keys(liveHeads).length > 0 && !approval.flightAuthApproved && !completedRec && !!overview.uid;
+          const liveOn = () => isCrpCloudNow() && headsLive() && navigator.onLine !== false && !approval.flightAuthApproved && !completedRec && !!overview.uid && !wdStore.locked && !isFree
             && tabRole === 'writer' && !liveBlockedRef.current.has(overview.uid) && !reconcile.length && !leaveAsk;
           const liveSaveRef = useRef(null);
           liveSaveRef.current = async () => { if (!liveDirtyRef.current || !liveOn()) return; setLiveState('saving'); const d = await handleSaveDraftPlan({ quiet: true, autoDraft: true, noCrewHook: true }); if (!d) setLiveState('error'); };

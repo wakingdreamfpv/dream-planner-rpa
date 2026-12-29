@@ -93,6 +93,17 @@ with sync_playwright() as p:
     R.check('a job with no flights can be closed, after asking', any('No flights have a duration' in m for m in dl[n:]) and len(get_db(pg).get('completedFlights') or []) == 1, dl[n:])
     R.check('no page errors (approve)', not errs, errs[:3])
 
+    # a completed record that was never marked approved, with live sync on: auto-save mustn't end the correction
+    keep = PLAN['approval']; PLAN['approval'] = {**AP, 'flightAuthApproved': False}
+    HEADS = {**JOB, 'job_heads': [{'job_id': 'job-1', 'plan_uid': 'uid-s', 'rev': 1, 'status': 'completed', 'updated_at': '2026-12-06T01:00:00Z'}]}
+    pg, errs, dl, ok = setup(b, 'completed', HEADS, SNAP); PLAN['approval'] = keep
+    R.check('live sync is on', pg.evaluate("Object.keys(window.wdJobHeads || {}).length") == 1)
+    pg.locator('[data-record-correct]:visible').first.click(); pg.wait_for_timeout(300); pg.locator('[data-amend-reason]').fill('Typo'); pg.click('[data-amend-ok]'); pg.wait_for_timeout(300)
+    pg.evaluate(SETLOC, 'East Park'); pg.wait_for_timeout(4500)
+    R.check('still correcting after the auto-save time', pg.locator('[data-fix-banner=completed]:visible').count() == 1 and mine(get_db(pg), 'completedFlights')[0]['overview']['location'] == 'Park')
+    pg.locator('[data-fix-save]:visible').first.click(); pg.wait_for_timeout(1300)
+    R.check('saved once Save is pressed, no draft made', mine(get_db(pg), 'completedFlights')[0]['overview']['location'] == 'East Park' and not mine(get_db(pg), 'draftPlans'))
+
     # 5. pilots get none of it
     pg, errs, dl = ctx_for(b, 'pilot', start='approval'); pg.goto(URL); pg.wait_for_timeout(5000)
     R.check('pilot: no override controls', pg.locator('[data-approve-anyway], [data-amend-fix], [data-record-correct]').count() == 0)
