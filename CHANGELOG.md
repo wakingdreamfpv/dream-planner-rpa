@@ -1,5 +1,24 @@
 # Planner changelog
 
+## v8.26 — More room for the CRP to fix things
+
+The ideal workflow is still the default. When something needs fixing, you can now do it yourself. Each one asks for a reason, and your name, the time and the reason stay with the job. Crew see no change.
+
+- **Fix an approved plan and keep the approval.** Press Amend plan (or click any field) and choose **Fix and keep approval**. Save and it locks again. What you changed is listed in Authorisation, the job history and the PDF. For changes to where, when or how it's flown, use **Amend and edit** as before, so the RPIC signs the new plan. The same choice comes up when you accept a crew suggestion on an approved job.
+- **Correct a completed record.** Open it and press **Correct this record**. The version before is kept, and your hours and battery totals update. Until now, changes to a completed record were saved as a draft that never showed.
+- **Approve anyway, with a reason.** One button in Authorisation covers everything still outstanding, including the RPIC signature. You still sign as CRP.
+- **Close a job with no flights**, for example one called off on the day.
+- **Fixed:** pressing Log Completed Flight on a completed job added a second record.
+
+**Supabase steps:** nothing to do for this version.
+
+### Technical notes (v8.26, for Claude Code)
+- `approval.crpCorrections[]` `{ id, at, kind: 'approved'|'completed', by, reason, changed[] }`; state `crpFix`; `planLocked` is false while fixing. `closeFix` fills in `changed` and drops a correction that changed nothing.
+- `handleSaveCorrection` calls `snapshot_job` (the record as the account has it) before replacing a completed record, and refuses to save if that fails. With no account the old version is kept in `record.versions`. `correctedAt` drives sync; `liveTake` accepts a completed record only when its `correctedAt` is newer.
+- `lockJobCopy` and `makeJobPack` keys include the number of corrections: each one makes a new locked copy, and before the job a refreshed crew pack.
+- `reqOverrides[id].crp` and `crpCorrections` are left out of `rpicSignable`.
+- Tests: `tests/e2e/t_v826_crp_override.py`.
+
 ## v8.25 — A fuller profile for each crew member
 
 - **Click anyone in Crew for their full profile**, in four tabs:

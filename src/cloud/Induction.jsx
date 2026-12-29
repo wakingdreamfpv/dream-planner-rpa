@@ -373,7 +373,7 @@ export function CrpReview({ sb, me, id: id0, onClose }) {
     if (!certifies) { setMsg({ ok: false, t: 'Tick the CRP certification first.' }); return; }
     if (!sig) { setMsg({ ok: false, t: 'Sign as CRP first.' }); return; }
     if (result === 'certified' && !comps().length) { setMsg({ ok: false, t: 'Tick at least one competency, or record not yet competent.' }); return; }
-    if (result === 'certified' && ticks.oonp && !oonpHrs) { setMsg({ ok: false, t: 'OONP needs 10+ hours on type verified.' }); return; }
+    if (result === 'certified' && ticks.oonp && !oonpHrs) { setMsg({ ok: false, t: 'OONP needs 10+ hours on type verified. To sign them off for it on your own judgement, untick OONP here and record it in their Crew profile: Sign-offs, tick OONP, Already checked.' }); return; }
     if (result === 'not_yet_competent' && !notes.trim()) { setMsg({ ok: false, t: 'Add a note saying what needs to happen next.' }); return; }
     const list = result === 'certified' ? comps() : [];
     if (!window.confirm(result === 'certified' ? `Certify ${person.full_name} for:\n\n${list.map(compLabel).join('\n')}\n\nDue again 12 months after ${checkDate}. This locks the record.` : `Record ${person.full_name} as not yet competent? This locks the record.`)) return;
