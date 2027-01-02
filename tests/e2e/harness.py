@@ -3,6 +3,7 @@
 import json, os, re, subprocess, time, urllib.request
 from playwright.sync_api import sync_playwright
 
+os.environ.setdefault('TZ', 'Australia/Brisbane')  # the clock tests assume Brisbane, wherever the Mac is
 PORT = os.environ.get('WD_TEST_PORT', '4173')  # set WD_TEST_PORT to test a second checkout side by side
 URL = 'http://localhost:%s/' % PORT
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))

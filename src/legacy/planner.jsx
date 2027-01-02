@@ -37,6 +37,7 @@ import { opsAdvPrint } from '../opsmap/print.js';
 import { FlightReplay, videoInfo, matchVideos, offsetFor, pickVideos, rememberVideo, openLinkedVideo, linkKey } from '../video/FlightVideo.jsx';
 import CrewList, { looksLikeInitials } from '../compliance/CrewList.jsx';
 import Maintenance from '../compliance/Maintenance.jsx'; // v7.44
+import { useLogUploads, LogUploadCard, UploadLine } from '../cloud/LogUploadStatus.jsx'; // v8.28
 import { mergePlans, applyChoices, samePlan, planDiffLabels, getBase, putBase, deviceId as liveDeviceId, clashDiff, historyEditText, isOwnSave } from '../cloud/liveSync.js'; // v8.4
         // Extract React Hooks
         const { useState, useEffect, useRef, useMemo } = React;
@@ -230,7 +231,7 @@ import { mergePlans, applyChoices, samePlan, planDiffLabels, getBase, putBase, d
         const keFmtS = (s) => keFloor1(s * 3.6) + ' kph';
 
         // --- APP VERSION (written into every save and backup) ---
-        const APP_VERSION = '8.27';
+        const APP_VERSION = '8.28';
         // Today's date (or a given date) in the device's own time zone, as YYYY-MM-DD.
         // toISOString() is UTC, which gives yesterday's date before 10 am in Queensland.
         const localISODate = (d) => { const x = d ? new Date(d) : new Date(); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
@@ -2823,6 +2824,30 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
 
         const telemetryKe = (t, kg) => { if (!t || !t.keAt || !(kg > 0)) return null; return 0.5 * kg * (t.keAt.v * t.keAt.v + 2 * 9.81 * t.keAt.h); };
 
+        // v8.28: where in the flight the energy is high, for the map and the charts. Same estimate as telemetryKe (no drag), at every point
+        // of the trace. Runs over 34 J; a heavier aircraft that isn't over people is above that most of the time, so there it's the
+        // spikes (80% of the peak and up) instead. Over people it's always 34 J.
+        const keHot = (t, kg, oonp) => {
+          const peakJ = telemetryKe(t, kg); if (peakJ == null) return null;
+          const tr = (t.trace || []).filter(p => p && p[0] != null);
+          const ke = tr.map(p => p[1] == null ? null : 0.5 * kg * (Math.pow((p[2] || 0) / 3.6, 2) + 2 * 9.81 * Math.max(0, p[1])));
+          const known = ke.filter(x => x != null); if (!known.length) return null;
+          let pi = -1; ke.forEach((x, i) => { if (x != null && (pi < 0 || x > ke[pi])) pi = i; });
+          const over = known.filter(x => x > 34).length, spikes = oonp !== true && over > known.length / 2;
+          const limit = spikes ? 0.8 * ke[pi] : 34;
+          const hot = ke.map((x, i) => x != null && (x > limit || (i === pi && peakJ > limit))); // the peak is read from the full log, which can be a little above the trace
+          const runs = []; let c = null;
+          hot.forEach((h, i) => { if (!h) { c = null; return; } if (!c) { c = { i0: i, i1: i, pk: i }; runs.push(c); } c.i1 = i; if (ke[i] > ke[c.pk]) c.pk = i; });
+          runs.forEach(z => { z.a = tr[Math.max(0, z.i0 - 1)][0]; z.b = tr[Math.min(tr.length - 1, z.i1 + 1)][0]; z.j = z.pk === pi ? peakJ : ke[z.pk]; z.p = tr[z.pk]; z.top = z.pk === pi; });
+          const named = [...runs].sort((x, y) => y.j - x.j).slice(0, 5);
+          return { tr, ke, hot, runs, named, limit, label: spikes ? 'Highest energy' : 'Over 34 J', peakJ, peak: tr[pi], any: runs.length > 0 };
+        };
+        const keText = (z) => `${z.j.toFixed(1)} J at ${fmtMmSs(z.p[0])} · ${z.p[1]} m, ${z.p[2] != null ? z.p[2] : 0} km/h`;
+        // red under the route where the energy is high (the route keeps its height colours on top)
+        const keDrawMap = (L, m, hot, weight) => { if (!hot) return;
+          const gp = hot.tr.map((p, i) => [p, hot.hot[i]]).filter(([p]) => p[3] != null && p[4] != null);
+          for (let i = 1; i < gp.length; i++) if (gp[i - 1][1] || gp[i][1]) L.polyline([[gp[i - 1][0][3], gp[i - 1][0][4]], [gp[i][0][3], gp[i][0][4]]], { color: '#dc2626', weight, opacity: 0.9, className: 'wd-ke-hot' }).addTo(m); };
+
         // ── Airspace & radio check from OpenAIP (v5.35) ─────────────────────────────
         // OpenAIP core API codes. Names from the data itself (e.g. "R407B SYDNEY") are always shown too.
         const OAIP_AS_TYPE = { 0: 'Other', 1: 'Restricted', 2: 'Danger', 3: 'Prohibited', 4: 'CTR', 5: 'TMZ', 6: 'RMZ', 7: 'TMA', 8: 'TRA', 9: 'TSA', 10: 'FIR', 11: 'UIR', 12: 'ADIZ', 13: 'ATZ', 14: 'MATZ', 15: 'Airway', 16: 'MTR', 17: 'Alert area', 18: 'Warning area', 19: 'Protected area', 20: 'HTZ', 21: 'Gliding sector', 22: 'TRP', 23: 'TIZ', 24: 'TIA', 25: 'MTA', 26: 'CTA', 27: 'ACC sector', 28: 'Sporting/recreational', 29: 'Low overflight restriction', 30: 'MRT', 31: 'TFR', 32: 'VFR sector', 33: 'FIS sector', 34: 'LTA', 35: 'UTA', 36: 'MCTR' };
@@ -2944,8 +2969,8 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
           const emit = () => { try { window.dispatchEvent(new CustomEvent('wd-progress', { detail: cur })); } catch (e) {} };
           const upd = (patch) => { if (!cur) return; cur = { ...cur, ...patch }; emit(); };
           return {
-            start(title, total, bytes) { clearTimeout(hideT); cur = { title, total: total || 1, i: 0, name: '', bytes: bytes || 0, doneBytes: 0, curBytes: 0, phase: 'Reading', state: 'run' }; emit(); },
-            file(i, name) { upd({ i, name, curBytes: 0, phase: 'Reading' }); },
+            start(title, total, bytes, logs) { clearTimeout(hideT); cur = { logs: !!logs, title, total: total || 1, i: 0, name: '', bytes: bytes || 0, doneBytes: 0, curBytes: 0, phase: 'Reading', state: 'run' }; emit(); },
+            file(i, name, phase) { upd({ i, name, curBytes: 0, phase: phase || 'Reading' }); },
             bytes(n) { upd({ curBytes: n }); },
             fileDone(size) { if (cur) upd({ doneBytes: cur.doneBytes + (size || 0), curBytes: 0 }); },
             phase(p) { upd({ phase: p }); },
@@ -2955,9 +2980,9 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
         })();
         const wdTick = () => new Promise(r => setTimeout(r, 30)); // lets the progress bar paint between files
         // Reads files one at a time, reporting progress. as: 'text' | 'url'
-        const wdReadFiles = async (files, as, title) => {
+        const wdReadFiles = async (files, as, title, logs) => {
           const list = [...files], bytes = list.reduce((s, f) => s + (f.size || 0), 0), out = [];
-          wdProgress.start(title, list.length, bytes);
+          wdProgress.start(title, list.length, bytes, logs);
           for (let i = 0; i < list.length; i++) {
             const f = list[i]; wdProgress.file(i, f.name); await wdTick();
             let result = null, error = '';
@@ -2978,11 +3003,13 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
           r.addEventListener('error', () => wdProgress.fail('Could not read ' + f.name));
           r.addEventListener('loadend', () => setTimeout(() => wdProgress.finish(), 0));
         };
+        const logUploadStart = (detail) => window.dispatchEvent(new CustomEvent('wd-log-upload', { detail: { at: Date.now(), ...detail } })); // v8.28: see cloud/LogUploadStatus.jsx
         function WdProgressOverlay() {
           const [p, setP] = useState(null);
           useEffect(() => { const h = (e) => setP(e.detail); window.addEventListener('wd-progress', h); return () => window.removeEventListener('wd-progress', h); }, []);
           if (!p) return null;
-          const pct = p.state === 'done' ? 100 : p.bytes > 0 ? Math.min(99, Math.round((p.doneBytes + p.curBytes) / p.bytes * 100)) : Math.round(p.i / p.total * 100);
+          const pct = p.state === 'done' ? 100 : p.logs && p.phase !== 'Reading' ? Math.min(99, 50 + Math.round(p.i / p.total * 50)) // v8.28: reading is the first half, finding flights the second
+            : p.logs && p.bytes > 0 ? Math.min(50, Math.round((p.doneBytes + p.curBytes) / p.bytes * 50)) : p.bytes > 0 ? Math.min(99, Math.round((p.doneBytes + p.curBytes) / p.bytes * 100)) : Math.round(p.i / p.total * 100);
           const kb = (n) => n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
           const col = p.state === 'error' ? 'bg-red-500' : p.state === 'done' ? 'bg-emerald-500' : 'bg-indigo-500';
           return (
@@ -3126,6 +3153,7 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
           }
           const ke = telemetryKe(t, kg);
           const anom = useMemo(() => tlmAnomalies(t), [t]);
+          const hot = useMemo(() => keHot(t, kg, oonp), [t, kg, oonp]); // v8.28
           const keLim = oonp === true ? 34 : null;
           const st = (label, value, sub, warn) => (
             <div className="bg-white border border-slate-200 rounded px-2 py-1 min-w-0">
@@ -3170,6 +3198,7 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
                     <line x1={L} x2={L + cw} y1={YA(topA / 2)} y2={YA(topA / 2)} stroke="#e2e8f0" strokeWidth="0.5" />
                     <line x1={L} x2={L + cw} y1={YA(topA)} y2={YA(topA)} stroke="#e2e8f0" strokeWidth="0.5" />
                     {showAlt && topA >= 120 && <line x1={L} x2={L + cw} y1={YA(120)} y2={YA(120)} stroke="#dc2626" strokeWidth="0.6" strokeDasharray="2,1.5" />}
+                    {hot && hot.runs.map((z, i) => <rect key={'ke' + i} data-ke-band="1" x={X(z.a)} width={Math.max(1, X(z.b) - X(z.a))} y={T} height={ch} fill="#dc2626" fillOpacity="0.16" />)}
                     {showAlt && area && <polygon points={area} fill="#1d76d2" fillOpacity="0.18" />}
                     {lines.map(l => l.pts.length > 1 && <polyline key={l.k} data-tlm-line={l.k} points={l.pts.join(' ')} fill="none" stroke={l.c} strokeWidth={l.k === 'alt' ? 1.3 : 0.9} strokeLinejoin="round" opacity="0.95" />)}
                     {!lines.length && <text x={L + cw / 2} y={T + ch / 2} fontSize="7" textAnchor="middle" fill="#94a3b8">Pick a reading below</text>}
@@ -3186,7 +3215,7 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
                 </div>
                 {track && (
                   <div className="bg-white border border-slate-200 rounded flex-shrink-0 p-0.5">
-                    {window.L ? <TlmMiniMap t={t} onOpen={() => setDetail(true)} /> : (
+                    {window.L ? <TlmMiniMap t={t} hot={hot} onOpen={() => setDetail(true)} /> : (
                       <svg viewBox="0 0 100 100" width="100" height="100" style={{ display: 'block' }}>
                         <polyline points={track.d} fill="none" stroke="#0e7490" strokeWidth="1.2" strokeLinejoin="round" />
                         <circle cx={track.hm[0]} cy={track.hm[1]} r="3" fill="#16a34a" stroke="white" strokeWidth="1" />
@@ -3237,7 +3266,7 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
         };
         const tlmTrack = (t) => (t.trace || []).filter(p => p && p[3] != null && p[4] != null).map(p => [p[3], p[4]]);
         // Small, non-interactive satellite map; only built once it scrolls into view (a log can hold many flights)
-        function TlmMiniMap({ t, onOpen }) {
+        function TlmMiniMap({ t, hot, onOpen }) {
           const ref = useRef(null);
           useEffect(() => {
             const el = ref.current, L = window.L; if (!el || !L) return;
@@ -3246,6 +3275,7 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
               if (m) return; const pts = tlmTrack(t); if (pts.length < 2) return;
               m = L.map(el, { zoomControl: false, attributionControl: false, dragging: false, scrollWheelZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false, touchZoom: false });
               wdSatTiles(L, m);
+              keDrawMap(L, m, hot, 6);
               const line = L.polyline(pts, { color: '#22d3ee', weight: 2.5, opacity: 0.95 }).addTo(m);
               const home = t.home || pts[0];
               L.circleMarker(home, { radius: 4, color: '#fff', weight: 1.5, fillColor: '#16a34a', fillOpacity: 1 }).addTo(m);
@@ -3255,7 +3285,7 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
             let io = null;
             if ('IntersectionObserver' in window) { io = new IntersectionObserver((es) => { if (es.some(e => e.isIntersecting)) { build(); io.disconnect(); } }, { rootMargin: '200px' }); io.observe(el); } else build();
             return () => { if (io) io.disconnect(); if (m) m.remove(); };
-          }, [t]);
+          }, [t, hot]);
           return <div ref={ref} data-tlm-minimap="1" onClick={onOpen} title="GPS track on satellite imagery — click for the detailed view" className="w-[150px] h-[110px] rounded bg-slate-200 cursor-pointer overflow-hidden" style={{ zIndex: 0 }}></div>;
         }
 
@@ -3265,7 +3295,8 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
           const tr = (t.trace || []).filter(p => p && p[0] != null);
           const [hi, setHi] = useState(null);
           const anom = useMemo(() => tlmAnomalies(t), [t]);
-          const mapRef = useRef(null), mapObj = useRef(null), hover = useRef(null);
+          const hot = useMemo(() => keHot(t, kg, oonp), [t, kg, oonp]); // v8.28
+          const mapRef = useRef(null), mapObj = useRef(null), hover = useRef(null), goToRef = useRef(() => {});
           useEffect(() => {
             const L = window.L, el = mapRef.current; if (!L || !el) return;
             const pts = tlmTrack(t); if (pts.length < 2) return;
@@ -3275,16 +3306,20 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
             const top = Math.max(1, t.maxAltM || 1);
             const col = (h) => { const x = Math.max(0, Math.min(1, (h || 0) / top)); return `hsl(${Math.round(190 - 150 * x)},95%,${Math.round(55 + 5 * x)}%)`; };
             const gp = tr.filter(p => p[3] != null);
+            keDrawMap(L, m, hot, 12);
             for (let i = 1; i < gp.length; i++) L.polyline([[gp[i - 1][3], gp[i - 1][4]], [gp[i][3], gp[i][4]]], { color: col(gp[i][1]), weight: 4, opacity: 0.95 }).addTo(m);
             const home = t.home || pts[0];
             L.circleMarker(home, { radius: 7, color: '#fff', weight: 2, fillColor: '#16a34a', fillOpacity: 1 }).bindTooltip('Home / take-off').addTo(m);
             L.circleMarker(pts[pts.length - 1], { radius: 6, color: '#fff', weight: 2, fillColor: '#dc2626', fillOpacity: 1 }).bindTooltip('End of log').addTo(m);
+            if (hot) (hot.any ? hot.named : [{ j: hot.peakJ, p: hot.peak, top: true }]).forEach(z => { if (z.p[3] == null) return;
+              L.circleMarker([z.p[3], z.p[4]], { radius: z.top ? 7 : 5, color: '#fff', weight: 2, fillColor: hot.any ? '#dc2626' : '#475569', fillOpacity: 1 })
+                .bindTooltip((z.top ? 'Peak ' : '') + z.j.toFixed(z.top ? 1 : 0) + ' J', { permanent: true, direction: z.top ? 'top' : 'right', offset: z.top ? [0, -6] : [6, 0], className: 'wd-ke-tip' + (hot.any ? ' wd-ke-tip-hot' : '') }).on('click', () => goToRef.current(z.p[0])).addTo(m); });
             hover.current = L.circleMarker(pts[0], { radius: 7, color: '#0f172a', weight: 2, fillColor: '#facc15', opacity: 0, fillOpacity: 0 }).addTo(m);
             m.fitBounds(L.latLngBounds(pts), { padding: [30, 30], maxZoom: 19 });
             mapObj.current = m;
             setTimeout(() => m.invalidateSize(), 50);
             return () => { m.remove(); mapObj.current = null; };
-          }, [t]);
+          }, [t, hot]);
           useEffect(() => {
             const mk = hover.current; if (!mk) return;
             const p = hi != null ? tr[hi] : null;
@@ -3310,10 +3345,13 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
               <svg key={key} viewBox={`0 0 ${W} ${H}`} width="100%" className="block select-none" onMouseMove={onMove} onMouseLeave={() => setHi(null)} data-tlm-chart={key}>
                 {rl && [0, 0.5, 1].map(f => { const v = rl[0] + (rl[1] - rl[0]) * f; return <g key={f}><line x1={L0} x2={L0 + cw} y1={Y(v, rl)} y2={Y(v, rl)} stroke="#e2e8f0" strokeWidth="0.7" /><text x={L0 - 4} y={Y(v, rl) + 3} fontSize="9" textAnchor="end" fill={ax.l[0].color}>{fmt(v)}</text></g>; })}
                 {rr && [0, 0.5, 1].map(f => { const v = rr[0] + (rr[1] - rr[0]) * f; return <text key={f} x={L0 + cw + 4} y={Y(v, rr) + 3} fontSize="9" fill={ax.r[0].color}>{fmt(v)}</text>; })}
+                {hot && hot.runs.map((z, i) => <rect key={'ke' + i} data-ke-band="1" x={X(z.a)} width={Math.max(1.5, X(z.b) - X(z.a))} y={T} height={ch} fill="#dc2626" fillOpacity="0.13" />)}
                 {extra && extra(Y, rl, rr)}
                 {series.map(s => { const r = s.axis === 'r' ? rr : rl; if (!r) return null; const pts = tr.filter(p => p[s.idx] != null).map(p => X(p[0]).toFixed(1) + ',' + Y(p[s.idx], r).toFixed(1));
                   if (pts.length < 2) return null;
-                  return <g key={s.label}>{s.fill && <polygon points={`${X(tr[0][0])},${Y(r[0], r)} ${pts.join(' ')} ${X(tr[tr.length - 1][0])},${Y(r[0], r)}`} fill={s.color} fillOpacity="0.15" />}<polyline points={pts.join(' ')} fill="none" stroke={s.color} strokeWidth="1.6" strokeLinejoin="round" /></g>; })}
+                  return <g key={s.label}>{s.fill && <polygon points={`${X(tr[0][0])},${Y(r[0], r)} ${pts.join(' ')} ${X(tr[tr.length - 1][0])},${Y(r[0], r)}`} fill={s.color} fillOpacity="0.15" />}<polyline points={pts.join(' ')} fill="none" stroke={s.color} strokeWidth="1.6" strokeLinejoin="round" />
+                    {key === 'alt' && hot && hot.runs.map((z, i) => { const q = tr.slice(Math.max(0, z.i0 - 1), z.i1 + 2).filter(p => p[s.idx] != null).map(p => X(p[0]).toFixed(1) + ',' + Y(p[s.idx], r).toFixed(1)); return q.length > 1 ? <polyline key={i} data-ke-line={s.label} points={q.join(' ')} fill="none" stroke="#dc2626" strokeWidth="2.6" strokeLinejoin="round" strokeDasharray={s.axis === 'r' ? '4,2' : undefined} /> : null; })}</g>; })}
+                {key === 'alt' && hot && hot.any && hot.named.filter((z, i, a) => !a.slice(0, i).some(o => Math.abs(X(o.p[0]) - X(z.p[0])) < 34)).map((z, i) => <text key={'kl' + i} data-ke-label="1" x={Math.min(L0 + cw - 16, Math.max(L0 + 16, X(z.p[0])))} y={8} fontSize="9" fontWeight="700" textAnchor="middle" fill="#b91c1c">{z.j.toFixed(z.top ? 1 : 0)} J</text>)}
                 {(t.events || []).map((e, i) => <line key={i} x1={X(e.t)} x2={X(e.t)} y1={T} y2={T + ch} stroke="#dc2626" strokeWidth="1" strokeDasharray="3,2" />)}
                 {anom.map((e, i) => <g key={'a' + i} data-anom-mark={e.kind}><rect x={X(e.t) - 1} width={Math.max(2, X(e.t2) - X(e.t) + 2)} y={T} height={ch} fill={e.sev === 'warn' ? '#ea580c' : '#a855f7'} fillOpacity="0.12" /><line x1={X(e.t)} x2={X(e.t)} y1={T} y2={T + ch} stroke={e.sev === 'warn' ? '#ea580c' : '#a855f7'} strokeWidth="0.8" strokeDasharray="2,2" /></g>)}
                 {hi != null && tr[hi] && <line x1={X(tr[hi][0])} x2={X(tr[hi][0])} y1={T} y2={T + ch} stroke="#0f172a" strokeWidth="0.8" />}
@@ -3326,6 +3364,7 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
           const has = (i) => tr.some(p => p[i] != null);
           const p = hi != null ? tr[hi] : null;
           const goTo = (sec) => { let best = null, bd = 1e9; tr.forEach((q, i) => { const d = Math.abs(q[0] - sec); if (d < bd) { bd = d; best = i; } }); setHi(best); };
+          goToRef.current = goTo;
           const ke = telemetryKe(t, kg);
           const box = (label, value, sub, warn) => (
             <div className="bg-white border border-slate-200 rounded-lg px-3 py-2"><div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{label}</div><div className={`text-base font-bold font-mono ${warn ? 'text-red-600' : 'text-slate-800'}`}>{value}</div>{sub && <div className="text-[10px] text-slate-500">{sub}</div>}</div>
@@ -3400,6 +3439,7 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
                         <span className="inline-block w-2.5 h-2.5 rounded-full bg-green-600"></span>Home
                         <span className="inline-block w-2.5 h-2.5 rounded-full bg-red-600 ml-1"></span>End
                         <span className="ml-1">Route colour: </span><span className="inline-block w-16 h-2 rounded" style={{ background: 'linear-gradient(90deg,hsl(190,95%,55%),hsl(115,95%,57%),hsl(40,95%,60%))' }}></span><span>low → high</span>
+                        {hot && hot.any && <><span data-ke-legend="1" className="inline-block w-4 h-2 rounded bg-red-600 ml-1"></span><span>{hot.label}</span></>}
                       </div>
                     </div>
                     <div className="lg:col-span-2 bg-white border border-slate-200 rounded-lg p-3 text-xs text-slate-700 space-y-1">
@@ -3407,12 +3447,16 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
                       {p && <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 font-mono" data-tlm-readout="1">
                         <span className="text-slate-500">Height</span><span>{p[1] != null ? p[1] + ' m (' + ft(p[1]) + ' ft)' : '—'}</span>
                         <span className="text-slate-500">Speed</span><span>{p[2] != null ? p[2] + ' km/h' : '—'}</span>
+                        {hot && hot.ke[hi] != null && <><span className="text-slate-500">Energy</span><span data-ke-readout="1" className={hot.hot[hi] ? 'text-red-700 font-bold' : ''}>{hot.ke[hi].toFixed(1)} J</span></>}
                         <span className="text-slate-500">Battery</span><span>{p[5] != null ? p[5] + ' V' + (t.cells ? ' (' + (p[5] / t.cells).toFixed(2) + ' V/cell)' : '') : '—'}</span>
                         <span className="text-slate-500">Current</span><span>{p[6] != null ? p[6] + ' A' : '—'}</span>
                         <span className="text-slate-500">Link RQ</span><span>{p[7] != null ? p[7] + '%' : '—'}</span>
                         <span className="text-slate-500">GPS sats</span><span>{p[8] != null ? p[8] : '—'}</span>
                         <span className="text-slate-500">Position</span><span>{p[3] != null ? p[3].toFixed(5) + ', ' + p[4].toFixed(5) : '—'}</span>
                       </div>}
+                      {hot && hot.any && <div data-ke-list="1" className="border-t border-slate-100 pt-2 mt-2">
+                        <div className="font-semibold text-slate-800">{hot.label}: {hot.runs.length} time{hot.runs.length === 1 ? '' : 's'}{hot.runs.length > hot.named.length ? `, highest ${hot.named.length} shown` : ''}</div>
+                        {hot.named.map((z, i) => <button key={i} type="button" data-ke-row="1" onClick={() => goTo(z.p[0])} className="block w-full text-left py-1 text-red-700 hover:underline">{keText(z)}</button>)}</div>}
                       <div className="border-t border-slate-100 pt-2 mt-2 space-y-0.5">
                         {flightLimitIssues(t, { ...(limitCtx || {}), kg, oonp }).map((x, i) => <div key={'l' + i} className={x.sev === 'red' ? 'text-red-700 font-semibold' : 'text-amber-700 font-semibold'}>⚠ {x.text}</div>)}
                         {(t.events || []).map((e, i) => <div key={i} className="text-red-700 font-semibold">⚠ {fmtMmSs(e.t)}: {e.text}</div>)}
@@ -4383,10 +4427,10 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
             if (!window.confirm(`Move ${n} flight${n === 1 ? '' : 's'} imported with the radio clock as ${tlmClock === 'local' ? 'UTC' : 'local time'} to ${tlmClock === 'local' ? 'local time' : 'UTC'}?\n\nTheir start times move by ${h} hours. Length, heights and batteries stay the same.`)) return;
             commit(flights.map(f => (f.telemetry && (f.telemetry.clock || 'utc') !== tlmClock) ? retimeFlight(f, tlmClock) : f)); };
           const readCsvFiles = async (files) => {
-            const raw = await wdReadFiles(files, 'text', 'Importing radio logs for ' + rpa);
+            const raw = await wdReadFiles(files, 'text', 'Reading radio logs for ' + rpa, true);
             const out = [];
             for (let i = 0; i < raw.length; i++) {
-              const x = raw[i]; wdProgress.file(i, x.name); wdProgress.phase('Finding flights'); await wdTick();
+              const x = raw[i]; wdProgress.file(i, x.name, 'Finding flights'); await wdTick();
               if (x.error) { out.push({ name: x.name, flights: [], error: x.error }); continue; }
               try { out.push({ name: x.name, flights: parseTelemetryCsv(x.result, x.name, tlmClock) }); } catch (err) { out.push({ name: x.name, flights: [], error: err.message }); }
             }
@@ -4425,6 +4469,7 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
             if (found.length || updated) {
               const kept = refreshed.filter(f => !isBlank(f));
               commit([...kept, ...found.map(flightFromTelemetry)]);
+              logUploadStart({ n: found.length + updated, starts: found.map(t => t.startMs) });
             }
             const mins = found.reduce((s, t) => s + t.durationSec, 0);
             alert((found.length ? `Imported ${found.length} flight${found.length !== 1 ? 's' : ''} for ${rpa} (${fmtMmSs(mins)} armed).` : 'No new flights imported.')
@@ -4443,6 +4488,7 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
             commit(flights.map(f => f.id !== id ? f : overwrite
               ? { ...f, telemetry: t, source: 'telemetry', duration: auto.duration, segments: auto.segments, label: f.label || auto.label }
               : { ...f, telemetry: t, source: 'telemetry', label: f.label || auto.label }));
+            logUploadStart({ n: 1, starts: [t.startMs] });
             if (all.length > 1) alert(`That file holds ${all.length} flights — attached the longest (${fmtMmSs(t.durationSec)}). Use "Import telemetry" to add them all.`);
           });
           const removeTelemetry = (id) => commit(flights.map(f => { if (f.id !== id) return f; const { telemetry, ...rest } = f; return { ...rest, source: 'manual' }; }));
@@ -5489,10 +5535,10 @@ $('share').onclick=function(){try{var f=new File([blob()],fname(),{type:'applica
               const files = [...(e.target.files || [])]; if (!files.length) return;
               let clock = 'utc'; try { clock = localStorage.getItem('wd_tlm_clock') || 'utc'; } catch (er) {}
               (async () => {
-                const raw = await wdReadFiles(files, 'text', 'Importing ' + files.length + ' flight log' + (files.length === 1 ? '' : 's'));
+                const raw = await wdReadFiles(files, 'text', 'Reading ' + files.length + ' flight log' + (files.length === 1 ? '' : 's'), true);
                 const results = [];
                 for (let i = 0; i < raw.length; i++) {
-                  const x = raw[i]; wdProgress.file(i, x.name); wdProgress.phase('Finding flights'); await wdTick();
+                  const x = raw[i]; wdProgress.file(i, x.name, 'Finding flights'); await wdTick();
                   if (x.error) { results.push({ name: x.name, flights: [], error: x.error }); continue; }
                   try { results.push({ name: x.name, flights: parseTelemetryCsv(x.result, x.name, clock) }); } catch (err) { results.push({ name: x.name, flights: [], error: err.message }); }
                 }
@@ -5552,10 +5598,10 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
               files = [...(files || [])].filter(f => /\.csv$/i.test(f.name) || /csv|text/.test(f.type || '')); if (!files.length) { alert('No CSV flight logs in what you chose.'); return; }
               let clock = 'utc'; try { clock = localStorage.getItem('wd_tlm_clock') || 'utc'; } catch (er) {}
               (async () => {
-                const raw = await wdReadFiles(files, 'text', 'Reading ' + files.length + ' flight log' + (files.length === 1 ? '' : 's'));
+                const raw = await wdReadFiles(files, 'text', 'Reading ' + files.length + ' flight log' + (files.length === 1 ? '' : 's'), true);
                 const results = [];
                 for (let i = 0; i < raw.length; i++) {
-                  const x = raw[i]; wdProgress.file(i, x.name); wdProgress.phase('Finding flights'); await wdTick();
+                  const x = raw[i]; wdProgress.file(i, x.name, 'Finding flights'); await wdTick();
                   if (x.error) { results.push({ name: x.name, flights: [], error: x.error }); continue; }
                   try { results.push({ name: x.name, flights: parseTelemetryCsv(x.result, x.name, clock) }); } catch (err) { results.push({ name: x.name, flights: [], error: err.message }); }
                 }
@@ -5620,13 +5666,14 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
                 amendLog: [...((p.approval || {}).amendLog || []), { at: now, reason: 'Flight logs added for aircraft not on the approved plan: ' + amendThis.extra.join(', '), approvedAt: (p.approval || {}).approvedAt || '' }] };
               p.savedAt = now;
               (updated[j.list] = updated[j.list] || []).push(p);
-              done.push({ key: k, title: j.title, op: j.op, n: list.length, secs: list.reduce((s2, it) => s2 + (it.t.durationSec || 0), 0), rpas: Object.keys(byRpa), list: j.list });
+              done.push({ key: k, title: j.title, op: j.op, n: list.length, secs: list.reduce((s2, it) => s2 + (it.t.durationSec || 0), 0), rpas: Object.keys(byRpa), list: j.list, starts: list.map(it => it.t.startMs) });
             });
             if (!done.length) { setBulkLogs(null); return; }
             try { wdStore.saveSafety(db, 'Before adding ' + chosen.length + ' flight logs from Home'); } catch (e) {}
             Object.entries(updated).forEach(([listKey, plans]) => updateDb(listKey, (db[listKey] || []).map(x => plans.find(q => sameJob(q, x)) || x)));
             const openPlan = openKey && Object.values(updated).flat().find(q => bulkJobKey(q) === openKey);
             if (openPlan) setTimeout(() => handleLoadPlan(openPlan, { silent: true }), 50);
+            logUploadStart({ at: Date.parse(now), rows: done.map(x => ({ uid: x.key, title: x.title, n: x.n, starts: x.starts })) });
             setBulkLogs(prev => ({ ...prev, done, left: d.items.filter(it => it.include && (!it.rpa || !it.job)).length }));
           };
           const openBulkJob = (k) => { const all = [...(db.savedPlans || []), ...(db.draftPlans || [])]; const p = all.find(x => bulkJobKey(x) === k && x.status !== 'completed'); if (!p) return; setBulkLogs(null); handleLoadPlan(p); setActiveTab('log'); };
@@ -5666,7 +5713,7 @@ No armed flights in: ${empty.join(', ')}` : '')); return; }
             setLog(prev => ({ ...prev, rpaLogs }));
             if (amendNote) setApproval(prev => ({ ...prev, flightAuthApproved: false, crpSigned: false, rpSigned: false, crpDate: '', rpDate: '', crpSignedBy: null, rpSignedBy: null, crpSig: null, rpSig: null, rpOverride: null,
               amendLog: [...(prev.amendLog || []), { at: new Date().toISOString(), reason: amendNote, approvedAt: prev.approvedAt || '' }] }));
-            setLogDump(null);
+            setLogDump(null); logUploadStart({ n: chosen.length, starts: chosen.map(it => it.t.startMs) });
             const secs = chosen.reduce((s, it) => s + (it.t.durationSec || 0), 0);
             alert(`✅ ${chosen.length} flight${chosen.length === 1 ? '' : 's'} imported (${fmtMmSs(secs)} armed):\n` + Object.entries(byRpa).map(([r, l]) => `• ${r}: ${l.length}`).join('\n')
               + (d.items.length - chosen.length ? `\n\n${d.items.length - chosen.length} left out.` : '')
@@ -11630,6 +11677,11 @@ View in the Database & Settings tab.`);
           }, [dirty, overview, checklist, checklistNotes, jsa, risks, approval, log, oonp, oonpMode, mapData, keData, extraKe, ballistic, opsMap]); // eslint-disable-line
           useEffect(() => { const off = () => setLiveState('offline'), on = () => { setLiveState(''); window.dispatchEvent(new Event('wd-heads-refresh')); };
             window.addEventListener('offline', off); window.addEventListener('online', on); return () => { window.removeEventListener('offline', off); window.removeEventListener('online', on); }; }, []);
+          // v8.28: flight log uploads, from the import until the account has them. Coming back online sends whatever didn't go.
+          const logUps = useLogUploads({ uid: overview.uid || '', title: getOpTitle(overview), dirty, cloud: isCrpCloud, autoSave: liveIsOn && (navigator.onLine === false || liveOn()),
+            crew: (uid) => isCrewRole && !!uid && ((cloudJob || {}).uid === uid || ((window.wdCrew || {}).jobs || []).some(j => j.plan_uid === uid)), reviewing: (uid) => reconcile.some(x => x.uid === uid) },
+          () => { if (!isCrpCloudNow() || !dbReady) return; if (liveDirtyRef.current && liveSaveRef.current) liveSaveRef.current();
+            setDb(prev => ({ ...prev, draftPlans: [...(prev.draftPlans || [])] })); });
           const finishReconcile = (item, choices) => {
             const final = applyChoices(item.res.merged, item.res.clashes, choices || {});
             const dbx = liveDbRef.current, best = liveBest(dbx, item.uid);
@@ -12822,6 +12874,7 @@ View in the Database & Settings tab.`);
                 </div>
               )}
               <WdProgressOverlay />
+              {!(bulkLogs && bulkLogs.done) && <LogUploadCard up={logUps} openUid={overview.uid || ''} saveLabel={completedRec ? 'Save record' : savesAsApproved() ? 'Save job' : 'Save draft'} onSave={() => handleSaveDraftPlan()} />}
               {/* v7.1: send the crew form to a phone */}
               {phoneSend && (() => {
                 const ps = phoneSend, close = () => setPhoneSend(null);
@@ -13346,6 +13399,7 @@ View in the Database & Settings tab.`);
                             <div key={x.key} data-bulk-done-job={x.title} className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 flex flex-wrap items-center gap-2">
                               <div className="flex-1 min-w-[12rem]"><div className="font-semibold text-emerald-900"><i className="fa-solid fa-circle-check mr-1.5"></i>{x.title}{x.op ? <span className="font-normal text-emerald-800"> · {x.op}</span> : ''}</div>
                                 <div className="text-xs text-emerald-800">{x.n} flight{x.n === 1 ? '' : 's'} added ({fmtMmSs(x.secs)} armed) on {x.rpas.join(', ')}.</div>
+                                {logUps.rows.filter(r => r.uid === x.key).map(r => <div key={r.uid} className="mt-1"><UploadLine r={r} saveLabel="Save" /></div>)}
                                 <div className="text-xs text-slate-600 mt-0.5">Still to fill in: the battery used and OONP / Non-OONP on each flight, then sign the log.</div></div>
                               <button type="button" data-bulk-open={x.key} onClick={() => openBulkJob(x.key)} className="px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold">Open its flight log</button>
                             </div>))}

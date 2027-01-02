@@ -122,12 +122,13 @@ export function useCloudJobs(sb, me) {
       inLane(d.uid, async () => {
         for (let go = 0; ; go++) {
           if (dead || newest[d.uid] !== n) return; // a newer save of this job is waiting: it has everything this one has
-          try { const r = await syncJob(d); emit('wd-job-synced', { uid: d.uid, sig: d.sig, ok: true, ...r }); return; }
+          emit('wd-job-sending', { uid: d.uid, plan: d.plan, try: go + 1 }); // v8.28: the upload card
+          try { const r = await syncJob(d); emit('wd-job-synced', { uid: d.uid, sig: d.sig, ok: true, plan: d.plan, ...r }); return; }
           catch (err) {
             if (err && err.conflict) { newest[d.uid]++; // anything queued was made before the merge
               emit('wd-job-conflict', { uid: d.uid, ...err.conflict }); emit('wd-job-synced', { uid: d.uid, ok: false, conflict: true }); return; }
             if (go < 2 && navigator.onLine !== false) { await new Promise(r => setTimeout(r, 2000)); continue; }
-            emit('wd-job-synced', { uid: d.uid, ok: false, error: String((err && err.message) || err) }); return;
+            emit('wd-job-synced', { uid: d.uid, ok: false, plan: d.plan, error: String((err && err.message) || err) }); return;
           }
         }
       });
@@ -138,7 +139,7 @@ export function useCloudJobs(sb, me) {
       try {
         if (!d.uid) throw new Error('Save the job first');
         const r = await inLane(d.uid, () => syncJob(d));
-        emit('wd-job-synced', { uid: d.uid, ok: true, ...r });
+        emit('wd-job-synced', { uid: d.uid, ok: true, plan: d.plan, ...r });
         const { data, error } = await sb.functions.invoke('notify', { body: { event: 'rpic_sign_request', job_id: r.jobId, name: d.name || '' } });
         if (data && data.reason) { emit('wd-rpic-request-result', { ok: false, reason: data.reason, name: data.name || d.name, email: data.email }); return; }
         if (error || (data && data.error)) throw new Error((data && data.error) || error.message);

@@ -1,6 +1,7 @@
 // v7.41: Dream Planner connector tools against a stand-in account (node tests/unit_connector.mjs)
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 import { makeTools } from '../connector/tools.mjs';
+process.env.TZ = process.env.TZ || 'Australia/Brisbane'; // the clock checks assume Brisbane
 let fails = 0; const ok = (n, c, info) => { console.log((c ? 'PASS ' : 'FAIL ') + n + (c ? '' : ' :: ' + JSON.stringify(info))); if (!c) fails++; };
 const T = {
   jobs: [
