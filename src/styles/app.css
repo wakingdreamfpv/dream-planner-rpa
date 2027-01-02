@@ -50,3 +50,14 @@ html { scroll-padding-top: 3.5rem; }
 }
 header :where(button, a):focus-visible { outline-color: #fbbf24; }
 .wd-ic { display: inline-block; vertical-align: middle; }
+
+/* v8.28: flight log upload card. The upload has no percentage to show, so the bar keeps moving until it's confirmed. */
+@keyframes wd-upload-run { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+.wd-upload-run { animation: wd-upload-run 1.3s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .wd-upload-run { animation: none; width: 100%; opacity: .55; } }
+
+/* v8.28: energy labels on the flight map */
+.wd-ke-tip { padding: 1px 6px; font-weight: 700; font-size: 12px; color: #1e293b; }
+.wd-ke-tip-hot { background: #dc2626; border-color: #dc2626; color: #fff; }
+.wd-ke-tip-hot.leaflet-tooltip-top::before { border-top-color: #dc2626; }
+.wd-ke-tip-hot.leaflet-tooltip-right::before { border-right-color: #dc2626; }

@@ -21,7 +21,7 @@ window.__remote = (patch, opts) => { const T = window.__SEED; const j = T.jobs.f
   if (!(opts && opts.quiet)) { const h = T.job_heads.find(x => x.plan_uid === 'u1'); h.rev = j.rev; h.updated_name = 'Ben Curseri'; h.updated_device = 'dev-ben'; window.dispatchEvent(new Event('wd-heads-refresh')); } return j.rev; };"""
 def job(pg): return pg.evaluate("()=>JSON.parse(JSON.stringify(window.__SEED.jobs.find(x=>x.plan_uid==='u1')))")
 OPEN = """()=>{const bs=[...document.querySelectorAll('button')].filter(b=>b.innerText.trim().startsWith('Resume')&&b.offsetParent);
-  const b=bs.find(b=>{let e=b;for(let i=0;i<6&&e;i++){e=e.parentElement;if(e&&e.innerText.includes('OP-2026-0101')&&!e.innerText.includes('OP-2026-0102'))return true}return false});if(b)b.click();return !!b}"""
+  const b=bs.find(b=>{let e=b;for(let i=0;i<6&&e;i++){e=e.parentElement;if(e&&e.innerText.includes('OP-2026-0101')&&!(e.innerText.match(/OP-\d{4}-\d{4}/g)||[]).some(x=>x!=='OP-2026-0101'))return true}return false});if(b)b.click();return !!b}"""
 def open_job(pg):
     pg.evaluate(JS_INC, 'Database & Settings'); pg.wait_for_timeout(800)
     if pg.get_attribute('[data-dbfold="dbsec-drafts"]', 'data-open') != '1': pg.click('[data-fold-toggle="dbsec-drafts"]')

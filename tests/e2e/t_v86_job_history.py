@@ -13,7 +13,7 @@ SEED = {'jobs': [{'id': 'j1', 'plan_uid': 'u1', 'op_id': 'OP-2026-0101', 'title'
   'job_flights': [{'id': 'f1', 'job_id': 'j1', 'created_at': '2026-12-13T05:00:00Z', 'flight': {'kind': 'log_complete'}, 'people': {'full_name': 'Ben Curseri'}}],
   'job_events': [{'id': 'e0', 'job_id': 'j1', 'kind': 'email', 'text': 'Emailed Ben to log in and sign as RPIC', 'who': 'Michael Rubio', 'at': '2026-12-09T00:00:00Z'}]}
 OPEN = """()=>{const bs=[...document.querySelectorAll('button')].filter(b=>b.innerText.trim().startsWith('Resume')&&b.offsetParent);
-  const b=bs.find(b=>{let e=b;for(let i=0;i<6&&e;i++){e=e.parentElement;if(e&&e.innerText.includes('OP-2026-0101')&&!e.innerText.includes('OP-2026-0102'))return true}return false});if(b)b.click();return !!b}"""
+  const b=bs.find(b=>{let e=b;for(let i=0;i<6&&e;i++){e=e.parentElement;if(e&&e.innerText.includes('OP-2026-0101')&&!(e.innerText.match(/OP-\d{4}-\d{4}/g)||[]).some(x=>x!=='OP-2026-0101'))return true}return false});if(b)b.click();return !!b}"""
 INV = "window.__INVOKE = (name, body) => name === 'notify' && body && body.event === 'log_request' ? { data: { sent: 2 }, error: null } : null;"
 with sync_playwright() as p:
     b = p.chromium.launch()

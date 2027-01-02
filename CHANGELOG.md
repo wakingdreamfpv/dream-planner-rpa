@@ -1,5 +1,20 @@
 # Planner changelog
 
+## v8.28 — See your flight logs upload, and where the energy peaks
+
+- **You can now see your flight logs uploading, and when they've finished.** After you add logs, a card stays on screen: **Uploading…** with a moving bar, then **Finished: 4 flights uploaded** with the time. It says Finished only once your account has confirmed it has the flights, and stays until you close it.
+- **If it can't finish, it says why.** Offline (it now uploads by itself when you're back online), failed (with **Try again**), or not saved yet. Logs added inside an approved job aren't uploaded until you press **Save job**, so that button is on the card.
+- Pilots see that their flights aren't sent until they press **Log completed flight**.
+- **Peak energy is marked on the flight.** In a flight's Details, every part over 34 J is outlined in red on the map and marked on the height and speed lines, with the energy of each spike. Tap one in the list to find it. The small map and chart in the flight log are marked too.
+- For a heavier drone that isn't over people, which is over 34 J most of the time, it marks the highest spikes instead. Flights marked OONP always show everything over 34 J.
+
+**Supabase steps:** nothing to do.
+
+### Technical notes (v8.28, for Claude Code)
+- `src/cloud/logUpload.js` (pure, `tests/unit_log_upload.mjs`) and `LogUploadStatus.jsx`. Imports dispatch `wd-log-upload`; `cloudJobs.js` now emits `wd-job-sending` and puts `plan` on `wd-job-synced`, so an earlier save finishing isn't mistaken for the upload. Coming back online nudges the job sync.
+- `keHot` / `keDrawMap` in `planner.jsx`: same no-drag estimate as `telemetryKe`, per trace point.
+- Tests: `t_v828_upload_status.py`, `t_v828_upload_paths.py`, `t_v828_energy_map.py`.
+
 ## v8.27 — Shorter flight path table in the PDF
 
 - **Fixed: pages of numbers after the Advanced Operations Map.** The PDF listed the height of every point on each path. It now gives one line per path: lowest and highest above take-off and, for paths that follow the ground, the highest above the ground.
